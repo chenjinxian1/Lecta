@@ -828,5 +828,9 @@ def export_paper(pid: str) -> str:
                 lines.append(f"- 第 {n} 页 便签：{p['text']}")
             if m.get("note", "").strip():
                 lines.append(f"- 第 {n} 页 笔记：{m['note'].strip()}")
+    from . import qa   # qa 也导入了 papers，这里晚一点导入
+    asked = qa.export_lines("paper", pid)
+    if asked:
+        lines += ["", "## 我的追问", ""] + asked
     lines += ["", "## 论文正文", "", _paper_text(pid)]
     return "\n".join(lines) + "\n"

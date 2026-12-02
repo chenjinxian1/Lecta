@@ -711,10 +711,6 @@ header.bar:has(.crumb) .lang-btn .lbl { display: none; }
 .tfoot .btn.sm { padding: 0 9px; height: 28px; }
 .tby { font-size: 11px; color: var(--muted); text-align: right; margin-top: -6px; }
 .tby:empty { display: none; }
-.aians { background: var(--accent-soft); border-radius: 10px; padding: 10px 12px; font-size: 14px; max-height: 40vh; overflow: auto; }
-.aians .md p { margin: 0 0 8px; color: var(--ink); }
-.aians .row { margin-top: 6px; }
-.aians .bad { color: var(--danger); }
 
 /* AI 解读面板 */
 .btoc { display: flex; flex-wrap: wrap; gap: 6px; margin: -10px 0 14px; position: sticky; top: -26px; padding: 12px 0 8px; background: var(--panel); z-index: 2; border-bottom: 1px solid var(--line); }
@@ -787,3 +783,64 @@ dl.parts dd { margin: 4px 0 0 13px; }
 .slidenote ul { margin: 6px 0 10px; padding-left: 20px; line-height: 1.7; }
 .slidenote .sn-tip { display: flex; gap: 6px; align-items: flex-start; color: var(--muted); font-size: 13.5px; margin: 0 0 12px; }
 .slidenote .sn-tip .icon { width: 14px; height: 14px; flex: none; margin-top: 3px; }
+
+/* ---------- 追问 ---------- */
+.qa { margin-top: 34px; }
+.qa h2 .icon { width: 14px; height: 14px; color: var(--accent); }
+.qth { border: 1px solid var(--line); border-radius: 12px; background: var(--card); margin-bottom: 10px; overflow: hidden; }
+.qth-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 14px; border: 0; background: transparent; text-align: left; font: 600 13.5px/1.4 var(--sans); color: var(--ink); cursor: pointer; }
+.qth-head:hover { background: var(--panel); }
+.qth-head .qtitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qth-head .qpg { flex: none; font-size: 11.5px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 2px 7px; border-radius: 999px; }
+.qth-head .qcount { flex: none; font-size: 12px; font-weight: 400; color: var(--muted); }
+.qth-head .qchev { flex: none; display: inline-flex; color: var(--muted); transform: rotate(90deg); transition: transform .15s; }
+.qth-head .qchev .icon { width: 14px; height: 14px; }
+.qth.fold .qchev { transform: none; }
+.qth.fold .qth-body { display: none; }
+.qth-body { padding: 0 14px 10px; }
+.qbusy .qth-body { padding-top: 12px; }
+.qquote { margin: 0 0 10px; padding: 6px 10px; border-left: 3px solid var(--marker); background: var(--marker-soft); border-radius: 0 6px 6px 0; font-size: 13px; color: var(--ink-2); max-height: 7.5em; overflow: auto; }
+.qturn + .qturn { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.qq { display: inline-block; max-width: 100%; margin: 0 0 8px; padding: 6px 11px; border-radius: 10px 10px 10px 3px; background: var(--accent-soft); color: var(--ink); font-size: 13.5px; white-space: pre-wrap; }
+.qans { font-size: 14px; }
+.qans p:last-child { margin-bottom: 0; }
+.qfoot { display: flex; align-items: center; gap: 2px; margin-top: 10px; }
+.qfoot small a { color: var(--accent); cursor: pointer; }
+.qa-paste { border: 1px dashed var(--accent); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: var(--panel); font-size: 13.5px; }
+.qa-paste p { margin: 0 0 8px; color: var(--ink-2); }
+.qa-paste textarea { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+.qa-ask { margin-top: 6px; }
+.qchip { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; padding: 5px 6px 5px 10px; border-radius: 8px; background: var(--marker-soft); font-size: 12.5px; color: var(--ink-2); }
+.qchip span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qa-box { display: flex; align-items: flex-end; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.qa-box:focus-within { border-color: var(--accent); }
+.qa-box textarea { flex: 1; border: 0; outline: 0; resize: vertical; min-height: 2.6em; max-height: 40vh; padding: 2px 4px; background: transparent; color: var(--ink); font: 14px/1.5 var(--sans); }
+.qa-hint { margin-top: 6px; }
+.qchip .x { flex: none; display: inline-flex; border: 0; background: none; color: var(--muted); padding: 2px; cursor: pointer; }
+.qchip .x .icon { width: 13px; height: 13px; }
+.qth:not(.fold) .qth-head .qtitle { white-space: normal; }
+.qfoot small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.qa-paste .row { flex-wrap: nowrap; }
+/* 追问：并入讲解、推荐问题、论文里的标记 */
+.qmerge { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.qmerge .btn { color: var(--muted); }
+.qmerge .btn:hover { color: var(--accent); }
+.qdone { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ok); }
+.qdone .icon { width: 13px; height: 13px; }
+.qchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+.qchips .chip-btn { font-size: 12.5px; }
+.qa-anchor { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding: 1px 8px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: 600 11.5px/1.6 var(--sans); cursor: pointer; vertical-align: middle; }
+.qa-anchor .icon { width: 11px; height: 11px; }
+.mg-prev { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 10px 14px; max-height: 32vh; overflow: auto; font-size: 14px; }
+.mg-prev .points { margin: 0; }
+.mg-prev li.new, .mg-prev .mg-new { background: var(--marker-soft); border-radius: 4px; }
+.mg-prev .mg-new { padding: 4px 8px; border-left: 3px solid var(--marker); }
+.mg-prev li.more { list-style: none; color: var(--muted); font-size: 12.5px; }
+.mg-prev .mg-old p { color: var(--muted); }
+.mg-prev .tip { margin-top: 0; }
+.mg-prev mark { background: var(--marker-soft); color: inherit; }
+.qmerge-dlg textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); padding: 8px 10px; font: 13.5px/1.55 var(--sans); resize: vertical; }
+.qchips .chip-btn { white-space: normal; height: auto; min-height: 30px; padding: 4px 12px; text-align: left; }
+.mg-prev li.more { counter-increment: none; padding-left: 0; }
+.mg-prev li.more::before { content: none; }
+.btoc a.toc-qa { background: var(--accent-soft); color: var(--accent); }

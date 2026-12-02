@@ -103,9 +103,24 @@ python -m kejian prompt paper <paper-id> --out tmp-paper-prompt.md
 python -m kejian save paper <paper-id> --file tmp-paper-brief.md
 ```
 
-`python -m kejian export <paper-id>` gives the paper's text with the user's note, highlights, comments and sticky notes, for questions like "what did I mark in this paper?".
+`python -m kejian export <paper-id>` gives the paper's text with the user's note, highlights, comments, sticky notes and follow-up questions, for questions like "what did I mark in this paper?".
 
-## 7. Help the user study
+## 7. Answer follow-up questions
+
+In the app the user can ask the AI about any slide or paper page and keep asking. The Q&A is saved in `library/<id>/qa.json` and shows under the notes or the guide. You can answer for them:
+
+```bash
+python -m kejian prompt ask <deck-or-paper-id> --page 19 --q "How is a session different from a cookie?" --out tmp-ask.md
+# read it (the page text, the existing notes or guide, earlier Q&A), write the answer as Markdown in tmp-answer.md
+python -m kejian save ask <deck-or-paper-id> --page 19 --q "How is a session different from a cookie?" --file tmp-answer.md
+python -m kejian save ask <id> --thread <thread-id> --q "And when does it expire?" --file tmp-answer2.md   # continue a thread
+```
+
+- `--quote "text"` attaches a passage; `--quote` without `--q` means "explain this passage".
+- `export <id>` lists the Q&A with each thread id. `prompt quiz` adds the questions the user asked, so the quiz checks what they found unclear.
+- Answer in the study language: short paragraphs, `**bold**` for key words, `- ` lines for lists, no headings or JSON.
+
+## 8. Help the user study
 
 | The user asks | Do this |
 |---|---|
@@ -117,7 +132,7 @@ python -m kejian save paper <paper-id> --file tmp-paper-brief.md
 
 `python -m kejian manifest` prints the whole library as JSON, including `"language"`. Write in that language: see the table in AI_GUIDE.md §1.
 
-## 8. Rules
+## 9. Rules
 
 - Use the commands. If you must edit JSON in `library/` by hand, read [AI_GUIDE.md](AI_GUIDE.md) first, keep UTF-8, and run `python -m kejian check` afterwards.
 - Never delete the user's review history (`_vocab.json` `srs`, `_progress/`), marks or notes unless they ask.
@@ -130,5 +145,5 @@ python -m kejian save paper <paper-id> --file tmp-paper-brief.md
 
 - Python standard library + PyMuPDF; frontend is plain JavaScript in `kejian/web/` with no build step.
 - Tests: `python -m unittest discover -s tests -v`
-- Map: `importer.py` (PPTX/PDF → pages, word boxes, notes) · `ai.py` (note generation engines) · `manual.py` (notes prompt and reply parsing) · `studio.py` (quiz and word prompts, linking words to slides and questions) · `papers.py` (paper library, folders, figure cropping, reading-guide prompt and parsing) · `quiz.py` · `userdata.py` (courses, word book, marks, progress) · `server.py` (HTTP API) · `__main__.py` (CLI)
+- Map: `importer.py` (PPTX/PDF → pages, word boxes, notes) · `ai.py` (note generation engines) · `manual.py` (notes prompt and reply parsing) · `studio.py` (quiz and word prompts, linking words to slides and questions) · `papers.py` (paper library, folders, figure cropping, reading-guide prompt and parsing) · `qa.py` (follow-up questions: prompts, threads, merging answers into notes or the guide) · `quiz.py` · `userdata.py` (courses, word book, marks, progress) · `server.py` (HTTP API) · `__main__.py` (CLI)
 - UI strings are written as `L('中文', 'English')`; keep both languages in sync.

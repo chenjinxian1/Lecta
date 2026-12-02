@@ -17,7 +17,7 @@ import urllib.parse
 import webbrowser
 from pathlib import Path
 
-from . import ai, config, dictionary, jobs, library, manifest, manual, papers, quiz, studio, userdata
+from . import ai, config, dictionary, jobs, library, manifest, manual, papers, qa, quiz, studio, userdata
 
 MAX_UPLOAD = 400 * 1024 * 1024
 mimetypes.add_type("application/javascript", ".js")
@@ -160,6 +160,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
         if parts == ["import"] and method == "POST":
             return self._import()
+
+        if len(parts) >= 3 and parts[0] == "qa" and parts[1] in qa.KINDS:
+            return self._qa(method, parts[1], urllib.parse.unquote(parts[2]), parts[3:])
 
         if len(parts) >= 2 and parts[0] == "decks":
             deck_id = urllib.parse.unquote(parts[1])
@@ -469,6 +472,44 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (ValueError, KeyError) as e:
             raise ApiError(400, str(e).strip("'")) from e
         raise ApiError(404, "not found")
+
+    def _qa(self, method, kind, item_id, rest):
+        """追问：GET /api/qa/<deck|paper>/<id>            所有对话
+                 POST …/<id>/prompt | save | run        提示词 / 保存粘贴的回答 / 让 AI 直接回答
+                 POST …/<id>/merge                      把一轮回答并入讲解 / 解读
+                 DELETE …/<id>/<对话 id>                 删除一段对话"""
+        if not rest and method == "GET":
+            return self._json({"threads": qa.load(kind, item_id)})
+        if len(rest) == 1 and method == "DELETE":
+            qa.delete(kind, item_id, urllib.parse.unquote(rest[0]))
+            return self._json({"ok": True})
+        if len(rest) != 1 or method != "POST" or rest[0] not in ("prompt", "save", "run", "merge"):
+            raise ApiError(404, "not found")
+        b = self._body_json()
+        if rest[0] == "merge":
+            try:
+                return self._json(qa.merge(kind, item_id, str(b.get("thread") or ""), b.get("turn"),
+                                           str(b.get("text") or ""), str(b.get("target") or "")))
+            except ValueError as e:
+                raise ApiError(400, str(e)) from e
+        page, q, quote = b.get("page"), str(b.get("q") or ""), str(b.get("quote") or "")
+        thread = str(b["thread"]) if b.get("thread") else None
+        s = config.load_settings()
+        lang = s.get("language", "zh")
+        try:
+            if rest[0] == "save":
+                return self._json(qa.add(kind, item_id, page, q, str(b.get("text", "")), by=str(b.get("by") or "网页版 AI"),
+                                          quote=quote, thread=thread, language=lang))
+            prompt = qa.build_prompt(kind, item_id, page, q, quote, thread, language=lang)
+            if rest[0] == "prompt":
+                return self._json({"prompt": prompt})
+            if kind == "deck" and library.is_readonly(library.deck_dir(item_id)):
+                raise ApiError(403, "示例课件是只读的")
+            by = {"claude-cli": "Claude Code"}.get(ai.engine_of(s), s.get("model") or ai.engine_of(s))
+            save = lambda text: qa.add(kind, item_id, page, q, text, by=by, quote=quote, thread=thread, language=lang)
+            return self._json(jobs.public(jobs.start_task("ask", prompt, save, label="AI 正在回答…", timeout=300)))
+        except ValueError as e:
+            raise ApiError(400, str(e)) from e
 
     def _studio(self, kind, action, b):
         """POST /api/studio/<quiz|words>/<prompt|save|run>"""

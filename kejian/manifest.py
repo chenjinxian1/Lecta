@@ -8,7 +8,7 @@
 """
 import time
 
-from . import config, library, papers, quiz, userdata
+from . import config, library, papers, qa, quiz, userdata
 
 SCHEMA_VERSION = 2
 
@@ -87,6 +87,9 @@ def export_deck(deck_id: str) -> str:
             for h in m.get("hl", []):
                 lines.append(f"- 高亮（{h['color']}）：“{h['text']}”" + (f" —— {h['note']}" if h.get("note") else ""))
             lines.append("")
+        asked = qa.export_lines("deck", deck_id, n, heading="####")
+        if asked:
+            lines += ["### 我的追问", ""] + asked
     return "\n".join(lines) + "\n"
 
 

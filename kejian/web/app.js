@@ -826,6 +826,7 @@ async function openReader(id, page) {
   R = { id, deck, words, N, cur: Math.min(Math.max(1, page || store.get('page.' + id, 1)), N), notes: deck.notes || {}, marks: marks || {},
         editing: false, busy: new Set(), job: null, stopPoll: null, settings: null, tab: store.get('reader.tab', 'notes'), noteTimer: null };
   if (deck.example && R.tab === 'marks') R.tab = 'notes';
+  qaLoad('deck', id);
   api('settings').then(x => { if (R && R.id === id) { R.settings = x; renderNotes(); } }).catch(() => {});
   document.title = deck.title + ' · ' + APP();
 
@@ -1049,7 +1050,7 @@ function renderNotes() {
         ${isWeb() ? '' : `<button class="btn" data-act="genall">${L('为所有缺讲解的页面生成', 'Generate for all pages without notes')}</button>`}
         <button class="btn ghost" data-act="edit">${icon('edit')}${L('自己写', 'Write my own')}</button></div>
       <div class="hint">${isWeb() ? L('没有 API Key 也行：用你的 ChatGPT / Claude 网页账号，复制粘贴即可。也可以在 <a data-act="settings">AI 设置</a> 里修改。', 'No API key needed: copy and paste with your ChatGPT / Claude account. You can change this in <a data-act="settings">AI settings</a>.')
-        : L('用哪个 AI、什么语言，可以在 <a data-act="settings">AI 设置</a> 里修改。', 'Change the AI or the language in <a data-act="settings">AI settings</a>.')}</div>`}</div>`;
+        : L('用哪个 AI、什么语言，可以在 <a data-act="settings">AI 设置</a> 里修改。', 'Change the AI or the language in <a data-act="settings">AI settings</a>.')}</div>`}</div>` + qaSection();
     return;
   }
   const points = (d.p || []).map(p => {
@@ -1069,7 +1070,7 @@ function renderNotes() {
     ${points ? `<h2>${L('要点', 'Key points')}</h2><ol class="points">${points}</ol>` : ''}
     ${terms ? `<h2>${L('关键术语', 'Key terms')}</h2><table class="terms">${terms}</table>` : ''}
     ${d.tip ? `<div class="tip">${icon('bulb')}<div><b>${L('考点提示', 'Exam tip')} · </b>${esc(d.tip)}</div></div>` : ''}
-    ${d.by ? `<div class="byline">${esc(d.by)}${when ? ' · ' + when : ''}</div>` : ''}`;
+    ${d.by ? `<div class="byline">${esc(d.by)}${when ? ' · ' + when : ''}</div>` : ''}` + qaSection();
 }
 
 function onNotesClick(e) {
@@ -1185,6 +1186,289 @@ function renderJobBar() {
   }
 }
 
+/* ---------- 追问：课件和论文共用 ---------- */
+// 问答按“对话”保存在 library/<id>/qa.json；课件只显示当前页的对话，论文显示全部（按页排）
+let QA = { kind: '', id: '', threads: [], fold: {}, draft: '', quote: '', quotePage: 0, reply: null, pending: null, busy: null };
+const qaHost = () => QA.kind === 'deck' ? R : P;
+async function qaLoad(kind, id) {
+  QA = { kind, id, threads: [], fold: {}, draft: '', quote: '', quotePage: 0, reply: null, pending: null, busy: null };
+  try {
+    const r = await api(`qa/${kind}/${encodeURIComponent(id)}`);
+    if (QA.kind === kind && QA.id === id) { QA.threads = r.threads || []; qaRefresh(); }
+  } catch {}
+}
+function qaUpsert(t) {
+  const i = QA.threads.findIndex(x => x.id === t.id);
+  if (i >= 0) QA.threads[i] = t; else QA.threads.push(t);
+  QA.fold[t.id] = false;
+}
+const qaPageOf = body => body.thread ? (QA.threads.find(t => t.id === body.thread)?.page || 0) : +body.page;
+// 回答里的 “- ” 列表变成 “• ”，其余交给 md()
+const qaMd = s => md(String(s || '').replace(/^[ \t]*[-*][ \t]+/gm, '• '));
+function qaVisible() {
+  if (QA.kind === 'deck') return QA.threads.filter(t => t.page === R.cur);
+  return [...QA.threads].sort((a, b) => a.page - b.page || a.at - b.at);
+}
+function qaThreadHTML(t, open) {
+  const first = t.turns[0]?.q || '';
+  const last = t.turns[t.turns.length - 1];
+  // 第一个问题已经在标题里，展开后不再重复
+  const into = QA.kind === 'deck' ? L('并入讲解', 'Add to notes') : L('并入解读', 'Add to guide');
+  const turns = t.turns.map((x, i) => `<div class="qturn">${i ? `<div class="qq">${esc(x.q)}</div>` : ''}<div class="qans md">${qaMd(x.a)}</div>
+    <div class="qmerge">${x.merged ? `<span class="qdone">${icon('check')}${QA.kind === 'deck' ? L('已并入讲解', 'In the notes') : L('已并入解读', 'In the guide')}</span>` : ''}
+      <button class="btn sm ghost" data-qa="merge" data-turn="${i}" title="${L('把这段回答整理进上面的内容，先预览再保存', 'Edit this answer into the notes above; you see a preview first')}">${icon('plus')}${x.merged ? L('再并入一次', 'Add again') : into}</button></div></div>`).join('');
+  return `<div class="qth ${open ? '' : 'fold'}" data-tid="${esc(t.id)}">
+    <button class="qth-head" data-qa="toggle">${QA.kind === 'paper' ? `<span class="qpg">${L(`第 ${t.page} 页`, `p.${t.page}`)}</span>` : ''}
+      <span class="qtitle">${esc(t.quote ? `“${t.quote.slice(0, 50)}${t.quote.length > 50 ? '…' : ''}” · ${first}` : first)}</span>
+      ${t.turns.length > 1 ? `<span class="qcount">${L(`${t.turns.length} 轮`, `${t.turns.length} turns`)}</span>` : ''}<span class="qchev">${icon('right')}</span></button>
+    <div class="qth-body">
+      ${t.quote ? `<blockquote class="qquote">${esc(t.quote)}</blockquote>` : ''}
+      ${turns}
+      <div class="qfoot">
+        <button class="btn sm ghost" data-qa="reply">${icon('redo')}${L('继续问', 'Follow up')}</button>
+        <button class="btn sm ghost" data-qa="copy" title="${L('复制这段问答', 'Copy this Q&A')}">${icon('copy')}</button>
+        <button class="btn sm ghost" data-qa="del" title="${L('删除这段对话', 'Delete this thread')}">${icon('trash')}</button>
+        <span class="spacer"></span>
+        <small class="muted">${QA.kind === 'paper' ? `<a data-goto="${t.page}">${L(`第 ${t.page} 页`, `p.${t.page}`)}</a> · ` : ''}${esc(last?.by || '')}${last?.at ? ' · ' + new Date(last.at * 1000).toLocaleDateString() : ''}</small>
+      </div></div></div>`;
+}
+function qaSection() {
+  if (!QA.kind || !qaHost() || qaHost().id !== QA.id) return '';
+  if (QA.kind === 'deck' && R.deck.example) return '';
+  const list = qaVisible();
+  // 默认展开最近两段，更早的折叠；手动点过的按手动的来
+  const recent = new Set([...list].sort((a, b) => b.at - a.at).slice(0, 2).map(t => t.id));
+  const here = body => QA.kind === 'paper' || qaPageOf(body) === R.cur;
+  const s = qaHost().settings, web = ['web', 'outline'].includes(s?.provider || 'web');
+  if (QA.kind === 'deck' && QA.quote && QA.quotePage !== R.cur) { QA.quote = ''; QA.quotePage = 0; }
+  const reply = QA.reply && QA.threads.find(t => t.id === QA.reply);
+  const ph = QA.quote && !reply ? L('输入问题，或直接发送让 AI 解释这段', 'Ask about it, or just send to have it explained')
+    : reply ? L('接着问…', 'Ask a follow-up…')
+    : QA.kind === 'deck' ? L('就这一页提问，例如“这个公式怎么用？”', 'Ask about this slide, e.g. “When would I use this?”')
+    : L('就正在看的这一页提问（会带上这页原文和 AI 解读）…', 'Ask about the page you are reading (its text and the guide go along)…');
+  return `<section class="qa" id="qa">
+    <h2>${icon('spark')}${L('追问', 'Ask the AI')} ${list.length ? `<small class="muted">${list.length}</small>` : ''}</h2>
+    ${list.map(t => qaThreadHTML(t, QA.fold[t.id] === undefined ? recent.has(t.id) : !QA.fold[t.id])).join('')}
+    ${!list.length && !QA.busy && !QA.pending && !QA.quote && !reply ? `<div class="qchips">${QA_SUGGEST()[QA.kind].map(q => `<button class="chip-btn" data-qa="chip">${esc(q)}</button>`).join('')}</div>` : ''}
+    ${QA.busy && here(QA.busy.body) ? `<div class="qth qbusy"><div class="qth-body">${QA.busy.body.q ? `<div class="qq">${esc(QA.busy.body.q)}</div>` : ''}
+      <div class="skel" style="width:92%"></div><div class="skel" style="width:78%"></div><p class="muted small">${icon('spark')} ${L('AI 正在回答…', 'The AI is answering…')}</p></div></div>` : ''}
+    ${QA.pending && here(QA.pending.body) ? `<div class="qa-paste">
+      <p>${L('提问已复制（带上了这页的内容）。粘贴到 ChatGPT / Claude，再把回答粘贴到这里：', 'The question is copied with this page’s content. Paste it into ChatGPT or Claude, then paste the answer here:')}</p>
+      ${QA.pending.body.q ? `<div class="qq">${esc(QA.pending.body.q)}</div>` : ''}
+      <textarea id="qaPaste" rows="5" placeholder="${L('把 AI 的回答粘贴到这里', 'Paste the AI’s answer here')}">${esc(QA.pending.text || '')}</textarea>
+      <div class="row"><button class="btn sm ghost" data-qa="recopy">${icon('copy')}${L('再复制一次提问', 'Copy the question again')}</button><span class="spacer"></span>
+        <button class="btn sm" data-qa="cancel">${L('取消', 'Cancel')}</button><button class="btn sm primary" data-qa="savepaste">${L('保存回答', 'Save answer')}</button></div></div>` : ''}
+    <div class="qa-ask">
+      ${QA.quote && !reply ? `<div class="qchip"><span>${L('关于', 'About')}：“${esc(QA.quote.slice(0, 80))}${QA.quote.length > 80 ? '…' : ''}”${QA.kind === 'paper' && QA.quotePage ? ` · ${L(`第 ${QA.quotePage} 页`, `p.${QA.quotePage}`)}` : ''}</span><button class="x" data-qa="unquote" title="${L('去掉引用', 'Remove')}">${icon('x')}</button></div>` : ''}
+      ${reply ? `<div class="qchip"><span>${L('继续问', 'Following up')}：${esc((reply.turns[0]?.q || '').slice(0, 50))}</span><button class="x" data-qa="unreply" title="${L('改为新问题', 'Ask a new question instead')}">${icon('x')}</button></div>` : ''}
+      <div class="qa-box"><textarea id="qaIn" rows="2" placeholder="${esc(ph)}">${esc(QA.draft)}</textarea>
+        <button class="btn primary sm" data-qa="send" title="${L('发送 (Enter)；换行用 Shift+Enter', 'Send (Enter); Shift+Enter for a new line')}">${icon('spark')}${L('问', 'Ask')}</button></div>
+      <div class="qa-hint muted small">${web ? L('复制粘贴模式：点「问」会复制提问，粘贴到网页版 AI，再把回答贴回来。', 'Copy-paste mode: Ask copies the question for ChatGPT / Claude; paste the answer back here.')
+        : L('选中课件或论文里的一段文字，也可以点「问 AI」。', 'You can also select text on the page and choose “Ask AI”.')}</div>
+    </div></section>`;
+}
+const QA_SUGGEST = () => ({
+  deck: [L('用更简单的话再讲一遍这一页', 'Explain this slide again in simpler words'), L('举一个具体的例子', 'Give me a concrete example'),
+    L('这一页考试可能怎么考？', 'How might this come up in an exam?'), L('这一页和前后几页有什么联系？', 'How does this connect to the slides around it?')],
+  paper: [L('这一页主要在讲什么？', 'What is this page mainly about?'), L('这里的公式和符号分别是什么意思？', 'What do the formulas and symbols here mean?'),
+    L('这一步为什么要这样设计？', 'Why is this step designed this way?'), L('和已有方法相比，这里新在哪里？', 'What is new here compared with earlier methods?')],
+});
+// 论文：一段对话属于方法详解的哪一节（该页之前最近的一节）
+function qaMethodOf(page) {
+  const ms = (P?.brief?.method || []).map((m, i) => [i, +m.page || 0]).filter(([, pg]) => pg && pg <= page);
+  if (!ms.length) return -1;
+  const last = Math.max(...(P.brief.method || []).map(m => +m.page || 0));
+  return page > last + 1 ? -1 : ms.sort((a, b) => b[1] - a[1])[0][0];
+}
+// 论文解读里：目录上的“追问 N”、方法每一节标题旁的“追问 N”
+function qaPaperMarks() {
+  if (QA.kind !== 'paper' || !P || QA.id !== P.id) return;
+  const toc = $('#brief .btoc [data-sec="qa"]');
+  if (toc) toc.textContent = L('追问', 'Q&A') + (QA.threads.length ? ' ' + QA.threads.length : '');
+  $$('#brief [data-mi]').forEach(slot => {
+    const n = QA.threads.filter(x => qaMethodOf(x.page) === +slot.dataset.mi).length;
+    slot.innerHTML = n ? `<button class="qa-anchor" data-qago="${slot.dataset.mi}" title="${L('看这一节的追问', 'See the questions about this section')}">${icon('spark')}${L(`追问 ${n}`, `${n} Q&A`)}</button>` : '';
+  });
+}
+function qaGoSection(mi) {
+  const ids = QA.threads.filter(x => qaMethodOf(x.page) === mi).map(x => x.id);
+  ids.forEach(id => { QA.fold[id] = false; });
+  qaRefresh();
+  $(`#qa [data-tid="${ids[0]}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+// 回答 → 讲解要点：“- / •” 开头的是子要点，其余每行一条要点（和服务器 qa._note_lines 一样）
+function qaNoteLines(text) {
+  const out = [];
+  for (const raw of String(text).replace(/\*\*/g, '').split(/\r?\n/)) {
+    const m = raw.match(/^\s*[-*•]\s+(.*)$/), line = (m ? m[1] : raw).trim();
+    if (line) out.push((m && out.length ? '　• ' : '') + line);
+  }
+  return out;
+}
+function qaMergeTargets(t) {
+  if (QA.kind === 'deck') return { list: [['points', L('要点（加在最后）', 'Key points (added at the end)')], ['tip', L('考点提示', 'Exam tip')]], def: 'points' };
+  const b = P.brief || {}, names = Object.fromEntries(BRIEF_SECS());
+  const list = ['problem', 'solution', 'framework'].filter(k => b[k]).map(k => [k, names[k]]);
+  (b.method || []).forEach((m, i) => list.push([`method:${i}`, `${names.method} · ${m.section || i + 1}${m.page ? L(`（第 ${m.page} 页）`, ` (p.${m.page})`) : ''}`]));
+  const mi = qaMethodOf(t.page);
+  return { list, def: mi >= 0 ? `method:${mi}` : (list.find(([k]) => k === 'solution') || list[0] || [''])[0] };
+}
+function qaMergeDialog(t, i) {
+  const tr = t?.turns[i]; if (!tr) return;
+  const deck = QA.kind === 'deck', { list, def } = qaMergeTargets(t);
+  if (!list.length) return toast(L('这篇论文还没有 AI 解读：先生成解读，再把回答并进去', 'This paper has no AI guide yet. Generate one first.'));
+  const dlg = $('#dlg');
+  const pre = deck ? qaNoteLines(tr.a).map(x => x.startsWith('　• ') ? '- ' + x.slice(3) : x).join('\n') : tr.a;
+  dlg.innerHTML = `<form method="dialog" class="wiz qmerge-dlg">
+    <div class="dlg-head"><div><h2>${deck ? L('并入讲解', 'Add to the notes') : L('并入解读', 'Add to the guide')}</h2>
+      <p class="sub">${L('先改成你想留下的样子（可以删减），下面是并入后的样子。', 'Trim it to what you want to keep. The preview shows the result.')}</p></div>
+      <button class="ibtn" value="cancel">${icon('x')}</button></div>
+    <div class="dlg-body">
+      <label class="field"><span>${L('并到', 'Add to')}</span><select id="mgTo">${list.map(([k, n]) => `<option value="${esc(k)}" ${k === def ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <label class="field"><span>${L('内容', 'Text')}</span><textarea id="mgText" rows="7" spellcheck="false">${esc(pre)}</textarea>
+        <small>${deck ? L('每行一条要点；“- ” 开头的是上一条的子要点。', 'One point per line; lines starting with “- ” are sub-points of the line above.') : L('支持 **加粗**；图 3、表 1 会变成链接。', '**Bold** works; “Figure 3” and “Table 1” become links.')}</small></label>
+      <div class="field"><span>${L('预览', 'Preview')}</span><div class="mg-prev" id="mgPrev"></div></div>
+    </div>
+    <div class="dlg-foot"><span class="spacer"></span><button class="btn" value="cancel">${L('取消', 'Cancel')}</button>
+      <button class="btn primary" type="button" id="mgSave">${icon('check')}${L('并入', 'Add')}</button></div></form>`;
+  const preview = () => {
+    const to = $('#mgTo').value, text = $('#mgText').value;
+    let html = '';
+    if (deck) {
+      const d = R.notes[t.page] || { p: [], tip: '' };
+      if (to === 'tip') html = `<div class="tip">${icon('bulb')}<div><b>${L('考点提示', 'Exam tip')} · </b>${esc(d.tip || '')} <mark>${esc(qaNoteLines(text).map(x => x.replace(/^　• /, '')).join(' '))}</mark></div></div>`;
+      else {
+        const old = d.p || [], li = (x, cls) => `<li class="${/^[　\s]*•/.test(x) ? 'sub ' : ''}${cls}">${esc(x.replace(/^[　\s]*•\s*/, ''))}</li>`;
+        const skip = old.slice(0, -4).filter(x => !/^[　\s]*•/.test(x)).length;
+        html = `<ol class="points" style="counter-reset: p ${skip}">${old.length > 4 ? `<li class="more">… ${L(`前面还有 ${old.length - 4} 条`, `${old.length - 4} more above`)}</li>` : ''}${old.slice(-4).map(x => li(x, '')).join('')}${qaNoteLines(text).map(x => li(x, 'new')).join('')}</ol>`;
+      }
+    } else {
+      const b = P.brief || {};
+      const cur = to.startsWith('method:') ? b.method?.[+to.slice(7)]?.text : (typeof b[to] === 'object' ? b[to]?.summary : b[to]);
+      const tail = String(cur || '').split(/\n{2,}/).slice(-1)[0];
+      html = `<div class="md">${tail ? `<div class="mg-old">${md(tail.length > 260 ? '…' + tail.slice(-260) : tail)}</div>` : ''}<div class="mg-new">${md(text)}</div></div>`;
+    }
+    $('#mgPrev').innerHTML = html;
+    $('#mgSave').disabled = !text.trim();
+  };
+  $('#mgTo').onchange = preview; $('#mgText').oninput = preview; preview();
+  $('#mgSave').onclick = async () => {
+    try {
+      const r = await api(`qa/${QA.kind}/${encodeURIComponent(QA.id)}/merge`, { method: 'POST', json: { thread: t.id, turn: i, text: $('#mgText').value, target: $('#mgTo').value } });
+      dlg.close();
+      qaUpsert(r.thread);
+      if (deck) { R.notes[t.page] = r.note; if (R.cur === t.page) renderNotes(); else qaRefresh(); updateStrip(); }
+      else { P.brief = r.brief; renderBrief(); }
+      toast(deck ? L('已并入讲解', 'Added to the notes') : L('已并入解读', 'Added to the guide'));
+    } catch (e) { toast(e.message); }
+  };
+  dlg.showModal();
+  $('#mgText').focus();
+}
+function qaRefresh() {
+  const el = $('#qa'); if (!el) return;
+  const a = document.activeElement, focusId = a && (a.id === 'qaIn' || a.id === 'qaPaste') ? a.id : null;
+  const html = qaSection();
+  if (!html) { el.remove(); return; }
+  el.outerHTML = html;
+  qaPaperMarks();
+  if (focusId) { const t = $('#' + focusId); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
+}
+async function qaSettings() {
+  const h = qaHost();
+  if (!h.settings) { try { h.settings = await api('settings'); } catch { h.settings = {}; } }
+  return h.settings;
+}
+// 选中文字 → 问 AI：把这段放进提问框的引用里
+function qaAskAbout(text, page) {
+  hidePop();
+  getSelection()?.removeAllRanges();
+  QA.quote = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 3000);
+  QA.quotePage = page; QA.reply = null;
+  if (QA.kind === 'deck') showTab('notes'); else pShowTab('brief');
+  qaRefresh();
+  const box = $('#qa .qa-ask');
+  if (box) { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#qaIn')?.focus({ preventScroll: true }); }
+}
+async function qaSend() {
+  if (QA.busy) return toast(L('上一个问题还在回答中…', 'Still answering the last question…'));
+  const q = QA.draft.trim(), reply = QA.reply && QA.threads.find(t => t.id === QA.reply);
+  const quote = reply ? '' : QA.quote;
+  if (!q && !quote) { $('#qaIn')?.focus(); return toast(L('先写下你的问题', 'Type your question first')); }
+  const body = reply ? { thread: reply.id, q } : { page: QA.kind === 'deck' ? R.cur : (QA.quotePage || P.cur), q, quote };
+  const base = `qa/${QA.kind}/${encodeURIComponent(QA.id)}/`, key = QA.id;
+  const s = await qaSettings();
+  const saved = { draft: QA.draft, quote: QA.quote, quotePage: QA.quotePage, reply: QA.reply };
+  const clear = () => Object.assign(QA, { draft: '', quote: '', quotePage: 0, reply: null });
+  if (['web', 'outline'].includes(s.provider || 'web')) {
+    try {
+      const r = await api(base + 'prompt', { method: 'POST', json: body });
+      await copyText(r.prompt);
+      clear(); QA.pending = { body, prompt: r.prompt, text: '' }; qaRefresh();
+      $('#qaPaste')?.focus();
+      toast(L('已复制提问，粘贴到 ChatGPT / Claude', 'Question copied. Paste it into ChatGPT or Claude.'));
+    } catch (e) { toast(e.message); }
+    return;
+  }
+  clear(); QA.busy = { body }; qaRefresh();
+  const fail = msg => { if (QA.id !== key) return; QA.busy = null; Object.assign(QA, saved); qaRefresh(); toast(msg); };
+  try {
+    const job = await api(base + 'run', { method: 'POST', json: body });
+    pollJob(job.id, j => {
+      if (j.status === 'running' || QA.id !== key) return;
+      if (j.status !== 'done') return fail(srvMsg(j.message));
+      QA.busy = null; qaUpsert(j.result); qaRefresh();
+    }, 1500);
+  } catch (e) { fail(e.message); }
+}
+async function qaSavePaste() {
+  const p = QA.pending; if (!p) return;
+  const text = ($('#qaPaste')?.value || '').trim();
+  if (!text) return toast(L('先把 AI 的回答粘贴进来', 'Paste the AI’s answer first'));
+  try {
+    const t = await api(`qa/${QA.kind}/${encodeURIComponent(QA.id)}/save`, { method: 'POST', json: { ...p.body, text } });
+    QA.pending = null; qaUpsert(t); qaRefresh(); toast(L('已保存', 'Saved'));
+  } catch (e) { toast(e.message); }
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('.qa [data-qa]'); if (!b) return;
+  const th = b.closest('[data-tid]'), t = th && QA.threads.find(x => x.id === th.dataset.tid);
+  switch (b.dataset.qa) {
+    case 'send': return qaSend();
+    case 'chip': QA.draft = b.textContent; return qaSend();
+    case 'merge': return qaMergeDialog(t, +b.dataset.turn);
+    case 'toggle': QA.fold[t.id] = !th.classList.contains('fold'); th.classList.toggle('fold'); return;
+    case 'reply':
+      QA.reply = t.id; qaRefresh();
+      $('#qaIn')?.focus(); $('#qa .qa-ask')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return;
+    case 'unreply': QA.reply = null; qaRefresh(); return $('#qaIn')?.focus();
+    case 'unquote': QA.quote = ''; QA.quotePage = 0; qaRefresh(); return $('#qaIn')?.focus();
+    case 'copy':
+      await copyText((t.quote ? `> ${t.quote}\n\n` : '') + t.turns.map(x => `Q: ${x.q}\n\n${x.a}`).join('\n\n---\n\n'));
+      return toast(L('已复制', 'Copied'));
+    case 'del':
+      if (!confirm(L('删除这段对话？', 'Delete this thread?'))) return;
+      try {
+        await api(`qa/${QA.kind}/${encodeURIComponent(QA.id)}/${encodeURIComponent(t.id)}`, { method: 'DELETE' });
+        QA.threads = QA.threads.filter(x => x.id !== t.id);
+        if (QA.reply === t.id) QA.reply = null;
+        qaRefresh();
+      } catch (er) { toast(er.message); }
+      return;
+    case 'recopy': await copyText(QA.pending.prompt); return toast(L('已复制', 'Copied'));
+    case 'cancel': QA.draft = QA.pending.body.q; QA.pending = null; return qaRefresh();
+    case 'savepaste': return qaSavePaste();
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'qaIn') QA.draft = e.target.value;
+  else if (e.target.id === 'qaPaste' && QA.pending) QA.pending.text = e.target.value;
+});
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'qaIn' || e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  e.preventDefault(); qaSend();
+});
+
 /* ---------- 面板 tab / 分栏 ---------- */
 function showTab(t) {
   if (!$(`.tabs [data-tab="${t}"]`)) t = 'notes';
@@ -1269,9 +1553,11 @@ function addHighlight(hl, color) {
 }
 const hlDots = (cur, attr = 'data-hl') => HL.map(c => `<button class="hlc c-${c} ${c === cur ? 'on' : ''}" ${attr}="${c}" title="${L(`${HL_NAME()[c]}高亮`, `${HL_NAME()[c]} highlight`)}"></button>`).join('');
 function showHlPop(hl, at) {
-  pop.innerHTML = `<div class="hlonly"><span>${L('高亮这段', 'Highlight')}</span>${hlDots()}<button class="x" title="${L('关闭', 'Close')} (Esc)">${icon('x')}</button></div>`;
+  pop.innerHTML = `<div class="hlonly"><span>${L('高亮这段', 'Highlight')}</span>${hlDots()}
+    <button class="btn sm ghost" data-ask>${icon('spark')}${L('问 AI', 'Ask AI')}</button><button class="x" title="${L('关闭', 'Close')} (Esc)">${icon('x')}</button></div>`;
   pop.hidden = false; placePop(at);
   $('.x', pop).onclick = hidePop;
+  $('[data-ask]', pop).onclick = () => qaAskAbout(hl.text, R.cur);
   $$('[data-hl]', pop).forEach(b => b.onclick = () => addHighlight(hl, b.dataset.hl));
 }
 
@@ -2637,7 +2923,8 @@ async function openPaper(id, page) {
   P = { id, paper, words, N, cur: Math.min(Math.max(1, page || store.get('page.' + id, 1)), N), marks: marks || {}, folders: lib.folders || [],
         brief: paper.brief_data || {}, figs: paper.figs_list || [], tab: store.get('paper.tab', 'brief'), built: new Set(), pinMode: false,
         settings: null, job: null, noteTimer: null };
-  api('settings').then(s => { if (P?.id === id) P.settings = s; }).catch(() => {});
+  api('settings').then(s => { if (P?.id === id) { P.settings = s; qaRefresh(); } }).catch(() => {});
+  qaLoad('paper', id);
   document.title = paper.title + ' · ' + APP();
   const f = P.folders.find(x => x.id === paper.folder);
   const toc = (paper.toc || []).filter(t => t[0] <= 2);
@@ -2903,10 +3190,9 @@ async function transPop(text, at, hl) {
   pop.innerHTML = `<div class="tpop">
     <div class="head"><div class="tsrc">${esc(short)}</div><button class="x" title="${L('关闭', 'Close')} (Esc)">${icon('x')}</button></div>
     ${zh ? `<div class="trans"><div class="skel" style="width:90%"></div><div class="skel" style="width:70%"></div></div>` : ''}
-    <div class="aians" hidden></div>
     <div class="tfoot">${hl ? `<span class="hl-dots">${hlDots()}</span>` : ''}<span class="spacer"></span>
       ${hl ? `<button class="btn sm ghost" data-t="note">${icon('note')}${L('批注', 'Comment')}</button>` : ''}
-      <button class="btn sm ghost" data-t="ai">${icon('spark')}${L('AI 解释', 'Explain')}</button>
+      <button class="btn sm ghost" data-t="ai">${icon('spark')}${L('问 AI', 'Ask AI')}</button>
       <button class="btn sm ghost" data-t="copy" title="${L('复制原文', 'Copy the text')}">${icon('copy')}</button></div>
     <div class="tby"></div></div>`;
   pop.hidden = false; placePop(at);
@@ -2914,7 +3200,7 @@ async function transPop(text, at, hl) {
   if (hl) $$('[data-hl]', pop).forEach(b => b.onclick = () => pAddHighlight(hl, b.dataset.hl));
   $('[data-t="copy"]', pop).onclick = async () => { await copyText(text); toast(L('已复制', 'Copied')); };
   if (hl) $('[data-t="note"]', pop).onclick = () => pAddHighlight(hl, 'yellow', true);
-  $('[data-t="ai"]', pop).onclick = () => askAI(text, hl, token);
+  $('[data-t="ai"]', pop).onclick = () => qaAskAbout(text, hl?.page || P.cur);
   if (!zh) return;
   try {
     const r = await api('translate', { method: 'POST', json: { q: text } });
@@ -2926,33 +3212,6 @@ async function transPop(text, at, hl) {
     $('.trans', pop).innerHTML = `<span class="muted">${esc(e.message)}</span>`;
   }
   placePop(at);
-}
-async function askAI(text, hl, token) {
-  if (!P.settings) { try { P.settings = await api('settings'); } catch {} }
-  const web = ['web', 'outline'].includes(P.settings?.provider || 'web');
-  const body = { text, page: hl?.page || P.cur };
-  if (web) {
-    try {
-      const r = await api(`papers/${encodeURIComponent(P.id)}/ask/prompt`, { method: 'POST', json: body });
-      await copyText(r.prompt);
-      toast(L('已复制提问（带上下文），粘贴到 ChatGPT / Claude 即可', 'Question copied with its context. Paste it into ChatGPT or Claude.'));
-    } catch (e) { toast(e.message); }
-    return;
-  }
-  const box = $('.aians', pop); if (!box) return;
-  box.hidden = false;
-  box.innerHTML = `<div class="muted small">${icon('spark')} ${L('AI 正在看这段…', 'The AI is reading this passage…')}</div>`;
-  try {
-    const job = await api(`papers/${encodeURIComponent(P.id)}/ask/run`, { method: 'POST', json: body });
-    pollJob(job.id, j => {
-      if (j.status === 'running' || token !== popToken) return;
-      if (j.status !== 'done') { box.innerHTML = `<span class="bad">${esc(srvMsg(j.message))}</span>`; return; }
-      const ans = j.result.answer;
-      box.innerHTML = `<div class="md">${md(ans)}</div><div class="row">${hl ? `<button class="btn sm" data-save>${icon('note')}${L('存为批注', 'Save as a comment')}</button>` : ''}<span class="spacer"></span><small class="muted">${esc(j.result.by || '')}</small></div>`;
-      const sv = $('[data-save]', box);
-      if (sv) sv.onclick = () => { const h = pAddHighlight(hl, 'blue'); h.note = ans; pSave(hl.page); pRenderMarks(hl.page); refreshPMarks(); toast(L('已存为批注', 'Saved as a comment')); };
-    }, 1500);
-  } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
 }
 // 论文里 mouseup 之后：短的英文词查词典，长的句子翻译
 function paperSelection(sel, wordSpan, moved, detail) {
@@ -3079,14 +3338,14 @@ function renderBrief() {
         <li>${L('方法部分逐节详解，配上对应的图', 'the method, section by section, with its figures')}</li>
         <li>${L('框架图逐块精读：数据怎么流、为什么这样设计', 'the framework figure, part by part: the data flow and why it is built this way')}</li></ol>
       ${running ? `<div class="skel" style="width:80%;margin:0 auto"></div>` : `<div class="row"><button class="btn primary" data-act="brief">${icon('spark')}${L('用 AI 解读这篇论文', 'Explain this paper with AI')}</button></div>
-      <div class="hint">${L('不需要 API Key：可以用网页版 ChatGPT / Claude 复制粘贴，也可以让 Claude Code 自动完成。', 'No API key needed: copy and paste with ChatGPT or Claude, or let Claude Code do it automatically.')}</div>`}</div>`;
+      <div class="hint">${L('不需要 API Key：可以用网页版 ChatGPT / Claude 复制粘贴，也可以让 Claude Code 自动完成。', 'No API key needed: copy and paste with ChatGPT or Claude, or let Claude Code do it automatically.')}</div>`}</div>` + qaSection();
     return;
   }
   const missing = BRIEF_SECS().slice(0, 7).filter(([k]) => !b[k]).map(([, t]) => t);
   const fw = b.framework, fg = b.figure;
   const sec = (k, t, body) => body ? `<section class="bsec" id="b-${k}"><h2>${t}</h2>${body}</section>` : '';
   el.innerHTML = `
-    <nav class="btoc">${has.map(([k, t]) => `<a data-sec="${k}">${t}</a>`).join('')}</nav>
+    <nav class="btoc">${has.map(([k, t]) => `<a data-sec="${k}">${t}</a>`).join('')}<a data-sec="qa" class="toc-qa">${L('追问', 'Q&A')}</a></nav>
     <h1 class="zh">${esc(b.title || P.paper.title)}</h1>
     ${b.title && b.title !== P.paper.title ? `<p class="en-title">${esc(P.paper.title)}</p>` : '<div style="height:12px"></div>'}
     ${b.one_line ? `<p class="gist">${esc(b.one_line)}</p>` : ''}
@@ -3100,7 +3359,7 @@ function renderBrief() {
     ${sec('abstract', L('摘要翻译', 'Abstract, plainly'), b.abstract?.length && `<div class="md trans-text">${b.abstract.map(md).join('')}</div>`)}
     ${sec('introduction', L('引言翻译', 'Introduction, plainly'), b.introduction?.length && `<div class="md trans-text">${b.introduction.map(p => md(p.text).replace(/<\/p>$/, (p.page ? ' ' + pageLink(p.page) : '') + '</p>')).join('')}</div>`)}
     ${sec('method', L('方法详解', 'The method in detail'), b.method?.length && b.method.map(m => `<div class="msec">
-      <h3>${esc(m.section || '')} ${pageLink(m.page)}</h3>
+      <h3>${esc(m.section || '')} ${pageLink(m.page)} <span data-mi="${b.method.indexOf(m)}"></span></h3>
       ${(m.figures || []).map(id => figHTML(figById(id))).join('')}
       <div class="md">${md(m.text)}</div>
       ${(m.formulas || []).map(f => `<div class="formula"><div class="tex" title="${esc(f.tex)}">${tex(f.tex)}</div><div class="md">${md(f.meaning)}</div></div>`).join('')}</div>`).join(''))}
@@ -3115,7 +3374,8 @@ function renderBrief() {
     ${sec('limitations', L('局限', 'Limitations'), ul(b.limitations))}
     ${sec('questions', L('思考题', 'Questions'), ul(b.questions))}
     <div class="byline">${esc(b.by || '')}${b.at ? ' · ' + new Date(b.at * 1000).toLocaleDateString() : ''}
-      · <a data-act="brief">${L('重新生成', 'Regenerate')}</a> · <a data-act="delbrief">${L('删除解读', 'Delete')}</a></div>`;
+      · <a data-act="brief">${L('重新生成', 'Regenerate')}</a> · <a data-act="delbrief">${L('删除解读', 'Delete')}</a></div>` + qaSection();
+  qaPaperMarks();
 }
 function renderFigs() {
   const el = $('#figs'); if (!el || !P) return;
@@ -3125,10 +3385,11 @@ function renderFigs() {
 async function onBriefClick(e) {
   const s = e.target.closest('[data-sec]');
   if (s) {
-    const t = $('#b-' + s.dataset.sec), toc = s.closest('.btoc');
+    const t = $('#b-' + s.dataset.sec) || $('#' + s.dataset.sec), toc = s.closest('.btoc');
     if (t) { t.style.scrollMarginTop = (toc ? toc.offsetHeight + 12 : 12) + 'px'; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     return;
   }
+  const qg = e.target.closest('[data-qago]'); if (qg) return qaGoSection(+qg.dataset.qago);
   const g = e.target.closest('[data-goto]'); if (g) return pGo(+g.dataset.goto);
   const fg = e.target.closest('[data-figgo]'); if (fg) return pReveal(+fg.dataset.figgo, +fg.dataset.y);
   const fr = e.target.closest('[data-fig]');

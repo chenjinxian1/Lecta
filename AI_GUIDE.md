@@ -56,6 +56,7 @@ library/
     deck.json                   每页 title / text / notes（演讲者备注），以及 "course"
     notes.json                  每页讲解 {"页码": {t, s, p, k, tip}}
     marks.json                  用户标注 {"页码": {star, note, hl:[{text, color, note, rects}]}}
+    qa.json                     追问（见 §6.1；论文目录里也有）
     words.json                  每页单词坐标（划词用，一般不用管）
     pages/NNN.jpg  thumbs/NNN.jpg  source.pdf
 ```
@@ -247,6 +248,31 @@ library/
 | `by`、`at` | 谁写的、什么时候（保存时自动填） |
 
 图用编号字符串 `"2"`，表用 `"T1"`（Table 1）。论文不出现在 `list_decks` / 课程里，`manifest` 里单独列在 `"papers"` 和 `"paper_folders"`。
+
+### 6.1 追问（课件和论文都有）
+
+用户在网页里可以就某一页向 AI 提问、接着追问，问答按“对话”存在 `<课件或论文ID>/qa.json`：
+
+```json
+{"threads": [{"id": "t3f9a1c2b7d", "page": 19, "quote": "选中的原文（可空）", "at": 1764000000,
+              "turns": [{"q": "问题", "a": "回答（Markdown）", "by": "Claude Code", "at": 1764000000,
+                         "merged": {"to": "points", "at": 1764000100}}]}]}
+```
+
+- `merged` 表示这轮回答已经被用户并进了讲解（`points` 要点 / `tip` 考点）或论文解读（`problem` / `solution` / `framework` / `method:<序号>`）。
+- `export <ID>` 会带上追问：课件在每页的“我的追问”下，论文在“我的追问”一节，每段对话都标出对话 ID。
+- `prompt quiz` 会自动带上学生在这些课件上问过的问题，让题目多检查这些没弄懂的地方。
+
+你也可以替用户回答（用户说“帮我问一下第 19 页的 xxx”时）：
+
+```bash
+python -m kejian prompt ask <课件或论文ID> --page 19 --q "这里的 session 和 cookie 有什么区别？" --out tmp-ask.md
+# 读提示词（这一页的文字、已有讲解 / 解读、之前的问答），把回答写成 Markdown 存到 tmp-answer.md
+python -m kejian save ask <课件或论文ID> --page 19 --q "这里的 session 和 cookie 有什么区别？" --file tmp-answer.md
+python -m kejian save ask <ID> --thread t3f9a1c2b7d --q "那过期时间呢？" --file tmp-answer2.md   # 接着这段对话问
+```
+
+`--quote "原文"` 带上选中的一段；只给 `--quote` 不给 `--q`，就是让 AI 解释这段。回答用学习语言，短段落，`**加粗**`，“- ” 开头的行是列表，不要标题和 JSON。
 
 ## 7. 直接改文件时的规则
 

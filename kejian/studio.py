@@ -15,7 +15,7 @@ import json
 import re
 import time
 
-from . import config, library, manual, quiz, userdata
+from . import config, library, manual, qa, quiz, userdata
 
 PAGE_CHARS = 1500           # 每页文字最多带多少字符进提示词
 
@@ -159,6 +159,11 @@ def quiz_prompt(deck_ids: list[str], count: int = 10, focus: str = "", language:
     ]
     if focus.strip():
         parts += ["", f"Focus: {focus.strip()}"]
+    asked = qa.quiz_focus(deck_ids)
+    if asked:   # 学生追问过的地方就是没弄懂的地方：多出几道检查这些的题
+        parts += ["", "While studying, the student asked the AI these questions. They show what was unclear, so make a few "
+                      "questions (not all of them) that check these points:"]
+        parts += [f"- (chapter {keys[d]}, slide {p}) {q}" for d, p, q in asked]
     parts += ["", _QUIZ_FORMAT.replace("%LANG_FIELDS%", fields), "", "Slides:", ""]
     parts += [_slides_block(d, keys[d]) for d in deck_ids]
     return "\n".join(parts)

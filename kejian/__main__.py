@@ -19,6 +19,7 @@
   python -m kejian paper add 论文.pdf|2504.15278|链接 [--folder 名称]   论文库：导入论文
   python -m kejian paper list | folders | move | note | figures         论文库：管理
   python -m kejian prompt paper <论文ID> / save paper <论文ID> --file 解读.json   AI 解读论文
+  python -m kejian prompt ask <课件或论文ID> --page 5 --q "问题" / save ask … --file 回答.md   追问（--thread 接着问）
   python -m kejian doctor                                  检查环境（Python、依赖、PPT 转换、Claude Code）
   python -m kejian config [键 [值]]                        查看 / 修改设置（如 language zh|en）
 """
@@ -28,7 +29,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, ai, config, importer, jobs, library, manifest, manual, papers, quiz, server, studio, userdata
+from . import __version__, ai, config, importer, jobs, library, manifest, manual, papers, qa, quiz, server, studio, userdata
 
 
 def _bar(done, total, msg):
@@ -113,18 +114,20 @@ def main(argv=None):
                     help="题库导出成可以发给同学的 .lecta-quiz.json（题目、答案、解析、对应课件页的讲解），对方用 `quiz 文件` 导入")
     sub.add_parser("check", help="自检课件库（坏引用、题库格式错误）")
 
-    pr = sub.add_parser("prompt", help="打印给 AI 的提示词：notes 讲解 / quiz 出题 / words 提取生词")
-    pr.add_argument("kind", choices=["notes", "quiz", "words", "paper"])
-    pr.add_argument("ids", nargs="+", help="课件 ID（quiz 可以给多份课件）；paper 是论文 ID")
+    pr = sub.add_parser("prompt", help="打印给 AI 的提示词：notes 讲解 / quiz 出题 / words 提取生词 / paper 论文解读 / ask 追问")
+    pr.add_argument("kind", choices=["notes", "quiz", "words", "paper", "ask"])
+    pr.add_argument("ids", nargs="+", help="课件 ID（quiz 可以给多份课件）；paper 是论文 ID；ask 是课件或论文 ID")
     pr.add_argument("--pages", default="", help="页码范围，如 1-8；notes 默认 missing（还没有讲解的页）")
     pr.add_argument("--count", type=int, default=0, help="题数 / 生词数")
     pr.add_argument("--focus", default="", help="出题侧重点，如“计算题”“容易混淆的概念”")
     pr.add_argument("--out", help="写入文件（默认打印）")
+    _ask_args(pr)
 
     sv = sub.add_parser("save", help="把 AI 写好的回复（JSON）存进课件库")
-    sv.add_argument("kind", choices=["notes", "quiz", "words", "paper"])
+    sv.add_argument("kind", choices=["notes", "quiz", "words", "paper", "ask"])
     sv.add_argument("ids", nargs="+", help="课件 ID（和 prompt 时一样）")
-    sv.add_argument("--file", required=True, help="回复文件；- 表示从标准输入读")
+    sv.add_argument("--file", required=True, help="回复文件；- 表示从标准输入读；ask 是回答的 Markdown")
+    _ask_args(sv)
     sv.add_argument("--course", help="quiz：放进哪门课（默认跟课件同一门课）")
     sv.add_argument("--title", help="quiz：题库名称")
     sv.add_argument("--keep", action="store_true", help="notes：已有讲解的页不覆盖")
@@ -410,7 +413,33 @@ def _paper(ap, a):
     return 0
 
 
+def _ask_args(p):
+    g = p.add_argument_group("ask（追问）")
+    g.add_argument("--page", type=int, help="ask：在第几页提问")
+    g.add_argument("--q", default="", help="ask：问题（只给 --quote 不给问题，就是让 AI 解释这段）")
+    g.add_argument("--quote", default="", help="ask：选中的原文")
+    g.add_argument("--thread", help="ask：接着哪段对话问（对话 ID，见 export）；页码和引用沿用那段对话的")
+
+
+def _ask_target(ap, a):
+    item = a.ids[0]
+    kind = _kind(item)
+    if kind not in ("deck", "paper"):
+        ap.error(f"找不到课件或论文：{item}")
+    if not a.thread and not a.page:
+        ap.error("ask 需要 --page（或用 --thread 接着一段对话问）")
+    return kind, item
+
+
 def _prompt(ap, a):
+    if a.kind == "ask":
+        kind, item = _ask_target(ap, a)
+        try:
+            _emit(qa.build_prompt(kind, item, a.page, a.q, a.quote, a.thread), a.out)
+        except (ValueError, KeyError) as e:
+            print(f"出错了：{e}")
+            return 1
+        return 0
     if a.kind == "paper":
         pid = _paper_id(ap, a.ids[0])
         d = papers.paper_dir(pid)
@@ -441,6 +470,15 @@ def _prompt(ap, a):
 
 def _save(ap, a):
     text = sys.stdin.read() if a.file == "-" else Path(a.file).read_text(encoding="utf-8-sig")
+    if a.kind == "ask":
+        kind, item = _ask_target(ap, a)
+        try:
+            t = qa.add(kind, item, a.page, a.q, text, by="AI assistant", quote=a.quote, thread=a.thread)
+        except (ValueError, KeyError, PermissionError) as e:
+            print(f"保存失败：{e}")
+            return 1
+        print(f"已保存追问：第 {t['page']} 页，对话 {t['id']}（共 {len(t['turns'])} 轮）。网页里刷新就能看到。")
+        return 0
     if a.kind == "paper":
         try:
             r = papers.save_brief(text, _paper_id(ap, a.ids[0]), by="AI assistant")
