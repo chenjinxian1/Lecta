@@ -11,6 +11,7 @@
   <img alt="本地运行" src="https://img.shields.io/badge/%E6%9C%AC%E5%9C%B0-%E8%BF%90%E8%A1%8C-2e7d4f">
   <img alt="无需构建" src="https://img.shields.io/badge/%E5%89%8D%E7%AB%AF-%E6%97%A0%E9%9C%80%E6%9E%84%E5%BB%BA-847e72">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-f3d27a">
+  <img alt="Remote access with Tailscale" src="https://img.shields.io/badge/remote%20access-Tailscale-242424?logo=tailscale&logoColor=white">
 </p>
 
 **Lecta 课读**把英文课件变成精读页面：左边看 PPT，右边看 AI 为这一页写的讲解，课件上每个单词点一下就能查。导入 `.pptx` / `.pdf` 之后，可以边读边查词、高亮批注、刷题，再用间隔复习把生词背下来。按课程整理，所有东西都在你自己的电脑上运行。
@@ -32,6 +33,7 @@
 - [单词本与背单词](#单词本与背单词)
 - [题库](#题库)
 - [读论文](#读论文)
+- [在另一台电脑上使用](#在另一台电脑上使用)
 - [给 AI 助手用](#给-ai-助手用)
 - [命令行](#命令行)
 - [数据、隐私与版权](#数据隐私与版权)
@@ -52,6 +54,7 @@
 | 🖍️ **标注** | 标 ★ 重点页、写页面笔记（自动保存）、四色高亮原文并加批注；缩略图上能看到哪些页有标注。 |
 | 📝 **题库** | 选择题练习，带解析、关键术语和“跳回课件原页”。可以按“错题”“曾错”“未做”筛选，按章节看正确率。 |
 | 📄 **读论文** | 独立的论文库，可以建文件夹收藏。导入 PDF 或填 arXiv 链接；划句就能翻译、问 AI、高亮批注，也能在页面任意位置贴便签。AI 解读按顺序讲清：研究问题、解决思路、整体框架、摘要和引言全文翻译、方法逐节图文详解，以及对框架图的逐块深度解读。 |
+| 🖥️ **另一台电脑也能用** | Lecta 跑在一台电脑上，你的其它电脑在任何地方用浏览器就能打开，走的是你自己的 [Tailscale](https://tailscale.com/) 私有网络。只有一份课件库：做题记录、单词本和批注存一次，每台电脑看到的都一样。 |
 | 📚 **单词本** | 收藏时自动记下出处（哪一页课件 / 哪道题）和原句。可以搜索、按课程或熟练度筛选、编辑、导出 CSV。 |
 | 🔁 **背单词** | 闪卡复习（空格翻面，1–4 打分）。忘了的 10 分钟后再见，记住的间隔 1 → 2 → 4 → 7 → 15 → 30 → 60 天。 |
 | 🌏 **中文 / English** | 每个词同时存中文释义和英文释义，切换语言不用重查。 |
@@ -218,6 +221,33 @@ python -m kejian prompt paper <论文ID> --out 提示词.md     # 写作要求�
 python -m kejian save paper <论文ID> --file 回复.md
 ```
 
+## 在另一台电脑上使用
+
+<p>
+  <a href="https://tailscale.com/"><img alt="Tailscale" src="https://img.shields.io/badge/Tailscale-private%20network-242424?logo=tailscale&logoColor=white"></a>
+</p>
+
+课件库放在一台电脑上，你的其它电脑（宿舍、图书馆、家里都行，不用在同一个局域网）通过 [Tailscale](https://tailscale.com/) 打开 Lecta。Tailscale 是免费的私有网络，只把你自己的设备连在一起。另一台电脑**不用装 Lecta、Python，也不用拷课件**，装好 Tailscale、有浏览器就行。两台电脑用的是同一个课件库，做题记录、单词本、批注和讲解只存一份，两边看到的都一样。
+
+<p align="center">
+  <img src="docs/images/remote-zh.svg" alt="这台电脑运行 Lecta、保存课件库；另一台电脑通过 Tailscale 私有加密网络用浏览器打开；同一 Wi-Fi、局域网或公网上的其他人会被拒绝" width="100%">
+</p>
+
+1. 两台电脑都安装 [Tailscale](https://tailscale.com/download)，用**同一个账号**登录。
+2. 在放课件库的电脑上，这样启动 Lecta：
+
+   ```bash
+   python -m kejian serve --host tailscale
+   ```
+
+   它会打印要打开的地址，例如 `http://100.101.102.103:8770`。也可以在 Tailscale 托盘菜单里看到这台电脑的 `100.x.x.x` 地址。
+3. 在另一台电脑的浏览器里打开这个地址。
+
+- **只有你自己的设备连得上**：这个模式下 Lecta 只接受本机和 Tailscale 地址（`100.64.0.0/10`）的连接。同一 Wi-Fi、局域网或公网上的其他人连不进来；其它网站发来的请求、用陌生域名访问的请求也会被拒绝。
+- **放课件库的电脑要开着机**，Lecta 要在运行。
+- 第一次启动时 Windows 可能询问是否允许 Python 访问网络，点「允许」。
+- Lecta 本身没有登录功能，不要用 `--host 0.0.0.0` 把它开放到不信任的网络上。
+
 ## 给 AI 助手用
 
 用 Claude Code、Codex 等 AI 助手打开这个文件夹。它会读 [`AGENTS.md`](AGENTS.md)（Claude Code 通过 `CLAUDE.md` 自动读取），然后整套流程都能自己完成，不需要 API Key：
@@ -246,6 +276,7 @@ python -m kejian manifest                            # 整个课件库（JSON）
 ```bash
 python -m kejian                                        # 启动（等同于 serve）
 python -m kejian serve --port 8770 --no-browser
+python -m kejian serve --host tailscale                # 让自己的其它电脑通过 Tailscale 访问
 python -m kejian import 第三讲.pptx --title "第三讲" --course econ101
 python -m kejian list                                   # 课程 → 课件 / 题库
 python -m kejian course add "微观经济学" --code ECON101
@@ -281,7 +312,7 @@ library/
     pages/ thumbs/
 ```
 
-- **数据都在你自己的电脑上**。程序只监听 `127.0.0.1`。换电脑时把 `library/` 整个拷走即可；用环境变量 `KEJIAN_LIBRARY` 可以把课件库放到别处。
+- **数据都在你自己的电脑上**。程序默认只监听 `127.0.0.1`；用 `--host tailscale` 启动时，也允许你自己的 Tailscale 设备访问（见[在另一台电脑上使用](#在另一台电脑上使用)）。换电脑时把 `library/` 整个拷走即可；用环境变量 `KEJIAN_LIBRARY` 可以把课件库放到别处。
 - **哪些内容会发出去**：生成讲解时，页面文字（开启时还有页面图片）会发给*你选择的* AI 服务商；查词时，所查的单词会发给词典（有道；English 模式还会用 [Free Dictionary API](https://dictionaryapi.dev/)）。
 - **版权**：课件通常属于老师或出版社。请只导入你有权使用的材料，**不要把 `library/` 提交到公开仓库**（它已经在 `.gitignore` 里）。仓库自带的示例课件和所有截图都是原创演示内容。
 

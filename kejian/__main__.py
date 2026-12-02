@@ -2,6 +2,7 @@
 
   python -m kejian                                 启动网页（默认）
   python -m kejian serve --port 8770               指定端口
+  python -m kejian serve --host tailscale          让自己的另一台电脑通过 Tailscale 访问
   python -m kejian import 课件.pptx --course econ101   导入课件（可直接放进某门课）
   python -m kejian quiz 题目.pptx|题目.json --course econ101   导入题库（PPT 或 AI 写好的 JSON）
   python -m kejian course list | add 名称 [--code] | assign 课程ID 课件或题库ID...
@@ -69,6 +70,8 @@ def main(argv=None):
     s = sub.add_parser("serve", help="启动网页（默认命令）")
     s.add_argument("--port", type=int, default=8770)
     s.add_argument("--no-browser", action="store_true")
+    s.add_argument("--host", default="127.0.0.1",
+                   help="默认只本机；tailscale = 本机 + 自己的 Tailscale 设备；0.0.0.0 = 所有网卡（慎用，没有登录保护）")
 
     i = sub.add_parser("import", help="导入 .pptx / .ppt / .pdf 课件")
     i.add_argument("file")
@@ -176,7 +179,8 @@ def main(argv=None):
     cmd = a.cmd or "serve"
 
     if cmd == "serve":
-        server.serve(port=getattr(a, "port", 8770), open_browser=not getattr(a, "no_browser", False))
+        server.serve(port=getattr(a, "port", 8770), open_browser=not getattr(a, "no_browser", False),
+                     host=getattr(a, "host", "127.0.0.1"))
     elif cmd == "import":
         course = _course_arg(ap, a.course)
         p = Path(a.file)

@@ -22,6 +22,7 @@ python -m kejian doctor              # checks Python, PyMuPDF, PPT→PDF convert
 
 - Ask which language they study in: `python -m kejian config language zh` (Chinese notes and meanings) or `python -m kejian config language en` (English only).
 - Start the app **in the background**: `python -m kejian serve --no-browser` (Windows users can double-click `启动.bat` instead). Then tell the user to open <http://127.0.0.1:8770>. If 8770 is busy the server picks the next free port and prints it.
+- To open Lecta from the user's other computer: install Tailscale on both and sign in to the same account, then run `python -m kejian serve --host tailscale`. It accepts only this PC and Tailscale addresses (100.64.0.0/10) and prints the URL to open. Lecta has no login, so never expose it with `--host 0.0.0.0` on an untrusted network.
 - `.pptx` / `.ppt` import needs PowerPoint (Windows) or LibreOffice. If `doctor` finds neither, ask the user to export PDFs instead.
 
 ## 2. Build a course

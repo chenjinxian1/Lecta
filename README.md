@@ -11,6 +11,7 @@
   <img alt="Runs locally" src="https://img.shields.io/badge/runs-locally-2e7d4f">
   <img alt="No build step" src="https://img.shields.io/badge/frontend-no%20build%20step-847e72">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-f3d27a">
+  <img alt="Remote access with Tailscale" src="https://img.shields.io/badge/remote%20access-Tailscale-242424?logo=tailscale&logoColor=white">
 </p>
 
 **Lecta** turns lecture slides into a study page: the slide on the left, an AI-written explanation for that slide on the right, and a dictionary under every word. Import a `.pptx` or `.pdf`, then read, look up, highlight, practise with quizzes and review your words with spaced repetition. It is organised by course and runs entirely on your own computer.
@@ -32,6 +33,7 @@ It was built for students who study in English as a second language, so it has t
 - [Word book and review](#word-book-and-review)
 - [Quizzes](#quizzes)
 - [Reading papers](#reading-papers)
+- [Use it from your other computer](#use-it-from-your-other-computer)
 - [For AI assistants](#for-ai-assistants)
 - [Command line](#command-line)
 - [Your data, privacy and copyright](#your-data-privacy-and-copyright)
@@ -52,6 +54,7 @@ It was built for students who study in English as a second language, so it has t
 | 🖍️ **Marks** | Star key pages, write page notes (saved automatically), and highlight text in four colours with comments. Thumbnails show which pages you marked. |
 | 📝 **Quizzes** | Multiple-choice practice with explanations, key terms and a link back to the source slide. Filter by wrong, ever wrong or to-do, and see accuracy by chapter. |
 | 📄 **Read papers** | A separate paper library with folders. Add a PDF or an arXiv link; select any sentence to translate it, ask the AI about it, highlight and comment, or stick a note anywhere on the page. The AI guide explains the problem, the approach, the framework, translates the Abstract and Introduction, walks through the method section by section with its figures, and reads the framework figure part by part. |
+| 🖥️ **Use it from your other computer** | Run Lecta on one computer and open it in a browser on your others, from anywhere, through your own private [Tailscale](https://tailscale.com/) network. One library: answers, words and marks are saved once and show up everywhere. |
 | 📚 **Word book** | Every saved word remembers where you found it: which slide or question, and the sentence. Search, filter by course or by level, edit and export to CSV. |
 | 🔁 **Spaced review** | Flashcards (Space flips, keys 1–4 grade). Forgotten cards come back in 10 minutes; remembered ones in 1 → 2 → 4 → 7 → 15 → 30 → 60 days. |
 | 🌏 **中文 / English** | Pick a study language on first launch and switch any time. Each word stores both a Chinese meaning and an English definition, so switching needs no new lookups. |
@@ -219,6 +222,33 @@ python -m kejian prompt paper <paper-id> --out prompt.md     # the brief, the fi
 python -m kejian save paper <paper-id> --file reply.md
 ```
 
+## Use it from your other computer
+
+<p>
+  <a href="https://tailscale.com/"><img alt="Tailscale" src="https://img.shields.io/badge/Tailscale-private%20network-242424?logo=tailscale&logoColor=white"></a>
+</p>
+
+Keep your library on one computer and open Lecta from your other computers, at home, in the library or anywhere else, through [Tailscale](https://tailscale.com/): a free private network that links only your own devices. The other computer doesn't need Lecta, Python or your slides. It only needs Tailscale and a browser. Both computers use the same library, so quiz answers, the word book, marks and notes are saved once and show up on both.
+
+<p align="center">
+  <img src="docs/images/remote-en.svg" alt="This PC runs Lecta and keeps the library; your other PC opens it in a browser through a private, encrypted Tailscale network; strangers on Wi-Fi, LAN or the Internet are refused" width="100%">
+</p>
+
+1. Install [Tailscale](https://tailscale.com/download) on both computers and sign in to the same account.
+2. On the computer that has your library, start Lecta like this:
+
+   ```bash
+   python -m kejian serve --host tailscale
+   ```
+
+   It prints the address to open, for example `http://100.101.102.103:8770`. You can also find this computer's `100.x.x.x` address in the Tailscale menu.
+3. On the other computer, open that address in a browser.
+
+- **Only your devices can connect.** In this mode Lecta accepts connections from this computer and from Tailscale addresses (`100.64.0.0/10`) only. Someone on the same Wi-Fi, the LAN or the Internet is refused, and so are requests sent by other websites or under an unknown host name.
+- **The library computer has to stay on**, with Lecta running.
+- The first time, Windows may ask whether Python may use the network. Allow it.
+- Lecta has no login of its own, so never open it to a network you don't trust with `--host 0.0.0.0`.
+
 ## For AI assistants
 
 Open Claude Code, Codex or another AI assistant in this folder. It reads [`AGENTS.md`](AGENTS.md) (Claude Code loads it through `CLAUDE.md`) and can then do the whole job, with no API key:
@@ -247,6 +277,7 @@ Using a chatbot in the browser instead? The **For AI** button on the home page c
 ```bash
 python -m kejian                                        # start (same as: serve)
 python -m kejian serve --port 8770 --no-browser
+python -m kejian serve --host tailscale                # also open to your own Tailscale devices
 python -m kejian import lecture3.pptx --title "Lecture 3" --course econ101
 python -m kejian list                                   # courses → decks / quizzes
 python -m kejian course add "Principles of Microeconomics" --code ECON101
@@ -282,7 +313,7 @@ library/
     pages/ thumbs/
 ```
 
-- **Everything stays on your computer.** The server listens on `127.0.0.1` only. Move the `library/` folder to move your data, or set `KEJIAN_LIBRARY` to keep it elsewhere.
+- **Everything stays on your computer.** By default the server listens on `127.0.0.1` only; `--host tailscale` also lets in your own Tailscale devices (see [Use it from your other computer](#use-it-from-your-other-computer)). Move the `library/` folder to move your data, or set `KEJIAN_LIBRARY` to keep it elsewhere.
 - **What leaves your computer:** slide text (and slide images, if enabled) goes to the AI provider *you* choose when you generate notes, and words you look up go to the dictionary (Youdao; in English mode also [Free Dictionary API](https://dictionaryapi.dev/)).
 - **Copyright.** Lecture slides usually belong to your lecturer or a publisher. Import only material you have the right to use, and **never commit `library/` to a public repository**. It is in `.gitignore` for that reason. The example deck and every screenshot here use original demo content.
 

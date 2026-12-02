@@ -11,6 +11,7 @@
   <img alt="Berjalan secara lokal" src="https://img.shields.io/badge/berjalan-secara%20lokal-2e7d4f">
   <img alt="Tiada langkah build" src="https://img.shields.io/badge/frontend-tiada%20build-847e72">
   <img alt="Lesen: MIT" src="https://img.shields.io/badge/lesen-MIT-f3d27a">
+  <img alt="Remote access with Tailscale" src="https://img.shields.io/badge/remote%20access-Tailscale-242424?logo=tailscale&logoColor=white">
 </p>
 
 > Terjemahan ini disediakan untuk kemudahan. Jika ada percanggahan, rujuk [README dalam bahasa Inggeris](README.md).
@@ -36,6 +37,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 - [Buku perkataan dan ulang kaji](#buku-perkataan-dan-ulang-kaji)
 - [Kuiz](#kuiz)
 - [Membaca kertas penyelidikan](#membaca-kertas-penyelidikan)
+- [Guna dari komputer lain](#guna-dari-komputer-lain)
 - [Untuk pembantu AI](#untuk-pembantu-ai)
 - [Baris arahan](#baris-arahan)
 - [Data, privasi dan hak cipta](#data-privasi-dan-hak-cipta)
@@ -56,6 +58,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | 🖍️ **Tanda** | Bintangkan halaman penting, tulis nota halaman (disimpan secara automatik), dan serlahkan teks dalam empat warna dengan komen. |
 | 📝 **Kuiz** | Latihan aneka pilihan dengan penerangan, istilah utama dan pautan kembali ke slaid sumber. Tapis mengikut salah, pernah salah atau belum dijawab, dan lihat ketepatan mengikut bab. |
 | 📄 **Baca kertas penyelidikan** | Perpustakaan kertas yang berasingan, dengan folder. Tambah PDF atau pautan arXiv; pilih mana-mana ayat untuk menterjemahkannya, bertanya kepada AI, menyerlah dan mengulas, atau tampal nota di mana-mana pada halaman. Panduan AI menerangkan masalah, pendekatan dan rangka kerja, menterjemah Abstrak dan Pengenalan, menghuraikan kaedah bahagian demi bahagian bersama rajahnya, dan membaca rajah rangka kerja secara terperinci. |
+| 🖥️ **Guna dari komputer lain** | Jalankan Lecta pada satu komputer dan bukanya dalam pelayar pada komputer anda yang lain, dari mana-mana sahaja, melalui rangkaian peribadi [Tailscale](https://tailscale.com/) anda sendiri. Satu perpustakaan: jawapan, perkataan dan tanda disimpan sekali dan kelihatan di semua komputer. |
 | 📚 **Buku perkataan** | Setiap perkataan yang disimpan mengingati tempat anda menjumpainya: slaid atau soalan mana, dan ayatnya. Cari, tapis mengikut kursus atau tahap, sunting dan eksport ke CSV. |
 | 🔁 **Ulang kaji berjarak** | Kad imbas (Space untuk terbalikkan, kekunci 1–4 untuk menilai). Kad yang dilupakan kembali dalam 10 minit; yang diingati dalam 1 → 2 → 4 → 7 → 15 → 30 → 60 hari. |
 | 🌏 **中文 / English** | Pilih bahasa pembelajaran semasa pelancaran pertama dan tukar bila-bila masa. Setiap perkataan menyimpan makna Cina dan definisi Inggeris. |
@@ -222,6 +225,33 @@ python -m kejian prompt paper <id-kertas> --out prompt.md
 python -m kejian save paper <id-kertas> --file reply.md
 ```
 
+## Guna dari komputer lain
+
+<p>
+  <a href="https://tailscale.com/"><img alt="Tailscale" src="https://img.shields.io/badge/Tailscale-private%20network-242424?logo=tailscale&logoColor=white"></a>
+</p>
+
+Simpan perpustakaan anda pada satu komputer dan buka Lecta dari komputer anda yang lain, di rumah, di perpustakaan atau di mana-mana sahaja, melalui [Tailscale](https://tailscale.com/): rangkaian peribadi percuma yang menghubungkan peranti anda sendiri sahaja. Komputer yang satu lagi tidak memerlukan Lecta, Python atau slaid anda. Ia hanya perlukan Tailscale dan pelayar. Kedua-dua komputer menggunakan perpustakaan yang sama, jadi jawapan kuiz, buku perkataan, tanda dan nota disimpan sekali dan kelihatan pada kedua-duanya.
+
+<p align="center">
+  <img src="docs/images/remote-en.svg" alt="Komputer ini menjalankan Lecta dan menyimpan perpustakaan; komputer lain membukanya dalam pelayar melalui rangkaian Tailscale yang peribadi dan disulitkan; orang lain di Wi-Fi, LAN atau Internet ditolak" width="100%">
+</p>
+
+1. Pasang [Tailscale](https://tailscale.com/download) pada kedua-dua komputer dan log masuk ke akaun yang sama.
+2. Pada komputer yang menyimpan perpustakaan anda, mulakan Lecta begini:
+
+   ```bash
+   python -m kejian serve --host tailscale
+   ```
+
+   Ia memaparkan alamat untuk dibuka, contohnya `http://100.101.102.103:8770`. Anda juga boleh melihat alamat `100.x.x.x` komputer ini dalam menu Tailscale.
+3. Pada komputer yang satu lagi, buka alamat itu dalam pelayar.
+
+- **Hanya peranti anda boleh menyambung.** Dalam mod ini Lecta hanya menerima sambungan daripada komputer ini dan alamat Tailscale (`100.64.0.0/10`). Orang lain di Wi-Fi yang sama, LAN atau Internet ditolak, begitu juga permintaan daripada laman web lain atau dengan nama hos yang tidak dikenali.
+- **Komputer yang menyimpan perpustakaan mesti terus hidup**, dengan Lecta berjalan.
+- Kali pertama, Windows mungkin bertanya sama ada Python dibenarkan menggunakan rangkaian. Benarkan.
+- Lecta tiada log masuk sendiri, jadi jangan sekali-kali membukanya kepada rangkaian yang tidak dipercayai dengan `--host 0.0.0.0`.
+
 ## Untuk pembantu AI
 
 Buka Claude Code, Codex atau pembantu AI lain dalam folder ini. Ia membaca [`AGENTS.md`](AGENTS.md) (Claude Code memuatkannya melalui `CLAUDE.md`) dan boleh membuat keseluruhan kerja, tanpa kunci API:
@@ -250,6 +280,7 @@ Menggunakan chatbot dalam pelayar? Butang **For AI** di laman utama menyalin gam
 ```bash
 python -m kejian                                        # mula (sama seperti: serve)
 python -m kejian serve --port 8770 --no-browser
+python -m kejian serve --host tailscale                # buka juga kepada peranti Tailscale anda sendiri
 python -m kejian import kuliah3.pptx --title "Kuliah 3" --course econ101
 python -m kejian list                                   # kursus → dek / kuiz
 python -m kejian course add "Principles of Microeconomics" --code ECON101
@@ -285,7 +316,7 @@ library/
     pages/ thumbs/
 ```
 
-- **Semuanya kekal di komputer anda.** Pelayan hanya mendengar pada `127.0.0.1`. Pindahkan folder `library/` untuk memindahkan data anda, atau tetapkan `KEJIAN_LIBRARY` untuk menyimpannya di tempat lain.
+- **Semuanya kekal di komputer anda.** Secara lalai pelayan hanya mendengar pada `127.0.0.1`; `--host tailscale` turut membenarkan peranti Tailscale anda sendiri (lihat [Guna dari komputer lain](#guna-dari-komputer-lain)). Pindahkan folder `library/` untuk memindahkan data anda, atau tetapkan `KEJIAN_LIBRARY` untuk menyimpannya di tempat lain.
 - **Apa yang keluar dari komputer anda:** teks slaid (dan imej slaid, jika dihidupkan) dihantar kepada penyedia AI yang *anda* pilih semasa menjana nota, dan perkataan yang anda cari dihantar ke kamus (Youdao; dalam mod English juga [Free Dictionary API](https://dictionaryapi.dev/)).
 - **Hak cipta.** Slaid kuliah biasanya milik pensyarah atau penerbit anda. Import hanya bahan yang anda berhak gunakan, dan **jangan sekali-kali commit `library/` ke repositori awam**. Ia ada dalam `.gitignore` atas sebab ini. Dek contoh dan setiap tangkapan skrin di sini menggunakan kandungan demo asli.
 

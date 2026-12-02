@@ -1,10 +1,16 @@
-"""本地 Web 服务（只监听 127.0.0.1）：静态页面 + JSON API。"""
+"""本地 Web 服务：静态页面 + JSON API。
+
+默认只监听 127.0.0.1；`--host tailscale` 只对自己的 Tailscale 私有网络开放（给另一台电脑用）。
+"""
 import http.server
+import ipaddress
 import json
 import mimetypes
 import os
 import re
+import socket
 import socketserver
+import subprocess
 import tempfile
 import threading
 import urllib.parse
@@ -76,10 +82,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise ApiError(400, "请求格式错误")
 
     def _same_origin(self):
-        """拒绝其它网站发来的写请求（防 CSRF）。"""
+        """拒绝其它网站发来的写请求（防 CSRF）：Origin 必须是本机，或就是本服务自己的地址。"""
         origin = self.headers.get("Origin")
-        if origin and urllib.parse.urlparse(origin).hostname not in ("127.0.0.1", "localhost"):
-            raise ApiError(403, "forbidden")
+        if not origin:
+            return
+        o = urllib.parse.urlparse(origin)
+        if o.hostname in ("127.0.0.1", "localhost"):
+            return
+        if o.netloc and o.netloc.lower() == (self.headers.get("Host") or "").lower():
+            return
+        raise ApiError(403, "forbidden")
 
     def _static(self, root: Path, rel: str):
         rel = urllib.parse.unquote(rel)
@@ -101,6 +113,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         path, qs = url.path, urllib.parse.parse_qs(url.query)
         try:
+            if not host_allowed(self.headers.get("Host")):
+                raise ApiError(403, "forbidden host")
             if method != "GET":
                 self._same_origin()
             if path.startswith("/api/"):
@@ -549,21 +563,106 @@ class Handler(http.server.BaseHTTPRequestHandler):
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = False
+    allowed_nets = None  # None = 不限来源 IP；否则只接受这些网段
+
+    def verify_request(self, request, client_address):
+        return client_allowed(client_address[0], self.allowed_nets)
 
 
-def serve(port: int = 8770, open_browser: bool = True):
+TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
+
+
+def host_allowed(host_header: str | None) -> bool:
+    """防 DNS 重绑定：只接受 IP、localhost、本机名和 Tailscale 的 *.ts.net 名字。"""
+    if not host_header:
+        return False
+    host = (urllib.parse.urlsplit("//" + host_header).hostname or "").lower().rstrip(".")
+    if not host:
+        return False
+    if host == "localhost":
+        return True
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        pass
+    me = socket.gethostname().lower()
+    return host.endswith(".ts.net") or host in (me, me + ".local")
+
+
+def local_ipv4s() -> list[str]:
+    ips = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ips.add(info[4][0])
+    except OSError:
+        pass
+    return sorted(ips)
+
+
+def tailscale_ip() -> str | None:
+    """本机的 Tailscale IPv4（100.64.0.0/10）；没装或没登录时返回 None。"""
+    for ip in local_ipv4s():
+        if ipaddress.ip_address(ip) in TAILSCALE_NET:
+            return ip
+    try:
+        out = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=5,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        for line in out.split():
+            if ipaddress.ip_address(line.strip()) in TAILSCALE_NET:
+                return line.strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+LOOPBACK_NET = ipaddress.ip_network("127.0.0.0/8")
+
+
+def client_allowed(ip: str, nets) -> bool:
+    if nets is None:
+        return True
+    try:
+        addr = ipaddress.ip_address(ip.split("%")[0])
+    except ValueError:
+        return False
+    if getattr(addr, "ipv4_mapped", None):
+        addr = addr.ipv4_mapped
+    return any(addr in n for n in nets)
+
+
+def serve(port: int = 8770, open_browser: bool = True, host: str = "127.0.0.1"):
+    """host：127.0.0.1（默认，只本机）；tailscale（本机 + 自己的 Tailscale 设备）；其它值按原样监听。"""
     config.LIBRARY.mkdir(parents=True, exist_ok=True)
+    nets = None
+    bind = host
+    if host == "tailscale":
+        bind, nets = "0.0.0.0", (LOOPBACK_NET, TAILSCALE_NET)
     srv = None
     for p in range(port, port + 20):
         try:
-            srv = Server(("127.0.0.1", p), Handler)
+            srv = Server((bind, p), Handler)
             break
         except OSError:
             continue
     if srv is None:
         raise SystemExit(f"端口 {port}-{port + 19} 都被占用了，请用 --port 指定其它端口")
-    url = f"http://127.0.0.1:{srv.server_address[1]}/"
-    print(f"Lecta 课读已启动：{url}\n课件库位置：{config.LIBRARY}\n按 Ctrl+C 退出")
+    srv.allowed_nets = nets
+    p = srv.server_address[1]
+    url = f"http://127.0.0.1:{p}/"
+    print(f"Lecta 课读已启动：{url}\n课件库位置：{config.LIBRARY}")
+    if host == "tailscale":
+        ts = tailscale_ip()
+        if ts:
+            print(f"另一台电脑（登录同一个 Tailscale 账号）打开：http://{ts}:{p}/")
+        else:
+            print("还没检测到 Tailscale：装好并登录后，另一台电脑打开 http://<这台电脑的 Tailscale IP>:%d/" % p)
+        print("只接受本机和 Tailscale 网络（100.64.0.0/10）的连接，局域网和公网连不进来。")
+    elif bind not in ("127.0.0.1", "localhost"):
+        addrs = [ip for ip in local_ipv4s() if not ip.startswith("127.")] if bind in ("0.0.0.0", "::") else [bind]
+        print("其它设备可以打开：" + "  ".join(f"http://{ip}:{p}/" for ip in addrs))
+        print("注意：Lecta 没有登录功能，能连上这个地址的人都能查看和修改课件库。")
+    print("按 Ctrl+C 退出")
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
