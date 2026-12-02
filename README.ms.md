@@ -33,6 +33,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 - [Mula pantas](#mula-pantas)
 - [Satu kursus, semuanya berpaut](#satu-kursus-semuanya-berpaut)
 - [Menjana nota](#menjana-nota)
+- [Tanya soalan susulan](#tanya-soalan-susulan)
 - [Bahasa pembelajaran](#bahasa-pembelajaran)
 - [Buku perkataan dan ulang kaji](#buku-perkataan-dan-ulang-kaji)
 - [Kuiz](#kuiz)
@@ -52,6 +53,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 |---|---|
 | 📥 **Import slaid** | Seret masuk `.pptx`, `.ppt` atau `.pdf`. Lecta memaparkan setiap halaman, membuat gambar kecil, dan merekod kedudukan tepat setiap perkataan serta nota penceramah. |
 | ✨ **Nota AI bagi setiap slaid** | Setiap slaid mendapat kad dengan ringkasan satu ayat, isi penting, istilah utama dan tip peperiksaan. Jana satu halaman, satu julat atau keseluruhan dek, jana semula, atau sunting sendiri. |
+| 💬 **Tanya soalan susulan** | Masih keliru selepas membaca nota? Tanya AI tentang slaid atau halaman kertas itu, atau pilih satu ayat dan klik **Ask AI**, kemudian terus bertanya. Jawapan kekal di bawah nota, dan bahagian yang berguna boleh ditambah ke nota dengan satu klik. |
 | 🔑 **Guna AI yang anda sudah ada** | Tidak perlu kunci API. Gunakan ChatGPT, Claude atau Kimi dalam pelayar (Lecta menulis prompt, anda tampal semula jawapannya), atau biar pembantu AI seperti Claude Code atau Codex membuat kerja itu terus dari folder ini. |
 | 🔗 **Semuanya berpaut** | Nota AI, kuiz dan perkataan semuanya berada di bawah kursus yang sama. Setiap soalan memaut kembali ke slaidnya. Perkataan dalam buku perkataan digariskan pada slaid, dan setiap satu menyenaraikan semua slaid dan soalan dalam kursus yang menggunakannya. |
 | 👆 **Klik mana-mana perkataan** | Klik perkataan pada slaid, atau pilih frasa, untuk melihat maknanya, sebutan IPA British dan audio British. Istilah yang ditakrifkan dalam kursus itu sendiri dipaparkan dahulu. Lapisan teks halimunan dijajarkan perkataan demi perkataan, jadi pilihan anda tepat dengan teks asal. |
@@ -173,6 +175,22 @@ Jalankan `claude` sekali dalam terminal dan log masuk dengan akaun Claude anda. 
 
 Kebanyakan orang tidak memerlukannya. Jika anda ada kunci, Lecta menyokong Claude (Anthropic SDK), OpenAI, dan mana-mana titik akhir serasi OpenAI (DeepSeek, Qwen, Kimi, Ollama tempatan). Kunci disimpan hanya dalam `config.local.json` di komputer anda, yang ada dalam `.gitignore`.
 
+## Tanya soalan susulan
+
+Di bawah nota setiap slaid (dan di hujung panduan AI sesebuah kertas) ada kotak **Ask the AI**.
+
+- **Tanya tentang halaman itu.** Taip soalan, atau pilih soalan cadangan. AI melihat teks slaid, nota penceramah dan nota yang sudah ditulis, jadi jawapannya tentang slaid *ini*.
+- **Tanya tentang satu ayat.** Pilih teks pada slaid atau kertas dan klik **Ask AI**. Ayat itu dipetik dalam kotak; hantar tanpa soalan untuk mendapatkan penerangannya.
+- **Terus bertanya.** Setiap perbualan disimpan bersama halamannya. **Follow up** menyambungnya dengan jawapan sebelumnya sebagai konteks.
+- **Tambah ke nota.** Di bawah setiap jawapan, **Add to notes** membuka pratonton: pendekkan teks, pilih *key points* atau *exam tip* (untuk kertas: satu bahagian panduan atau bahagian kaedah), dan lihat hasilnya sebelum disimpan. Nota asal tidak diubah, hanya ditambah.
+- **Semua mod AI.** Dengan Claude Code atau kunci API, jawapan muncul sendiri. Dengan chatbot web, **Ask** menyalin soalan bersama konteks halaman, dan anda tampal jawapannya semula.
+
+| | |
+|---|---|
+| <img src="docs/images/en-ask.png" alt="Soalan susulan di bawah nota slaid, dengan ayat yang dipetik dalam kotak soalan"> <br> **Tanya.** Perbualan di bawah nota; ayat yang dipilih dipetik. | <img src="docs/images/en-merge.png" alt="Menambah jawapan ke nota slaid, dengan pratonton"> <br> **Tambah ke nota.** Pendekkan jawapan dan lihat pratonton dahulu. |
+
+Soalan anda juga berguna kemudian: `export` menyertakannya, dan kuiz baharu menambah beberapa soalan tentang perkara yang anda tanya.
+
 ## Bahasa pembelajaran
 
 Semasa pelancaran pertama, Lecta bertanya bahasa yang anda mahu gunakan. Tukar bila-bila masa dengan butang **EN / 中文** di pengepala.
@@ -268,6 +286,7 @@ python -m kejian prompt notes|quiz|words <id-dek>…   # arahan, teks slaid dan 
 python -m kejian save   notes|quiz|words <id-dek>… --file jawapan.json
 python -m kejian vocab  collect|add|where|list
 python -m kejian export <id-dek|id-kuiz|vocab>       # teks slaid, nota, tanda, jawapan, sejarah perkataan
+python -m kejian prompt ask <id-dek-atau-kertas> --page 5 --q "..."   # jawab soalan susulan, kemudian save ask … --file jawapan.md
 python -m kejian manifest                            # seluruh pustaka sebagai JSON
 ```
 
@@ -293,6 +312,7 @@ python -m kejian save quiz <id-dek>… --file jawapan.json
 python -m kejian vocab collect <id-dek|id-kuiz>          # istilah utama → buku perkataan, tanpa AI
 python -m kejian vocab where "elasticity" --course econ101
 python -m kejian export <id-dek|id-kuiz|vocab> --out nota.md
+python -m kejian prompt ask <id-dek-atau-kertas> --page 5 --q "Kenapa?"   # soalan susulan; save ask … --file jawapan.md
 python -m kejian manifest
 python -m kejian paper add <pdf|id-arxiv|url> --folder NAMA   # juga: list, folders, move, note, figures
 python -m kejian config language en                      # bahasa pembelajaran: zh atau en
@@ -317,7 +337,7 @@ library/
 ```
 
 - **Semuanya kekal di komputer anda.** Secara lalai pelayan hanya mendengar pada `127.0.0.1`; `--host tailscale` turut membenarkan peranti Tailscale anda sendiri (lihat [Guna dari komputer lain](#guna-dari-komputer-lain)). Pindahkan folder `library/` untuk memindahkan data anda, atau tetapkan `KEJIAN_LIBRARY` untuk menyimpannya di tempat lain.
-- **Apa yang keluar dari komputer anda:** teks slaid (dan imej slaid, jika dihidupkan) dihantar kepada penyedia AI yang *anda* pilih semasa menjana nota, dan perkataan yang anda cari dihantar ke kamus (Youdao; dalam mod English juga [Free Dictionary API](https://dictionaryapi.dev/)).
+- **Apa yang keluar dari komputer anda:** teks slaid (dan imej slaid, jika dihidupkan) dihantar kepada penyedia AI yang *anda* pilih semasa menjana nota atau bertanya soalan susulan, dan perkataan yang anda cari dihantar ke kamus (Youdao; dalam mod English juga [Free Dictionary API](https://dictionaryapi.dev/)).
 - **Hak cipta.** Slaid kuliah biasanya milik pensyarah atau penerbit anda. Import hanya bahan yang anda berhak gunakan, dan **jangan sekali-kali commit `library/` ke repositori awam**. Ia ada dalam `.gitignore` atas sebab ini. Dek contoh dan setiap tangkapan skrin di sini menggunakan kandungan demo asli.
 
 ## Struktur projek

@@ -29,6 +29,7 @@
 - [快速开始](#快速开始)
 - [一门课，全部连在一起](#一门课全部连在一起)
 - [讲解怎么生成](#讲解怎么生成)
+- [追问 AI](#追问-ai)
 - [学习语言](#学习语言)
 - [单词本与背单词](#单词本与背单词)
 - [题库](#题库)
@@ -48,6 +49,7 @@
 |---|---|
 | 📥 **导入课件** | 拖入 `.pptx` / `.ppt` / `.pdf` 即可。自动生成高清页面和缩略图，并记下每个单词的精确位置和演讲者备注。 |
 | ✨ **逐页 AI 讲解** | 每页一张讲解卡片：一句话核心、要点、关键术语、考点提示。可以逐页、按范围或整份生成，也能重新生成或手动编辑。 |
+| 💬 **追问 AI** | 看完讲解还有疑问？就这一页（或论文的某一页）向 AI 提问，或者选中一句话点「问 AI」，还能接着追问。问答留在讲解下面，有用的部分一键并入讲解。 |
 | 🔑 **用你已有的 AI** | 不需要 API Key。可以用网页版 ChatGPT / Claude / Kimi（程序写好提示词，你把回复粘贴回来），也可以让 Claude Code、Codex 这类 AI 助手直接在项目文件夹里把活干完。 |
 | 🔗 **全部连在一起** | AI 讲解、题库、生词都挂在同一门课下。每道题都能跳回出自的那一页；单词本里的词会在课件上标出下划线，每个词还会列出同一门课里所有用到它的课件页和题目。 |
 | 👆 **点词就查** | 在课件上单击一个词或划选一个短语，弹出释义、英式音标和英式真人发音。课件里定义过的术语，优先显示“本课释义”。透明文字层按单词逐个对齐，选区和原文严丝合缝。 |
@@ -169,6 +171,23 @@ PDF 可以直接导入。`.ppt` / `.pptx` 要先转成 PDF，程序会自动调�
 
 大多数人用不到。如果你有 Key，也支持 Claude（Anthropic SDK）、OpenAI，以及 DeepSeek、通义千问、Kimi、本地 Ollama 等 OpenAI 兼容接口。Key 只保存在本机的 `config.local.json`（已加入 `.gitignore`）。
 
+## 追问 AI
+
+每页讲解的下面（论文在 AI 解读的最后）都有一个「追问」框。
+
+- **就这一页提问**：直接输入问题，或点推荐的问题（“举一个具体的例子”“这一页考试可能怎么考？”）。AI 会看到这页的原文、演讲者备注和已经写好的讲解，回答的是*这一页*的内容。
+- **就一句话提问**：在课件或论文上选中一段文字，点「问 AI」，这段话会作为引用放进提问框；不写问题直接发送，就是让 AI 解释这段。
+- **接着追问**：每段对话都按页保存。点「继续问」，AI 会带着前面的问答接着回答。较早的对话自动折叠。
+- **并入讲解**：每个回答下面有「并入讲解」，先弹出预览：可以删改内容，选择并到「要点」还是「考点提示」（论文可以并到解读的某一节或方法详解的某一节），确认后才保存。原来的讲解不会被改动，只会追加。
+- **三种 AI 模式都能用**：Claude Code 或 API Key 会直接回答；用网页版 AI 时，点「问」会复制带上下文的提问，粘贴回答回来即可。
+- 论文里，方法详解每一节的标题旁会显示「追问 N」，解读顶部的目录也有「追问」入口。
+
+| | |
+|---|---|
+| <img src="docs/images/zh-ask.png" alt="讲解下面的追问对话，提问框里引用了选中的一句话"> <br> **追问**：对话就在讲解下面；选中的句子会作为引用。 | <img src="docs/images/zh-merge.png" alt="把回答并入讲解，带预览"> <br> **并入讲解**：先删改、看预览，再并进讲解。 |
+
+追问之后还有用：`export` 导出时会带上问答，生成新题库时会多出几道考你问过的地方的题。
+
 ## 学习语言
 
 第一次打开时选择学习语言，之后用顶栏的 **中 / EN** 按钮随时切换。
@@ -264,6 +283,7 @@ python -m kejian prompt notes|quiz|words <课件ID>…   # 写作要求 + 课件
 python -m kejian save   notes|quiz|words <课件ID>… --file 回复.json
 python -m kejian vocab  collect|add|where|list
 python -m kejian export <课件ID|题库ID|vocab>        # 原文、讲解、标注、作答、生词记录
+python -m kejian prompt ask <课件或论文ID> --page 5 --q "..."   # 替你回答追问，再 save ask … --file 回答.md
 python -m kejian manifest                            # 整个课件库（JSON）
 ```
 
@@ -289,6 +309,7 @@ python -m kejian save quiz <课件ID>… --file 回复.json
 python -m kejian vocab collect <课件ID|题库ID>          # 关键术语 → 单词本，不用 AI
 python -m kejian vocab where "elasticity" --course econ101
 python -m kejian export <课件ID|题库ID|vocab> --out notes.md
+python -m kejian prompt ask <课件或论文ID> --page 5 --q "为什么？"   # 追问；save ask … --file 回答.md 保存回答
 python -m kejian manifest
 python -m kejian paper add <PDF|arXiv编号|链接> --folder 文件夹   # 还有 list、folders、move、note、figures
 python -m kejian config language zh                     # 学习语言：zh 或 en
@@ -313,7 +334,7 @@ library/
 ```
 
 - **数据都在你自己的电脑上**。程序默认只监听 `127.0.0.1`；用 `--host tailscale` 启动时，也允许你自己的 Tailscale 设备访问（见[在另一台电脑上使用](#在另一台电脑上使用)）。换电脑时把 `library/` 整个拷走即可；用环境变量 `KEJIAN_LIBRARY` 可以把课件库放到别处。
-- **哪些内容会发出去**：生成讲解时，页面文字（开启时还有页面图片）会发给*你选择的* AI 服务商；查词时，所查的单词会发给词典（有道；English 模式还会用 [Free Dictionary API](https://dictionaryapi.dev/)）。
+- **哪些内容会发出去**：生成讲解或追问时，页面文字（开启时还有页面图片）会发给*你选择的* AI 服务商；查词时，所查的单词会发给词典（有道；English 模式还会用 [Free Dictionary API](https://dictionaryapi.dev/)）。
 - **版权**：课件通常属于老师或出版社。请只导入你有权使用的材料，**不要把 `library/` 提交到公开仓库**（它已经在 `.gitignore` 里）。仓库自带的示例课件和所有截图都是原创演示内容。
 
 ## 项目结构

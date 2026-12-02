@@ -29,6 +29,7 @@ It was built for students who study in English as a second language, so it has t
 - [Quick start](#quick-start)
 - [One course, everything linked](#one-course-everything-linked)
 - [Generating notes](#generating-notes)
+- [Ask follow-up questions](#ask-follow-up-questions)
 - [Study language](#study-language)
 - [Word book and review](#word-book-and-review)
 - [Quizzes](#quizzes)
@@ -48,6 +49,7 @@ It was built for students who study in English as a second language, so it has t
 |---|---|
 | 📥 **Import slides** | Drop in `.pptx`, `.ppt` or `.pdf`. Lecta renders each page, makes thumbnails, and records the exact position of every word plus the speaker notes. |
 | ✨ **AI notes per slide** | Each slide gets a card with a one-line summary, key points, key terms and an exam tip. Generate one page, a range or the whole deck, regenerate, or edit by hand. |
+| 💬 **Ask follow-up questions** | Still unsure after reading the notes? Ask the AI about the slide or paper page, or select a sentence and choose **Ask AI**, then keep asking. Answers stay under the notes, and you can add the useful parts to the notes with one click. |
 | 🔑 **Uses the AI you already have** | No API key needed. Use ChatGPT, Claude or Kimi in the browser (Lecta writes the prompt, you paste the reply back), or let an AI assistant such as Claude Code or Codex do the work from this folder. |
 | 🔗 **Everything linked** | AI notes, quizzes and words all hang off the same course. Each question links back to its slide. Word-book words are underlined on the slides, and each one lists every slide and question in the course that uses it. |
 | 👆 **Tap any word** | Click a word on the slide, or select a phrase, to see its meaning, British IPA and British audio. Terms that the course itself defines show the course meaning first. The invisible text layer is aligned word by word with the slide, so selections match the original exactly. |
@@ -170,6 +172,23 @@ Run `claude` once in a terminal and log in with your Claude account. Then choose
 
 Most people won't need one. If you do have a key, Lecta works with Claude (Anthropic SDK), OpenAI, and any OpenAI-compatible endpoint (DeepSeek, Qwen, Kimi, a local Ollama). The key is stored only in `config.local.json` on your computer, which is in `.gitignore`.
 
+## Ask follow-up questions
+
+Under every slide's notes (and at the end of a paper's AI guide) there is an **Ask the AI** box.
+
+- **Ask about the page.** Type a question, or pick a suggested one ("Give me a concrete example", "How might this come up in an exam?"). The AI sees the slide text, the speaker notes and the notes already written, so it answers about *this* slide.
+- **Ask about a sentence.** Select text on the slide or paper and choose **Ask AI**. The sentence is quoted in the box; send it without a question to have it explained.
+- **Keep asking.** Each conversation is saved with its page. **Follow up** continues it with the earlier answers in context. Older conversations fold away.
+- **Add it to the notes.** Under any answer, **Add to notes** opens a preview: trim the text, choose *key points* or *exam tip* (for papers: a part of the guide or a method section), and see the result before saving. The notes stay yours; nothing is changed until you click **Add**.
+- **Any AI mode.** With Claude Code or an API key the answer appears by itself. With a web chatbot, **Ask** copies the question with the page's context, and you paste the answer back.
+- In a paper, method sections show how many questions you asked about them, and the guide's contents bar has a **Q&A** link.
+
+| | |
+|---|---|
+| <img src="docs/images/en-ask.png" alt="Follow-up questions under the slide notes, with a quoted sentence in the ask box"> <br> **Ask.** Conversations under the notes; a selected sentence is quoted. | <img src="docs/images/en-merge.png" alt="Adding an answer to the slide notes, with a preview"> <br> **Add to notes.** Trim the answer and preview it before it joins the notes. |
+
+Your questions also help later: `export` includes them, and new quizzes add a few questions on the points you asked about.
+
 ## Study language
 
 On first launch Lecta asks which language you want to study in. Switch any time with the **EN / 中文** button in the header.
@@ -257,6 +276,7 @@ Open Claude Code, Codex or another AI assistant in this folder. It reads [`AGENT
 - "Write the notes for Lecture 4, then make a 20-question quiz from Lectures 3–5."
 - "Pick the words I should learn from Lecture 5 and add them to my word book."
 - "Which questions do I keep getting wrong? Explain the concepts and quiz me again on them."
+- "On slide 12 of Lecture 4, ask why the curve shifts and save the answer."
 
 The commands it uses:
 
@@ -265,6 +285,7 @@ python -m kejian prompt notes|quiz|words <deck-id>…   # the brief, the slide t
 python -m kejian save   notes|quiz|words <deck-id>… --file reply.json
 python -m kejian vocab  collect|add|where|list
 python -m kejian export <deck-id|quiz-id|vocab>       # slide text, notes, marks, answers, word history
+python -m kejian prompt ask <deck-or-paper-id> --page 5 --q "..."   # answer a follow-up question, then: save ask … --file answer.md
 python -m kejian manifest                             # the whole library as JSON
 ```
 
@@ -290,6 +311,7 @@ python -m kejian save quiz <deck-id>… --file reply.json
 python -m kejian vocab collect <deck-id|quiz-id>        # key terms → word book, no AI
 python -m kejian vocab where "elasticity" --course econ101
 python -m kejian export <deck-id|quiz-id|vocab> --out notes.md
+python -m kejian prompt ask <deck-or-paper-id> --page 5 --q "Why?"   # follow-up question; save ask … --file answer.md
 python -m kejian manifest
 python -m kejian paper add <pdf|arxiv-id|url> --folder NAME   # also: list, folders, move, note, figures
 python -m kejian config language en                     # study language: zh or en
@@ -314,7 +336,7 @@ library/
 ```
 
 - **Everything stays on your computer.** By default the server listens on `127.0.0.1` only; `--host tailscale` also lets in your own Tailscale devices (see [Use it from your other computer](#use-it-from-your-other-computer)). Move the `library/` folder to move your data, or set `KEJIAN_LIBRARY` to keep it elsewhere.
-- **What leaves your computer:** slide text (and slide images, if enabled) goes to the AI provider *you* choose when you generate notes, and words you look up go to the dictionary (Youdao; in English mode also [Free Dictionary API](https://dictionaryapi.dev/)).
+- **What leaves your computer:** slide text (and slide images, if enabled) goes to the AI provider *you* choose when you generate notes or ask a follow-up question, and words you look up go to the dictionary (Youdao; in English mode also [Free Dictionary API](https://dictionaryapi.dev/)).
 - **Copyright.** Lecture slides usually belong to your lecturer or a publisher. Import only material you have the right to use, and **never commit `library/` to a public repository**. It is in `.gitignore` for that reason. The example deck and every screenshot here use original demo content.
 
 ## Project structure
