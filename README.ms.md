@@ -53,7 +53,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | | |
 |---|---|
 | 📥 **Import slaid** | Seret masuk `.pptx`, `.ppt` atau `.pdf`. Lecta memaparkan setiap halaman, membuat gambar kecil, dan merekod kedudukan tepat setiap perkataan serta nota penceramah. |
-| ✨ **Nota AI bagi setiap slaid** | Setiap slaid mendapat kad yang ringkas dan tepat: kesimpulan dalam satu ayat, 3–6 isi penting, penerangan hanya untuk bahagian yang sukar, contoh apabila membantu, istilah utama dan tip peperiksaan. Tanpa ayat kosong. Jana satu halaman, satu julat, keseluruhan dek atau **seluruh kursus dengan satu klik**, jana semula, atau sunting sendiri. |
+| ✨ **Nota AI bagi setiap slaid** | Setiap slaid mendapat kad ringkas yang menerangkan isi penting slaid itu: intinya dalam satu ayat dan 2–5 isi penting yang pendek. Hanya idea yang sukar mendapat penerangan pendek dan satu contoh konkrit. Tanpa ayat kosong. Jana satu halaman, satu julat, keseluruhan dek atau **seluruh kursus dengan satu klik**, jana semula, atau sunting sendiri. |
 | 🗂️ **Susun ikut perancang kursus** | Muat naik perancang kursus atau silibus (PDF, Word, Excel atau teks). AI memadankan setiap dek dengan minggunya, lalu menomborkan dan menamakannya mengikut urutan pengajaran. Anda semak pratonton dahulu dan boleh memulihkan nama asal. |
 | 💬 **Tanya soalan susulan** | Masih keliru selepas membaca nota? Tanya AI tentang slaid atau halaman kertas itu, atau pilih satu ayat dan klik **Ask AI**, kemudian terus bertanya: soalan susulan ialah perbualan sebenar yang mengingati apa yang sudah anda tanya. Jawapan kekal di bawah nota, dan bahagian yang berguna boleh ditambah ke nota dengan satu klik. |
 | 🔑 **Guna AI yang anda sudah ada** | Tidak perlu kunci API. Gunakan ChatGPT, Claude atau Kimi dalam pelayar (Lecta menulis prompt, anda tampal semula jawapannya), atau biar pembantu AI seperti Claude Code atau Codex membuat kerja itu terus dari folder ini. |
@@ -69,7 +69,8 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | 🔁 **Ulang kaji berjarak (FSRS)** | Dijadualkan oleh [FSRS](https://github.com/open-spaced-repetition/fsrs4anki), algoritma yang digunakan oleh Anki. Tiga cara berlatih: kad imbas, ejaan dan aneka pilihan. Setiap butang penilaian menunjukkan bila perkataan itu muncul semula. |
 | 🌏 **中文 / English** | Pilih bahasa pembelajaran semasa pelancaran pertama dan tukar bila-bila masa. Setiap perkataan menyimpan makna Cina dan definisi Inggeris. |
 | 🤖 **Pembantu AI boleh menguruskannya** | [`AGENTS.md`](AGENTS.md) mengajar Claude Code, Codex dan ejen lain untuk memasang Lecta, mengimport slaid, menulis nota, membuat kuiz, membina senarai perkataan dan mencari kelemahan anda. |
-| 🌙 **Selesa dibaca** | Tukar halaman dengan kekunci anak panah, jalur gambar kecil, panel boleh diubah saiz, mod gelap, dan ia mengingati di mana anda berhenti. |
+| 🌙 **Selesa dibaca** | Tukar halaman dengan kekunci anak panah, jalur gambar kecil, panel boleh diubah saiz, dan ia mengingati di mana anda berhenti. Bar sisi menyenaraikan kursus anda; halaman utama menunjukkan kursus dan tempat anda berhenti. |
+| ⚙️ **Tetapan** | Tema cerah, gelap atau ikut sistem, enam warna aksen, saiz antara muka dan teks nota, kurangkan animasi, bar sisi boleh dilipat, tetapan buku perkataan, bahasa pembelajaran dan AI, serta senarai pintasan papan kekunci. |
 
 ## Tangkapan skrin
 
@@ -221,7 +222,7 @@ Setiap perkataan menyimpan kedua-dua makna (`m` untuk Cina, `d` untuk Inggeris),
 ## Buku perkataan dan ulang kaji
 
 - **Simpan sambil membaca.** Klik ☆ dalam tetingkap kamus, atau di sebelah istilah utama dalam kuiz. Lecta merekod kursus, slaid atau soalan, dan ayat asalnya.
-- **Halaman buku perkataan.** Cari, tapis mengikut kursus atau tahap (*New, Learning, Mastered*), sunting makna, definisi dan tag, dan eksport ke CSV.
+- **Halaman buku perkataan.** Perkataan dikumpulkan ikut kuliah (atau kursus, kemajuan, huruf pertama atau tarikh ditambah) dalam kumpulan yang boleh dilipat, sebagai senarai padat atau kad. Klik mana-mana perkataan untuk melihat butirannya: makna, setiap ayat asal, sejarah ulang kaji, dan **Review this word**. Setiap kumpulan juga ada **Review group**. Cari, tapis mengikut kursus atau tahap, sunting makna, definisi dan tag, dan eksport ke CSV.
 - **Hari ini.** Bahagian atas halaman menunjukkan pelan hari ini: perkataan yang perlu diulang kaji serta perkataan baharu hingga had harian anda (lalai 15), meter sasaran, rentetan hari dan peta haba 18 minggu.
 - **Ulang kaji.** Pilih mod: **Flashcards** (Space untuk terbalikkan), **Spelling** (taip perkataan daripada maknanya) atau **Choice** (pilih makna daripada empat). Kemudian nilai 1–4 (*Forgot, Hard, Good, Easy*); Enter memilih penilaian yang dicadangkan.
 - **Penjadualan.** [FSRS](https://github.com/open-spaced-repetition/free-spaced-repetition-scheduler) menyasarkan 90% ingatan: perkataan baharu melalui langkah pendek (1, 6, 10 minit), kemudian selang masa bertambah mengikut tahap penguasaan setiap perkataan. Perkataan lama mengekalkan kemajuannya.

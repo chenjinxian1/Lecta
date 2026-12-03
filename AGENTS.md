@@ -63,7 +63,7 @@ python -m kejian save notes <deck-id> --file tmp-notes.json
 
 Repeat for the next pages (`--pages missing` gives the slides that still have no notes). Delete your temp files when done.
 
-Notes are short and to the point. Each has a title, a `gist` that states the conclusion itself (not "this slide introduces…"), 3–6 key points of at most ~40 characters each, an `explain` that covers only the hard part in 1–2 short paragraphs (empty if the slide is obvious), an `example` only when it helps, 0–6 key terms and an exam tip. About 350 Chinese characters in total; no filler such as "非常重要" or "总之". In `zh` the text is in Chinese and subject terms stay in English, glossed in Chinese the first time.
+Notes only need to make the slide's key points clear. Each has a title, a `gist` that states the point itself (not "this slide introduces…"), 2–5 key points of at most ~30 characters each, 0–5 key terms and an exam tip. `explain` is empty by default; only a genuinely hard idea gets one short paragraph (≤ 3 sentences) plus a concrete `example`. About 150 Chinese characters for a normal slide, 300 at most; no filler such as "非常重要" or "总之". In `zh` the text is in Chinese and subject terms stay in English, glossed in Chinese the first time.
 
 With Claude Code or an API key set up in the app, `python -m kejian course generate <course-id>` writes notes for every deck in a course in course order (`--overwrite` redoes existing notes). In the app the user can also select some decks and choose **Write notes**.
 

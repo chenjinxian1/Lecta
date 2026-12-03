@@ -103,13 +103,26 @@ function pollJob(id, onUpdate, interval = 800) {
   return () => { stop = true; };
 }
 
-/* ================================================================ 主题 */
-const theme = store.get('theme', null);
-if (theme) document.documentElement.dataset.theme = theme;
+/* ================================================================ 外观偏好（主题、主题色、字号、动画） */
+// 都存在浏览器里；设置页可以改，启动时先套用，避免闪一下
+const ACCENTS = () => [['teal', '#0e5d6f', L('青', 'Teal')], ['indigo', '#3d4fa8', L('靛蓝', 'Indigo')], ['green', '#2f6b3f', L('松绿', 'Green')],
+  ['plum', '#7a3b69', L('梅紫', 'Plum')], ['rust', '#a4462a', L('砖红', 'Rust')], ['graphite', '#3d434b', L('石墨', 'Graphite')]];
+function applyPrefs() {
+  const r = document.documentElement;
+  const t = store.get('theme', null);
+  if (t === 'light' || t === 'dark') r.dataset.theme = t; else delete r.dataset.theme;
+  const a = store.get('accent', 'teal');
+  if (a && a !== 'teal') r.dataset.accent = a; else delete r.dataset.accent;
+  r.style.setProperty('--ui-zoom', store.get('uiSize', 1));
+  r.style.setProperty('--note-zoom', store.get('noteSize', 1));
+  r.classList.toggle('calm', !!store.get('calm', false));
+}
+applyPrefs();
 function toggleTheme() {
   const dark = getComputedStyle(document.documentElement).colorScheme === 'dark';
-  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
-  store.set('theme', document.documentElement.dataset.theme);
+  store.set('theme', dark ? 'light' : 'dark');
+  applyPrefs();
+  $$('[data-pref="theme"] button').forEach(b => b.classList.toggle('on', b.dataset.v === store.get('theme', 'auto')));
 }
 const APP = () => L('Lecta · 课读', 'Lecta');
 const brandHTML = () => `<a class="brand" href="#/"><span class="logo"><i></i></span><b>Lecta</b>${LANG === 'zh' ? '<small>课读</small>' : ''}</a>`;
@@ -121,24 +134,68 @@ function navHTML(active) {
   const a = (k, href, ic, label, extra = '') => `<a href="${href}" class="${active === k ? 'on' : ''}">${icon(ic)}<span>${label}</span>${extra}</a>`;
   return `<nav class="topnav">${a('home', '#/', 'book', L('课程', 'Courses'))}${a('papers', '#/papers', 'paper', L('论文', 'Papers'))}${a('quizzes', '#/quizzes', 'check', L('题库', 'Quizzes'))}${a('vocab', '#/vocab', 'cards', L('单词本', 'Words'), due ? `<em class="dot-n" title="${L('今天待复习', 'Due today')}">${due}</em>` : '')}</nav>`;
 }
+function sideNavHTML(active) {
+  const due = VSTAT?.due || 0;
+  const a = (k, href, ic, label, extra = '') => `<a href="${href}" class="${active === k ? 'on' : ''}" title="${label}">${icon(ic)}<span>${label}</span>${extra}</a>`;
+  return `<nav class="side-nav">${a('home', '#/', 'book', L('课程', 'Courses'))}${a('quizzes', '#/quizzes', 'check', L('题库', 'Quizzes'))}${a('vocab', '#/vocab', 'cards', L('单词本', 'Words'), due ? `<em class="dot-n" title="${L('今天待复习', 'Due today')}">${due}</em>` : '')}${a('papers', '#/papers', 'paper', L('论文', 'Papers'))}</nav>`;
+}
+// 侧边栏里的课程列表（缓存在浏览器里，打开页面时先画缓存，再从服务器刷新）
+let SIDE_COURSES = store.get('side.courses', []);
+function sideCoursesHTML() {
+  const m = location.hash.match(/^#\/course\/([^/?]+)/), cur = m ? decodeURIComponent(m[1]) : null;
+  if (!SIDE_COURSES.length) return `<p class="side-empty">${L('还没有课程', 'No courses yet')}</p>`;
+  return SIDE_COURSES.map(c => `<a href="#/course/${encodeURIComponent(c.id)}" class="${cur === c.id ? 'on' : ''}" title="${esc(c.loose ? L('未分类', 'Unsorted') : c.name)}">
+    <i style="background:${esc(c.color)}"></i><span>${esc(c.loose ? L('未分类', 'Unsorted') : c.name)}</span>${c.n ? `<small>${c.n}</small>` : ''}</a>`).join('');
+}
+function sideFromManifest(m) {
+  SIDE_COURSES = m.courses.map(c => ({ id: c.id, name: c.name, color: c.color, n: c.decks.filter(d => !d.example).length }));
+  const un = m.unassigned;
+  if (un.decks.some(d => !d.example) || un.quizzes.length) SIDE_COURSES.push({ id: '-', loose: true, color: '#847e72', n: un.decks.filter(d => !d.example).length });
+  store.set('side.courses', SIDE_COURSES);
+  const el = $('#sideCourses'); if (el) el.innerHTML = sideCoursesHTML();
+}
+async function sideRefresh() { try { sideFromManifest(await api('manifest')); } catch {} }
 function pageBar(active) {
-  return `<header class="bar">${brandHTML()}${navHTML(active)}<span class="spacer"></span>
-    <div class="tools">${langBtnHTML()}<button class="chip-btn" id="setBtn">${icon('gear')}<span class="lbl">${L('AI 设置', 'AI settings')}</span></button>
-      <button class="chip-btn" id="themeBtn" title="${L('切换深浅色', 'Light / dark')}">${icon('moon')}</button></div></header>`;
+  const b = document.body.classList;
+  b.add('shell'); b.remove('side-open'); b.toggle('side-mini', !!store.get('side.mini', false));
+  return `<div class="mtop">${brandHTML()}<span class="spacer"></span><button class="ibtn" id="sideOpen" aria-label="${L('菜单', 'Menu')}">${icon('menu')}</button></div>
+  <aside class="side" id="side">
+    <div class="side-head">${brandHTML()}<button class="ibtn" id="sideMini" title="${L('收起 / 展开侧边栏', 'Collapse / expand the sidebar')}">${icon('panel')}</button></div>
+    ${sideNavHTML(active)}
+    <div class="side-sec"><span>${L('我的课程', 'My courses')}</span><button class="ibtn" id="sideNew" title="${L('新建课程', 'New course')}">${icon('plus')}</button></div>
+    <div class="side-courses" id="sideCourses">${sideCoursesHTML()}</div>
+    <div class="side-foot">
+      <a href="#/settings" class="side-set ${active === 'settings' ? 'on' : ''}" title="${L('设置', 'Settings')}">${icon('gear')}<span>${L('设置', 'Settings')}</span></a>
+      <div class="side-tools">${langBtnHTML()}<button class="chip-btn" id="themeBtn" title="${L('切换深浅色', 'Light / dark')}">${icon('moon')}</button></div>
+    </div>
+  </aside><div class="side-scrim" id="sideScrim"></div>`;
 }
 function wireBar() {
   $('#setBtn') && ($('#setBtn').onclick = openSettings);
   $('#themeBtn') && ($('#themeBtn').onclick = toggleTheme);
   $('#langBtn') && ($('#langBtn').onclick = () => switchLang());
+  if (!$('#side')) return;
+  const bc = document.body.classList;
+  $('#sideMini').onclick = () => { const on = !bc.contains('side-mini'); store.set('side.mini', on); bc.toggle('side-mini', on); };
+  $('#sideOpen').onclick = () => bc.add('side-open');
+  $('#sideScrim').onclick = () => bc.remove('side-open');
+  $('#side').addEventListener('click', e => { if (e.target.closest('a')) bc.remove('side-open'); });
+  $('#sideNew').onclick = () => courseDialog();
+  sideRefresh();
+}
+function paintNav(active) {
+  const n = $('.topnav'); if (n) n.outerHTML = navHTML(active);
+  const s = $('.side-nav'); if (s) s.outerHTML = sideNavHTML(active || $('.side-nav a.on')?.getAttribute('href')?.slice(2) || '');
 }
 function refreshNav(active) {
-  loadVocab(true).then(() => { const n = $('.topnav'); if (n) n.outerHTML = navHTML(active); }).catch(() => {});
+  loadVocab(true).then(() => paintNav(active)).catch(() => {});
 }
 
 let cleanup = () => {};
 function route() {
   cleanup(); cleanup = () => {};
   hidePop();
+  document.body.classList.remove('shell', 'side-open');
   const h = location.hash;
   const qs = new URLSearchParams(h.split('?')[1] || '');
   let m;
@@ -147,7 +204,8 @@ function route() {
   else if ((m = h.match(/^#\/paper\/([^/?]+)(?:\/(\d+))?/))) openPaper(decodeURIComponent(m[1]), +(m[2] || 0));
   else if (h.startsWith('#/papers')) showPapers(qs.get('f') || '', qs.get('q') || '');
   else if (h.startsWith('#/quizzes')) showQuizzes();
-  else if (h.startsWith('#/vocab/review')) openReview(qs.get('course') || '', qs.get('all') === '1');
+  else if (h.startsWith('#/settings')) showSettings();
+  else if (h.startsWith('#/vocab/review')) openReview(qs.get('course') || '', qs.get('all') === '1', qs.get('custom') === '1');
   else if (h.startsWith('#/vocab')) showVocab(qs.get('course') || '');
   else { m = h.match(/^#\/course\/([^/?]+)/); showLibrary(m ? decodeURIComponent(m[1]) : ''); }
 }
@@ -162,37 +220,28 @@ async function showLibrary(cf) {
   document.body.classList.remove('reading');
   document.title = APP();
   $('#app').innerHTML = pageBar('home') + `
-    <main class="lib">
-      <div class="lib-head">
-        <div><h1>${L('我的课程', 'My courses')}</h1><p>${L('按课程整理课件和题库。读课件时划词查词、高亮批注，生词自动进单词本。', 'Slides and quizzes, organised by course. Select any word on a slide to look it up, highlight and annotate; saved words go to your word book.')}</p></div>
-        <div class="row"><button class="btn" id="selBtn" title="${L('勾选多份课件或题库，一起移动、删除、生成讲解或出题', 'Tick several decks or quizzes to move, delete, write notes or make quizzes in one go')}">${icon('check')}${L('批量管理', 'Select')}</button>
-          <button class="btn" id="pkgBtn" title="${L('导入同学发来的 .lecta.zip 资源包（课件、讲解、题库）', 'Import a .lecta.zip package from a classmate (slides, notes, quizzes)')}">${icon('upload')}${L('导入资源包', 'Import package')}</button>
-          <button class="btn" id="aiBtn">${icon('spark')}${L('给 AI 用', 'For AI')}</button>
-          <button class="btn primary" id="newCourse">${icon('plus')}${L('新建课程', 'New course')}</button></div>
-      </div>
-      <div class="cfilter" id="cfilter"></div>
-      <div id="home"></div>
+    <main class="lib home-main">
+      <div id="home"><div class="skel h"></div></div>
       <input type="file" id="file" accept=".pptx,.ppt,.pdf,.odp,.key,.zip" multiple hidden>
       <input type="file" id="pkgFile" accept=".zip" hidden>
     </main>`;
   wireBar();
-  HOME = { cf, course: null, m: null, sel: null };
-  $('#newCourse').onclick = () => courseDialog();
-  $('#selBtn').onclick = () => selMode(!HOME.sel);
-  $('#pkgBtn').onclick = () => $('#pkgFile').click();
-  $('#pkgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPackage(f, HOME.cf || null); };
-  $('#aiBtn').onclick = aiDialog;
+  HOME = { cf, course: null, m: null, sel: null, tab: store.get('ctab', 'decks'), q: '' };
+  $('#pkgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPackage(f, HOME.cf && HOME.cf !== '-' ? HOME.cf : null); };
   $('#file').onchange = e => { [...e.target.files].forEach(f => startImport(f, HOME.course)); e.target.value = ''; };
-  $('#cfilter').onclick = e => {
-    const b = e.target.closest('[data-cf]'); if (!b) return;
-    location.hash = b.dataset.cf ? `#/course/${encodeURIComponent(b.dataset.cf)}` : '#/';
-  };
   await renderHome();
   refreshNav('home');
   const t = setInterval(() => { if (pendingImports.size) renderHome(); }, 1200);
-  cleanup = () => { clearInterval(t); $('#bulkbar')?.remove(); };
+  const away = e => { if (!e.target.closest('.mwrap')) $$('.menu-pop').forEach(x => { x.hidden = true; }); };
+  document.addEventListener('click', away);
+  cleanup = () => { clearInterval(t); $('#bulkbar')?.remove(); document.removeEventListener('click', away); };
 }
-
+// 最近读过的课件（“继续阅读”）
+function pushRecent(id) {
+  const r = store.get('recent', []).filter(x => x.id !== id);
+  r.unshift({ id, at: Date.now() });
+  store.set('recent', r.slice(0, 12));
+}
 function deckCard(d) {
   const pct = d.pages ? Math.round(d.noted / d.pages * 100) : 0;
   const href = `#/deck/${encodeURIComponent(d.id)}`;
@@ -245,65 +294,148 @@ async function renderHome() {
   if (!$('#home')) return;
   if (await migrateOldQuizzes(m)) return renderHome();
   HOME.m = m;
+  sideFromManifest(m);
   const groups = m.courses.map(c => ({ ...c, key: c.id }));
   const un = m.unassigned;
   const loosePending = [...pendingImports.values()].some(p => !p.course);
   if (un.decks.length || un.quizzes.length || loosePending || !groups.length)
-    groups.push({ key: '', id: '', name: L('未分类', 'Unsorted'), color: '#847e72', decks: un.decks, quizzes: un.quizzes, loose: true });
-  const cf = HOME.cf;
-  $('#cfilter').innerHTML = (groups.length > 1 ? `<button data-cf="" class="${!cf ? 'on' : ''}">${L('全部课程', 'All courses')}</button>` : '') +
-    groups.filter(g => !g.loose).map(g => `<button data-cf="${esc(g.id)}" class="${cf === g.id ? 'on' : ''}"><i style="background:${esc(g.color)}"></i>${esc(g.name)}</button>`).join('');
-  const shown = cf ? groups.filter(g => g.key === cf) : groups;
-  if (cf && !shown.length) { location.hash = '#/'; return; }
-  el.innerHTML = shown.map(g => {
-    const nW = g.loose ? 0 : words.filter(v => v.course === g.id).length;
-    const meta = [g.code, L(`${g.decks.length} 份课件`, pl(g.decks.length, 'deck')), L(`${g.quizzes.length} 套题`, pl(g.quizzes.length, 'quiz', 'quizzes')), nW ? `<a href="#/vocab?course=${encodeURIComponent(g.id)}">${L(`${nW} 个生词`, pl(nW, 'word'))}</a>` : ''].filter(Boolean).join(' · ');
-    const pend = pendingCards(g.key);
-    return `<section class="course" data-course="${esc(g.key)}" style="--cc:${esc(g.color)}">
-      <div class="course-head">
+    groups.push({ key: '', id: '-', name: L('未分类', 'Unsorted'), color: '#847e72', decks: un.decks, quizzes: un.quizzes, loose: true });
+  if (!HOME.cf) return renderOverview(el, m, groups, words);
+  const g = groups.find(x => HOME.cf === '-' ? x.loose : x.id === HOME.cf);
+  if (!g) { location.hash = '#/'; return; }
+  renderCoursePage(el, m, g, words);
+}
+const notePct = ds => { const p = ds.reduce((a, d) => a + (d.pages || 0), 0); return p ? Math.round(ds.reduce((a, d) => a + (d.noted || 0), 0) / p * 100) : 0; };
+// 把文件拖到某门课（卡片或课程页）上，就导入到那门课
+function dropToCourse(node, course) {
+  node.addEventListener('dragover', e => { e.preventDefault(); node.classList.add('over'); });
+  node.addEventListener('dragleave', e => { if (!node.contains(e.relatedTarget)) node.classList.remove('over'); });
+  node.addEventListener('drop', e => {
+    e.preventDefault(); e.stopPropagation(); node.classList.remove('over');
+    [...e.dataTransfer.files].forEach(f => startImport(f, course || null));
+  });
+}
+// 总览：继续阅读 + 课程卡片
+function renderOverview(el, m, groups, words) {
+  document.title = APP();
+  const real = groups.filter(g => !g.loose || g.decks.some(d => !d.example) || g.quizzes.length || pendingCards('').length);
+  const allDecks = groups.flatMap(g => g.decks.map(d => ({ ...d, cname: g.loose ? '' : g.name, ccolor: g.color })));
+  const nDecks = new Set(allDecks.filter(d => !d.example).map(d => d.id)).size, nQuiz = groups.reduce((a, g) => a + g.quizzes.length, 0);
+  const recent = store.get('recent', []).map(r => allDecks.find(d => d.id === r.id)).filter(Boolean).slice(0, 4);
+  const due = words.filter(isDue).length;
+  const card = g => {
+    const ds = g.decks.slice().sort(byChapter), nW = g.loose ? 0 : words.filter(v => v.course === g.id).length, pct = notePct(ds);
+    const thumbs = ds.slice(0, 3).map(d => `<img src="${d.base}thumbs/001.jpg" alt="" loading="lazy">`).join('');
+    return `<a class="ccard" href="#/course/${encodeURIComponent(g.id)}" data-course="${esc(g.key)}" style="--cc:${esc(g.color)}">
+      <div class="cc-cover ${thumbs ? '' : 'none'}">${thumbs || `<span>${esc((g.code || g.name).slice(0, 4))}</span>`}</div>
+      <div class="cc-body">
+        <div class="cc-t"><i></i><b>${esc(g.name)}</b>${g.code ? `<small>${esc(g.code)}</small>` : ''}</div>
+        <div class="cc-meta">${[L(`${ds.length} 份课件`, pl(ds.length, 'deck')), L(`${g.quizzes.length} 套题`, pl(g.quizzes.length, 'quiz', 'quizzes')), nW ? L(`${nW} 个生词`, pl(nW, 'word')) : ''].filter(Boolean).join(' · ')}</div>
+        ${ds.length ? `<div class="cc-prog"><span class="meter"><i style="width:${pct}%"></i></span><small>${L('讲解', 'Notes')} ${pct}%</small></div>` : ''}
+      </div></a>`;
+  };
+  el.innerHTML = `
+    <div class="lib-head">
+      <div><h1>${L('我的课程', 'My courses')}</h1><p>${real.length ? L(`${m.courses.length} 门课 · ${nDecks} 份课件 · ${nQuiz} 套题`, `${pl(m.courses.length, 'course')} · ${pl(nDecks, 'deck')} · ${pl(nQuiz, 'quiz', 'quizzes')}`) : L('按课程整理课件、讲解、题库和生词。', 'Slides, notes, quizzes and words, organised by course.')}</p></div>
+      <div class="row"><button class="btn" id="pkgBtn" title="${L('导入同学发来的 .lecta.zip 资源包（课件、讲解、题库）', 'Import a .lecta.zip package from a classmate (slides, notes, quizzes)')}">${icon('upload')}${L('导入资源包', 'Import package')}</button>
+        <button class="btn primary" id="newCourse">${icon('plus')}${L('新建课程', 'New course')}</button></div>
+    </div>
+    ${recent.length || due ? `<section class="h-sec"><h2>${L('继续学习', 'Pick up where you left off')}</h2><div class="recent">
+      ${recent.map(d => { const pg = Math.min(store.get('page.' + d.id, 1), d.pages || 1); return `<a class="rcard" href="#/deck/${encodeURIComponent(d.id)}/${pg}">
+        <span class="rc-thumb" style="background-image:url('${d.base}thumbs/${pad3(pg)}.jpg')"></span>
+        <span class="rc-body"><b>${esc(d.title)}</b><small>${d.cname ? `<i style="background:${esc(d.ccolor)}"></i>${esc(d.cname)} · ` : ''}${L(`第 ${pg} / ${d.pages} 页`, `p. ${pg} of ${d.pages}`)}</small>
+          <span class="meter"><i style="width:${Math.round(pg / (d.pages || 1) * 100)}%"></i></span></span></a>`; }).join('')}
+      ${due ? `<a class="rcard rc-words" href="#/vocab/review"><span class="rc-icon">${icon('cards')}</span><span class="rc-body"><b>${L(`${due} 个单词待复习`, `${pl(due, 'word')} due`)}</b><small>${L('点这里开始今天的复习', 'Start today’s review')}</small></span></a>` : ''}
+    </div></section>` : ''}
+    <section class="h-sec"><h2>${L('课程', 'Courses')}</h2>
+      <div class="cgrid">${real.map(card).join('')}
+        <button class="ccard add" id="addCourse"><span class="big">${icon('plus')}</span><b>${L('新建课程', 'New course')}</b><small>${L('之后把课件拖到课程卡片上就能导入', 'Then drop slides onto a course card to import them')}</small></button></div>
+    </section>`;
+  $('#newCourse').onclick = $('#addCourse').onclick = () => courseDialog();
+  $('#pkgBtn').onclick = () => $('#pkgFile').click();
+  $$('.ccard[data-course]', el).forEach(c => dropToCourse(c, c.dataset.course));
+  m.courses.forEach(c => { if (c.job && !COURSE_JOBS.has(c.id)) trackCourseJob(c.id, c.job); });
+  renderBulkBar();
+}
+// 单门课程：课件 / 题库两个标签页，操作收进“⋯”
+function renderCoursePage(el, m, g, words) {
+  document.title = g.name + ' · ' + APP();
+  const ds = g.decks.slice().sort(byChapter), editable = ds.some(d => !d.example) || g.quizzes.length;
+  const nW = g.loose ? 0 : words.filter(v => v.course === g.id).length;
+  const dueW = g.loose ? 0 : words.filter(v => v.course === g.id && isDue(v)).length;
+  const right = g.quizzes.reduce((a, z) => a + z.stats.right, 0), wrong = g.quizzes.reduce((a, z) => a + z.stats.wrong, 0);
+  const pend = pendingCards(g.key), tab = HOME.tab === 'quizzes' ? 'quizzes' : 'decks';
+  const stat = (b, l, extra = '') => `<div class="cp-stat"><b>${b}</b><span>${l}</span>${extra}</div>`;
+  el.innerHTML = `
+    <section class="course cpage" data-course="${esc(g.key)}" style="--cc:${esc(g.color)}">
+      <a class="cp-crumb" href="#/">${icon('left')}${L('全部课程', 'All courses')}</a>
+      <div class="cp-head">
         <span class="cbar"></span>
-        <div class="ct"><h2>${esc(g.name)}</h2><p>${meta}${g.desc ? ` · ${esc(g.desc)}` : ''}</p></div>
+        <div class="ct"><h1>${esc(g.name)}</h1><p>${[g.code, g.desc].filter(Boolean).map(esc).join(' · ') || (g.loose ? L('还没放进任何课程的课件和题库', 'Decks and quizzes not in a course yet') : '')}</p></div>
         <span class="spacer"></span>
-        ${!g.loose && g.decks.some(d => !d.example) ? `<button class="btn sm ghost" data-plan="${esc(g.id)}" title="${L('上传课程计划（course planner），AI 给课件排顺序、编号、起名', 'Upload the course planner; AI orders, numbers and names the decks')}">${icon('cards')}${L('按课程计划排序', 'Order by planner')}</button>
-          <button class="btn sm ghost" data-genall="${esc(g.id)}" title="${L('为这门课所有课件生成 AI 讲解', 'Write AI notes for every deck in this course')}">${icon('book')}${L('一键生成讲解', 'Write all notes')}</button>` : ''}
-        ${g.decks.length ? `<button class="btn sm ghost" data-squiz="${esc(g.key)}" title="${L('根据这门课的课件出选择题', 'Write practice questions from this course’s slides')}">${icon('spark')}${L('AI 出题', 'AI quiz')}</button>` : ''}
-        ${HOME.sel && (g.decks.some(d => !d.example) || g.quizzes.length) ? `<button class="btn sm" data-selall="${esc(g.key)}">${icon('check')}${L('全选本课', 'Select all')}</button>` : ''}
-        <button class="btn sm" data-import="${esc(g.key)}">${icon('upload')}${L('导入课件', 'Import slides')}</button>
-        ${g.loose ? '' : `<button class="ibtn" data-cedit="${esc(g.id)}" title="${L('课程设置', 'Course settings')}">${icon('dots')}</button>`}
+        <div class="row cp-acts">
+          ${editable ? `<button class="btn" id="selBtn" title="${L('勾选多份课件或题库，一起移动、删除、生成讲解或出题', 'Tick several decks or quizzes to move, delete, write notes or make quizzes in one go')}">${icon('check')}${L('批量管理', 'Select')}</button>` : ''}
+          ${ds.length ? `<button class="btn" data-squiz="${esc(g.key)}" title="${L('根据这门课的课件出选择题', 'Write practice questions from this course’s slides')}">${icon('spark')}${L('AI 出题', 'AI quiz')}</button>` : ''}
+          <button class="btn primary" data-import="${esc(g.key)}">${icon('upload')}${L('导入课件', 'Import slides')}</button>
+          ${g.loose ? '' : `<div class="mwrap"><button class="ibtn" id="cpMore" title="${L('更多', 'More')}">${icon('dots')}</button>
+            <div class="menu-pop" id="cpMenu" hidden>
+              ${ds.some(d => !d.example) ? `<button data-genall="${esc(g.id)}">${icon('book')}<span>${L('一键生成讲解', 'Write all notes')}<small>${L('为这门课所有课件写 AI 讲解', 'AI notes for every deck')}</small></span></button>
+                <button data-plan="${esc(g.id)}">${icon('cards')}<span>${L('按课程计划排序', 'Order by planner')}<small>${L('AI 给课件排顺序、编号、起名', 'AI orders, numbers and names decks')}</small></span></button>` : ''}
+              <button data-cpack="${esc(g.id)}">${icon('download')}<span>${L('打包整门课', 'Pack course')}<small>${L('导出 .zip 发给同学', 'Export a .zip for classmates')}</small></span></button>
+              <button data-cedit="${esc(g.id)}">${icon('edit')}<span>${L('课程设置', 'Course settings')}<small>${L('名称、代码、颜色，或删除', 'Name, code, colour, or delete')}</small></span></button>
+            </div></div>`}
+        </div>
+      </div>
+      <div class="cp-stats">
+        ${stat(ds.length, L('份课件', ds.length === 1 ? 'deck' : 'decks'))}
+        ${stat(notePct(ds) + '%', L('页有讲解', 'pages with notes'), `<span class="meter"><i style="width:${notePct(ds)}%"></i></span>`)}
+        ${stat(right + wrong ? Math.round(right / (right + wrong) * 100) + '%' : '—', L(`做题正确率 · ${right + wrong} 题`, `quiz accuracy · ${right + wrong} answered`))}
+        ${g.loose ? '' : `<a class="cp-stat" href="#/vocab?course=${encodeURIComponent(g.id)}"><b>${nW}</b><span>${L('个生词', nW === 1 ? 'word' : 'words')}${dueW ? ` · <em class="duet">${L(`${dueW} 个待复习`, `${dueW} due`)}</em>` : ''}</span></a>`}
       </div>
       ${g.loose ? '' : `<div class="cjob-slot" data-cjob="${esc(g.id)}">${courseJobBar(g.id)}</div>`}
-      ${g.quizzes.length ? `<div class="quiz-cards">${g.quizzes.map(quizCard).join('')}</div>` : ''}
-      <div class="grid">${pend}${g.decks.slice().sort(byChapter).map(deckCard).join('')}
-        ${!g.decks.length && !pend ? `<button class="drop small" data-import="${esc(g.key)}"><span class="big">${icon('upload')}</span><b>${L('导入第一份课件', 'Import your first deck')}</b><span>${L('拖进这里，或点击选择 .pptx / .pdf', 'Drop it here, or click to choose a .pptx / .pdf')}</span></button>` : ''}</div>
+      <div class="cp-tabs">
+        <div class="seg"><button data-ctab="decks" class="${tab === 'decks' ? 'on' : ''}">${L('课件', 'Decks')}<span>${ds.length}</span></button><button data-ctab="quizzes" class="${tab === 'quizzes' ? 'on' : ''}">${L('题库', 'Quizzes')}<span>${g.quizzes.length}</span></button></div>
+        <span class="spacer"></span>
+        ${HOME.sel && editable ? `<button class="btn sm" data-selall="${esc(g.key)}">${icon('check')}${L('全选本课', 'Select all')}</button>` : ''}
+        ${ds.length > 6 ? `<label class="cp-q">${icon('search')}<input type="search" id="cpQ" placeholder="${L('筛选课件', 'Filter decks')}" value="${esc(HOME.q)}"></label>` : ''}
+      </div>
+      <div class="cp-pane" data-pane="decks" ${tab === 'decks' ? '' : 'hidden'}>
+        <div class="grid">${pend}${ds.map(deckCard).join('')}
+          ${!ds.length && !pend ? `<button class="drop small" data-import="${esc(g.key)}"><span class="big">${icon('upload')}</span><b>${L('导入第一份课件', 'Import your first deck')}</b><span>${L('拖进这里，或点击选择 .pptx / .pdf', 'Drop it here, or click to choose a .pptx / .pdf')}</span></button>` : ''}</div>
+      </div>
+      <div class="cp-pane" data-pane="quizzes" ${tab === 'quizzes' ? '' : 'hidden'}>
+        ${g.quizzes.length ? `<div class="quiz-cards">${g.quizzes.map(quizCard).join('')}</div>` : `<div class="empty-big">${icon('check')}<h3>${L('这门课还没有题库', 'No quizzes in this course yet')}</h3>
+          <p>${L('让 AI 根据课件出一套选择题，或者在“题库”页导入现成的题目。', 'Have the AI write questions from the slides, or import a quiz on the Quizzes page.')}</p>
+          ${ds.length ? `<button class="btn primary" data-squiz="${esc(g.key)}">${icon('spark')}${L('AI 出题', 'AI quiz')}</button>` : ''}</div>`}
+      </div>
     </section>`;
-  }).join('');
 
-  $$('[data-import]', el).forEach(b => b.onclick = () => { HOME.course = b.dataset.import || null; $('#file').click(); });
-  $$('[data-squiz]', el).forEach(b => b.onclick = () => {
-    const g = groups.find(x => x.key === b.dataset.squiz); if (!g) return;
-    const ds = g.decks.slice().sort(byChapter);
-    studioDialog('quiz', ds, ds.filter(d => d.noted).map(d => d.id), g.id || null);
+  $('#selBtn') && ($('#selBtn').onclick = () => selMode(!HOME.sel));
+  $('#cpMore') && ($('#cpMore').onclick = e => { e.stopPropagation(); $('#cpMenu').hidden = !$('#cpMenu').hidden; });
+  $$('[data-ctab]', el).forEach(b => b.onclick = () => {
+    HOME.tab = b.dataset.ctab; store.set('ctab', HOME.tab);
+    $$('[data-ctab]', el).forEach(x => x.classList.toggle('on', x === b));
+    $$('[data-pane]', el).forEach(p => { p.hidden = p.dataset.pane !== HOME.tab; });
   });
+  const filt = () => { const q = HOME.q.trim().toLowerCase(); $$('.grid .deck[data-did], .grid .deck:not(.pending)', el).forEach(c => { c.hidden = !!q && !c.textContent.toLowerCase().includes(q); }); };
+  $('#cpQ') && ($('#cpQ').oninput = e => { HOME.q = e.target.value; filt(); });
+  filt();
+  $$('[data-import]', el).forEach(b => b.onclick = () => { HOME.course = b.dataset.import || null; $('#file').click(); });
+  $$('[data-squiz]', el).forEach(b => b.onclick = () => studioDialog('quiz', ds, ds.filter(d => d.noted).map(d => d.id), g.loose ? null : g.id));
   $$('[data-cedit]', el).forEach(b => b.onclick = () => courseDialog(m.courses.find(c => c.id === b.dataset.cedit)));
+  $$('[data-cpack]', el).forEach(b => b.onclick = () => packDialog({ course: g.id, title: g.name }));
   $$('[data-plan]', el).forEach(b => b.onclick = () => plannerDialog(m.courses.find(c => c.id === b.dataset.plan)));
   $$('[data-genall]', el).forEach(b => b.onclick = () => courseGenDialog(m.courses.find(c => c.id === b.dataset.genall)));
+  $$('.menu-pop button', el).forEach(b => b.addEventListener('click', () => { $('#cpMenu').hidden = true; }));
   m.courses.forEach(c => { if (c.job && !COURSE_JOBS.has(c.id)) trackCourseJob(c.id, c.job); });
   bindCourseJobBars(el);
   selPaint();
   $$('[data-dismiss]', el).forEach(b => b.onclick = () => { pendingImports.delete(b.dataset.dismiss); renderHome(); });
-  const allDecks = [...m.courses.flatMap(c => c.decks.map(d => ({ ...d, course: c.id }))), ...un.decks];
-  const allQuizzes = [...m.courses.flatMap(c => c.quizzes.map(z => ({ ...z, course: c.id }))), ...un.quizzes];
+  const allDecks = [...m.courses.flatMap(c => c.decks.map(d => ({ ...d, course: c.id }))), ...m.unassigned.decks];
+  const allQuizzes = [...m.courses.flatMap(c => c.quizzes.map(z => ({ ...z, course: c.id }))), ...m.unassigned.quizzes];
   $$('[data-dmenu]', el).forEach(b => b.onclick = e => { e.preventDefault(); deckMenu(allDecks.find(d => d.id === b.dataset.dmenu), allDecks); });
   $$('[data-qmenu]', el).forEach(b => b.onclick = e => { e.preventDefault(); quizMenu(allQuizzes.find(z => z.id === b.dataset.qmenu)); });
-  // 把文件拖到某门课上，就导入到那门课
-  $$('section.course', el).forEach(sec => {
-    sec.addEventListener('dragover', e => { e.preventDefault(); sec.classList.add('over'); });
-    sec.addEventListener('dragleave', e => { if (!sec.contains(e.relatedTarget)) sec.classList.remove('over'); });
-    sec.addEventListener('drop', e => {
-      e.preventDefault(); e.stopPropagation(); sec.classList.remove('over');
-      [...e.dataTransfer.files].forEach(f => startImport(f, sec.dataset.course || null));
-    });
-  });
+  dropToCourse($('section.cpage', el), g.key);
 }
 /* ---------- 批量管理：勾选多份课件 / 题库，一起移动、删除、生成讲解、出题 ---------- */
 function selMode(on) {
@@ -608,14 +740,17 @@ function courseDialog(c) {
   $('#cSave').onclick = async e => {
     e.preventDefault();
     const body = { name: $('#cName').value, code: $('#cCode').value, desc: $('#cDesc').value, color };
-    try { await api(c ? 'courses/' + encodeURIComponent(c.id) : 'courses', { method: c ? 'PUT' : 'POST', json: body }); }
+    let saved;
+    try { saved = await api(c ? 'courses/' + encodeURIComponent(c.id) : 'courses', { method: c ? 'PUT' : 'POST', json: body }); }
     catch (err) { return toast(err.message); }
-    dlg.close(); renderHome(); toast(c ? L('已保存', 'Saved') : L('课程已创建，可以把课件拖进去了', 'Course created. Drop slides onto it to import.'));
+    dlg.close(); sideRefresh();
+    if (!c && saved?.id) location.hash = '#/course/' + encodeURIComponent(saved.id); else renderHome();
+    toast(c ? L('已保存', 'Saved') : L('课程已创建，可以把课件拖进去了', 'Course created. Drop slides onto it to import.'));
   };
   $('#cPack') && ($('#cPack').onclick = () => { dlg.close(); packDialog({ course: c.id, title: c.name }); });
   $('#cDel') && ($('#cDel').onclick = async () => {
     if (!confirm(L(`删除课程《${c.name}》？里面的课件、题库和生词都会保留，变成“未分类”。`, `Delete the course “${c.name}”? Its decks, quizzes and words are kept and become “Unsorted”.`))) return;
-    await api('courses/' + encodeURIComponent(c.id), { method: 'DELETE' }); dlg.close();
+    await api('courses/' + encodeURIComponent(c.id), { method: 'DELETE' }); dlg.close(); sideRefresh();
     if (HOME?.cf === c.id) location.hash = '#/'; else renderHome();
   });
   dlg.showModal();
@@ -763,6 +898,121 @@ async function openSettings() {
     msg.className = 'test-msg ' + (r.ok ? 'ok' : 'bad'); msg.textContent = r.message;
   };
   dlg.showModal();
+}
+
+/* ================================================================ 设置页 */
+const SET_SECTIONS = () => [['look', 'image', L('外观', 'Appearance')], ['read', 'book', L('阅读', 'Reading')], ['words', 'cards', L('单词本', 'Word book')],
+  ['ai', 'spark', L('语言与 AI', 'Language & AI')], ['data', 'folder', L('数据', 'Data')], ['keys', 'note', L('快捷键', 'Shortcuts')]];
+async function showSettings() {
+  document.body.classList.remove('reading');
+  document.title = L('设置', 'Settings') + ' · ' + APP();
+  const seg = (key, opts, cur) => `<div class="seg" data-pref="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const tog = (key, on) => `<button class="tog ${on ? 'on' : ''}" data-tog="${key}" role="switch" aria-checked="${!!on}"><i></i></button>`;
+  const sel = (key, opts, cur) => `<select data-sel="${key}">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  const row = (t, d, ctl) => `<div class="set-row"><div><b>${t}</b>${d ? `<small>${d}</small>` : ''}</div><div class="set-ctl">${ctl}</div></div>`;
+  const sizes = [[0.92, L('小', 'Small')], [1, L('标准', 'Default')], [1.08, L('大', 'Large')], [1.16, L('特大', 'Larger')]];
+  const kbd = k => k.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
+  const keys = [
+    [L('读课件', 'Reading slides'), [['← →', L('上一页 / 下一页（空格也能翻页）', 'Previous / next page (Space also turns)')], ['Home End', L('第一页 / 最后一页', 'First / last page')], ['S', L('给这一页加星', 'Star this page')], ['Esc', L('关掉查词弹窗', 'Close the dictionary popup')]]],
+    [L('读论文', 'Reading papers'), [['N', L('在页面上贴便签', 'Pin a sticky note on the page')]]],
+    [L('做题', 'Quizzes'), [['1–4 A–D', L('选答案', 'Pick an answer')], ['Enter →', L('下一题', 'Next question')], ['←', L('上一题', 'Previous question')]]],
+    [L('背单词', 'Word review'), [['Space', L('翻面 / 显示答案', 'Flip / show the answer')], ['1 2 3 4', L('忘了 / 模糊 / 认识 / 太简单', 'Forgot / Hard / Good / Easy')], ['Enter', L('用建议的评分', 'Use the suggested grade')], ['P', L('发音', 'Pronounce')], ['Esc', L('结束复习', 'End the session')]]],
+    [L('单词本', 'Word book'), [['← →', L('详情里看上一个 / 下一个词', 'Previous / next word in the detail panel')], ['R', L('复习正在看的词', 'Review the word you are looking at')], ['Esc', L('关掉详情', 'Close the detail panel')]]],
+  ];
+  $('#app').innerHTML = pageBar('settings') + `
+    <main class="lib setpage">
+      <div class="lib-head"><div><h1>${L('设置', 'Settings')}</h1><p>${L('外观、阅读、单词本和 AI 的偏好。外观和阅读设置只保存在这台设备的浏览器里。', 'Preferences for appearance, reading, the word book and AI. Appearance and reading settings are saved in this browser only.')}</p></div></div>
+      <div class="set-wrap">
+        <nav class="set-nav">${SET_SECTIONS().map(([k, ic, l]) => `<button data-go="${k}">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>
+        <div class="set-body">
+          <section class="set-card" id="set-look"><h2>${icon('image')}${L('外观', 'Appearance')}</h2>
+            ${row(L('主题', 'Theme'), L('跟随系统会随电脑的深浅色自动切换', '“System” follows your computer’s light or dark mode'), seg('theme', [['auto', L('跟随系统', 'System')], ['light', L('浅色', 'Light')], ['dark', L('深色', 'Dark')]], store.get('theme', null) || 'auto'))}
+            ${row(L('主题色', 'Accent colour'), L('按钮、链接和高亮用的颜色', 'Used for buttons, links and highlights'), `<div class="accents" data-pref="accent">${ACCENTS().map(([k, c, l]) => `<button data-v="${k}" class="${store.get('accent', 'teal') === k ? 'on' : ''}" style="--sw:${c}" title="${l}"><i></i></button>`).join('')}</div>`)}
+            ${row(L('界面大小', 'Interface size'), L('课程、单词本、设置等页面的文字和间距', 'Text and spacing on the course, word book and settings pages'), seg('uiSize', sizes, store.get('uiSize', 1)))}
+            ${row(L('侧边栏', 'Sidebar'), L('收起后只显示图标；也可以点侧边栏顶部的按钮切换', 'Collapsed shows icons only; the button at the top of the sidebar also toggles it'), seg('side', [['full', L('展开', 'Expanded')], ['mini', L('收起', 'Collapsed')]], store.get('side.mini', false) ? 'mini' : 'full'))}
+            ${row(L('减少动画', 'Reduce motion'), L('关掉翻页、答题、卡片的动画效果', 'Turn off page, answer and card animations'), tog('calm', store.get('calm', false)))}
+          </section>
+          <section class="set-card" id="set-read"><h2>${icon('book')}${L('阅读', 'Reading')}</h2>
+            ${row(L('讲解文字大小', 'Note text size'), L('课件右侧的讲解卡片和论文解读', 'The notes beside each slide and the paper guide'), seg('noteSize', [[0.92, L('小', 'Small')], [1, L('标准', 'Default')], [1.1, L('大', 'Large')], [1.22, L('特大', 'Larger')]], store.get('noteSize', 1)))}
+            ${row(L('在课件上标出生词', 'Underline saved words on slides'), L('单词本里的词在课件上加下划线', 'Words in your word book are underlined on the slides'), tog('markWords', store.get('markWords', true) !== false))}
+            ${row(L('划词后自动发音', 'Speak words after selecting'), L('查词时自动播放英式发音', 'Play the British pronunciation when you look a word up'), tog('autoSpeak', store.get('autoSpeak', true)))}
+            ${LANG === 'zh' ? row('题目显示中文对照', '做题时在英文题目下面显示中文翻译', tog('quizZh', store.get('quiz.zh', false))) : ''}
+          </section>
+          <section class="set-card" id="set-words"><h2>${icon('cards')}${L('单词本', 'Word book')}</h2>
+            ${row(L('每天新词', 'New words per day'), L('每天最多放进复习的新词数', 'How many new words join your reviews each day'), sel('vb.newPerDay', [5, 10, 15, 20, 30, 50].map(n => [n, n]), vbNewPerDay()))}
+            ${row(L('每日复习目标', 'Daily review goal'), L('首页和单词本上的进度条按这个算', 'The progress bars on the home page and word book use this'), sel('vb.goal', [10, 20, 30, 50, 100].map(n => [n, n]), vbGoal()))}
+            ${row(L('默认练法', 'Default practice mode'), L('复习时也可以随时切换', 'You can also switch during a review'), seg('rvmode', RV_MODES().map(([k, l]) => [k, l]), store.get('rv.mode', 'flash')))}
+            ${row(L('单词本分组方式', 'Group words by'), L('单词本列表默认怎么整理', 'How the word list is organised by default'), sel('vb.group', VB_GROUPS(), store.get('vb.group', 'deck')))}
+          </section>
+          <section class="set-card" id="set-ai"><h2>${icon('spark')}${L('语言与 AI', 'Language & AI')}</h2>
+            ${row(L('学习语言', 'Study language'), L('界面、查词释义、单词本和 AI 讲解都用这个语言', 'Interface, definitions, word book and AI notes use this language'), seg('lang', [['zh', '中文'], ['en', 'English']], LANG))}
+            <div class="set-row"><div><b>${L('AI 讲解方式', 'How notes are written')}</b><small id="aiNow">${L('读取中…', 'Loading…')}</small></div>
+              <div class="set-ctl"><button class="btn sm" id="setAi">${icon('gear')}${L('AI 设置', 'AI settings')}</button></div></div>
+            ${row(L('给 AI 助手用', 'For AI assistants'), L('让 Claude Code、Codex 等助手读懂和管理你的课件库', 'Let Claude Code, Codex and other assistants read and manage your library'), `<button class="btn sm" id="setAgent">${icon('copy')}${L('查看说明', 'How it works')}</button>`)}
+          </section>
+          <section class="set-card" id="set-data"><h2>${icon('folder')}${L('数据', 'Data')}</h2>
+            ${row(L('导入资源包', 'Import a package'), L('同学发来的 .lecta.zip：课件、讲解和题库一起装好', 'A .lecta.zip from a classmate: slides, notes and quizzes in one go'), `<button class="btn sm" id="setPkg">${icon('upload')}${L('选择文件', 'Choose file')}</button><input type="file" id="setPkgFile" accept=".zip" hidden>`)}
+            ${row(L('打包分享', 'Pack to share'), L('在课程页右上角的“⋯”里打包整门课，或在“批量管理”里打包选中的', 'Use ⋯ on a course page to pack the whole course, or “Select” to pack some items'), `<a class="btn sm" href="#/">${L('去课程', 'Go to courses')}</a>`)}
+            ${row(L('你的数据在哪', 'Where your data lives'), L('课件、讲解、标注、做题记录和单词本都保存在本机的 library 文件夹里，不会上传。复制这个文件夹就能搬到另一台电脑。', 'Slides, notes, marks, quiz answers and words are all in the library folder on this computer and are never uploaded. Copy the folder to move them to another computer.'), '')}
+            ${row(L('恢复默认外观', 'Reset preferences'), L('把这台设备上的外观、阅读和单词本偏好恢复默认（不影响任何数据）', 'Reset appearance, reading and word book preferences on this device (your data is not touched)'), `<button class="btn sm danger ghost" id="setReset">${icon('redo')}${L('恢复默认', 'Reset')}</button>`)}
+          </section>
+          <section class="set-card" id="set-keys"><h2>${icon('note')}${L('快捷键', 'Keyboard shortcuts')}</h2>
+            <div class="keys">${keys.map(([t, ks]) => `<div><h3>${t}</h3>${ks.map(([k, d]) => `<div class="krow"><span>${kbd(k)}</span><small>${d}</small></div>`).join('')}</div>`).join('')}</div>
+          </section>
+          <p class="muted center small">Lecta · <a href="https://github.com/chenjinxian1/Lecta" target="_blank" rel="noopener">GitHub</a></p>
+        </div>
+      </div>
+    </main>`;
+  wireBar();
+  const SET = {
+    theme: v => { store.set('theme', v === 'auto' ? null : v); applyPrefs(); },
+    accent: v => { store.set('accent', v); applyPrefs(); },
+    uiSize: v => { store.set('uiSize', +v); applyPrefs(); },
+    noteSize: v => { store.set('noteSize', +v); applyPrefs(); },
+    side: v => { store.set('side.mini', v === 'mini'); document.body.classList.toggle('side-mini', v === 'mini'); },
+    rvmode: v => store.set('rv.mode', v),
+    lang: v => { if (v !== LANG) switchLang(v); },
+  };
+  const TOG = {
+    calm: on => { store.set('calm', on); applyPrefs(); },
+    markWords: on => store.set('markWords', on),
+    autoSpeak: on => { autoSpeak = on; store.set('autoSpeak', on); },
+    quizZh: on => store.set('quiz.zh', on),
+  };
+  const main = $('.setpage');
+  main.addEventListener('click', e => {
+    const go = e.target.closest('[data-go]');
+    if (go) return $('#set-' + go.dataset.go)?.scrollIntoView({ behavior: store.get('calm', false) ? 'auto' : 'smooth', block: 'start' });
+    const b = e.target.closest('[data-pref] [data-v]');
+    if (b) {
+      const box = b.closest('[data-pref]');
+      $$('[data-v]', box).forEach(x => x.classList.toggle('on', x === b));
+      SET[box.dataset.pref]?.(b.dataset.v);
+      return;
+    }
+    const t = e.target.closest('[data-tog]');
+    if (t) { const on = !t.classList.contains('on'); t.classList.toggle('on', on); t.setAttribute('aria-checked', on); TOG[t.dataset.tog]?.(on); }
+  });
+  main.addEventListener('change', e => { const k = e.target.dataset.sel; if (k) store.set(k, /^\d+$/.test(e.target.value) ? +e.target.value : e.target.value); });
+  const paintAi = async () => {
+    try {
+      const st = await api('settings'), md = MODES().find(x => x.id === modeOf(st.provider));
+      const extra = md.id === 'api' ? ` · ${esc(st.presets[st.provider]?.label || st.provider)}${st.model ? ' · ' + esc(st.model) : ''}` : md.id === 'claude-cli' && st.cli_model ? ` · ${esc(st.cli_model)}` : '';
+      $('#aiNow') && ($('#aiNow').innerHTML = `<span class="badge">${esc(md.name)}</span> ${esc(md.tag)}${extra}`);
+    } catch (err) { $('#aiNow') && ($('#aiNow').textContent = err.message); }
+  };
+  paintAi();
+  $('#setAi').onclick = async () => { await openSettings(); $('#dlg').addEventListener('close', paintAi, { once: true }); };
+  $('#setAgent').onclick = aiDialog;
+  $('#setPkg').onclick = () => $('#setPkgFile').click();
+  $('#setPkgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPackage(f, null); };
+  $('#setReset').onclick = () => {
+    if (!confirm(L('把外观、阅读和单词本偏好恢复默认？课件、讲解、单词和做题记录都不受影响。', 'Reset appearance, reading and word book preferences? Your slides, notes, words and answers are not affected.'))) return;
+    ['theme', 'accent', 'uiSize', 'noteSize', 'calm', 'side.mini', 'markWords', 'autoSpeak', 'quiz.zh', 'vb.newPerDay', 'vb.goal', 'rv.mode', 'vb.group', 'vb.view']
+      .forEach(k => { try { localStorage.removeItem('kj.' + k); } catch {} });
+    autoSpeak = true; applyPrefs(); showSettings(); toast(L('已恢复默认', 'Preferences reset'));
+  };
+  refreshNav('settings');
 }
 
 /* ================================================================ 网页版 AI 向导 */
@@ -1296,6 +1546,7 @@ async function openReader(id, page) {
       getCourses().catch(() => []), loadVocab().catch(() => [])]);
   } catch (e) { app.innerHTML += `<main class="lib"><p>${esc(e.message)}</p><a class="btn" href="#/">${L('返回课程', 'Back to courses')}</a></main>`; return; }
   if (deck.type === 'paper') { location.replace(`#/paper/${encodeURIComponent(id)}${page ? '/' + page : ''}`); return; }
+  pushRecent(id);
   const words = await fetch(deck.base + 'words.json').then(r => r.json()).catch(() => []);
   const N = deck.pages.length;
   const course = courses.find(c => c.id === deck.course);
@@ -2929,7 +3180,8 @@ async function showVocab(course) {
   document.body.classList.remove('reading');
   document.title = L('单词本', 'Word book') + ' · ' + APP();
   const qs = new URLSearchParams(location.hash.split('?')[1] || '');
-  VB = { course: course || '', q: qs.get('q') || '', st: store.get('vb.st', 'all'), sort: store.get('vb.sort', 'new'), sel: null };
+  VB = { course: course || '', q: qs.get('q') || '', st: store.get('vb.st', 'all'), sort: store.get('vb.sort', 'new'), sel: null,
+    group: store.get('vb.group', 'deck'), view: store.get('vb.view', 'list'), open: null };
   $('#app').innerHTML = pageBar('vocab') + `
     <main class="lib vb">
       <div class="lib-head">
@@ -2940,8 +3192,12 @@ async function showVocab(course) {
       <div class="vb-tools">
         <input type="search" id="vQ" placeholder="${L('搜索单词、释义、备注、标签…', 'Search words, definitions, notes, tags…')}" value="${esc(VB.q)}">
         <select id="vCourse"></select>
+        <span class="vb-break"></span>
         <div class="seg" id="vSt"></div>
-        <select id="vSort">${[['new', L('最近加入', 'Recently added')], ['az', L('字母顺序', 'A–Z')], ['lapse', L('最常忘记', 'Most forgotten')], ['hard', L('最难', 'Hardest')], ['due', L('下次复习', 'Next review')]].map(([k, l]) => `<option value="${k}" ${VB.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <span class="spacer"></span>
+        <label class="vb-lab">${L('分组', 'Group')}<select id="vGroup">${VB_GROUPS().map(([k, l]) => `<option value="${k}" ${VB.group === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="vb-lab">${L('排序', 'Sort')}<select id="vSort">${[['new', L('最近加入', 'Recently added')], ['az', L('字母顺序', 'A–Z')], ['lapse', L('最常忘记', 'Most forgotten')], ['hard', L('最难', 'Hardest')], ['due', L('下次复习', 'Next review')]].map(([k, l]) => `<option value="${k}" ${VB.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <div class="seg ico" id="vView"><button data-view="list" class="${VB.view === 'list' ? 'on' : ''}" title="${L('紧凑列表', 'Compact list')}">${icon('menu')}</button><button data-view="cards" class="${VB.view === 'cards' ? 'on' : ''}" title="${L('卡片（带原句和出处）', 'Cards (with context and sources)')}">${icon('cards')}</button></div>
       </div>
       <div id="vList"><div class="skel h"></div></div>
     </main>`;
@@ -2952,6 +3208,18 @@ async function showVocab(course) {
   $('#vQ').oninput = e => { VB.q = e.target.value; renderVocabList(); };
   $('#vCourse').onchange = e => { VB.course = e.target.value; renderVocabPage(); };
   $('#vSort').onchange = e => { VB.sort = e.target.value; store.set('vb.sort', VB.sort); renderVocabList(); };
+  $('#vGroup').onchange = e => { VB.group = e.target.value; store.set('vb.group', VB.group); renderVocabList(); };
+  $('#vView').onclick = e => { const b = e.target.closest('[data-view]'); if (!b) return; VB.view = b.dataset.view; store.set('vb.view', VB.view); $$('#vView button').forEach(x => x.classList.toggle('on', x === b)); renderVocabList(); };
+  const onKey = e => {
+    if (!VB?.open || e.target.closest('input, textarea, select, dialog') || $('#dlg')?.open || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape') closeWordPanel();
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); stepWord(-1); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); stepWord(1); }
+    else if (e.key.toLowerCase() === 'r') startCustomReview([VB.open]);
+    else if (e.key.toLowerCase() === 'p') speak(VB.open);
+  };
+  document.addEventListener('keydown', onKey);
+  cleanup = () => { document.removeEventListener('keydown', onKey); $('#wpanel')?.remove(); document.body.classList.remove('wp-on'); };
   $('#vSt').onclick = e => { const b = e.target.closest('[data-st]'); if (!b) return; VB.st = b.dataset.st; store.set('vb.st', VB.st); renderVocabPage(); };
   $('#vExport').onclick = () => copyExport('vocab/export', L('单词本', 'the word book'));
   $('#vCsv').onclick = exportCsv;
@@ -2962,6 +3230,7 @@ async function showVocab(course) {
     if (e.target.id === 'vGoal') { store.set('vb.goal', +e.target.value); renderVocabPage(); }
   });
   $('#vList').addEventListener('click', onVocabClick);
+  $('#vList').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.vrow')) openWordPanel(e.target.dataset.w); });
   $('#vList').addEventListener('change', e => { if (e.target.id === 'vbMove' && e.target.value !== '__') { const c = e.target.value || null; e.target.value = '__'; vbBulk('move', c); } });
   renderVocabPage();
   refreshNav('vocab');
@@ -3019,6 +3288,7 @@ function renderVocabPage() {
   const miss = missingWords().length, fb = $('#vFill');
   if (fb) { fb.style.display = miss ? '' : 'none'; fb.innerHTML = `${icon('spark')}${L(`补全中文释义 ${miss}`, `Add English definitions (${miss})`)}`; }
   renderVocabList();
+  if (VB.open) paintWordPanel();
 }
 // 最近 18 周每天复习了多少次（像 GitHub 的贡献图）
 function heatmapHTML() {
@@ -3068,6 +3338,68 @@ function filteredWords() {
   }[VB.sort];
   return list.sort(by);
 }
+const VB_GROUPS = () => [['deck', L('按课件', 'By lecture')], ['course', L('按课程', 'By course')], ['status', L('按掌握程度', 'By progress')],
+  ['letter', L('按首字母', 'A–Z')], ['added', L('按加入时间', 'By date added')], ['none', L('不分组', 'No groups')]];
+const ST_LABEL = () => ({ due: L('今天要复习', 'Due today'), new: L('新词', 'New'), learning: L('学习中', 'Learning'), mastered: L('已掌握', 'Mastered') });
+function groupWords(list) {
+  const g = VB.group;
+  if (g === 'none') return [{ key: 'all', name: '', items: list, order: 0 }];
+  const map = new Map();
+  const add = (k, name, v, order) => { if (!map.has(k)) map.set(k, { key: k, name, items: [], order }); map.get(k).items.push(v); };
+  const AGE = { today: L('今天加入', 'Added today'), week: L('最近 7 天', 'Last 7 days'), month: L('最近 30 天', 'Last 30 days'), older: L('更早', 'Older') };
+  for (const v of list) {
+    if (g === 'deck') {
+      const src = v.src || [], d = src.find(x => x.kind === 'deck') || src[0];
+      if (!d) add('~', L('没有出处', 'No source'), v, 3);
+      else if (d.kind === 'deck') add('d:' + d.id, NAMES.decks[d.id] || d.id, v, NAMES.papers?.has(d.id) ? 1 : 0);
+      else add('q:' + d.id, NAMES.quizzes[d.id] || d.id, v, 2);
+    } else if (g === 'course') {
+      const c = NAMES.courses.find(x => x.id === v.course);
+      add(c ? c.id : '~', c ? c.name : L('未分类', 'Unsorted'), v, c ? NAMES.courses.indexOf(c) : 1e6);
+    } else if (g === 'status') {
+      const k = isDue(v) ? 'due' : statusOf(v);
+      add(k, ST_LABEL()[k], v, ['due', 'new', 'learning', 'mastered'].indexOf(k));
+    } else if (g === 'letter') {
+      const ch = (v.w[0] || '#').toUpperCase(), k = /[A-Z]/.test(ch) ? ch : '#';
+      add(k, k, v, k === '#' ? 99 : k.charCodeAt(0));
+    } else {
+      const d = (Date.now() / 1000 - (v.added || 0)) / 86400;
+      const k = d < 1 ? 'today' : d < 7 ? 'week' : d < 31 ? 'month' : 'older';
+      add(k, AGE[k], v, ['today', 'week', 'month', 'older'].indexOf(k));
+    }
+  }
+  return [...map.values()].sort((a, b) => (a.order - b.order) || String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
+}
+const foldKey = () => 'vb.fold.' + VB.group;
+const visibleWords = () => groupWords(filteredWords()).flatMap(g => g.items).map(v => v.w);
+function vRowHTML(v) {
+  const sel = VB.sel, st = isDue(v) ? 'due' : statusOf(v);
+  return `<div class="vrow ${sel?.has(v.w) ? 'picked' : ''} ${VB.open === v.w ? 'open' : ''}" data-w="${esc(v.w)}" tabindex="0">
+    ${sel ? `<input type="checkbox" class="vpick" ${sel.has(v.w) ? 'checked' : ''}>` : `<span class="vst st-${st}" title="${ST_LABEL()[st]}"></span>`}
+    <span class="vr-w"><b>${esc(v.w)}</b>${v.uk ? `<small>/${esc(v.uk)}/</small>` : ''}</span>
+    <span class="vr-m">${esc(meaningOf(v)) || `<span class="muted">${L('（还没有释义）', '(no definition yet)')}</span>`}</span>
+    <span class="vr-due ${isDue(v) ? 'duet' : ''}">${dueText(v)}</span>
+    <button class="ibtn" data-v="say" title="${L('英式发音', 'British pronunciation')}">${icon('speak')}</button></div>`;
+}
+function vCardHTML(v) {
+  const s = srsOf(v), c = NAMES.courses.find(x => x.id === v.course), sel = VB.sel;
+  const ctx = (v.src || []).find(x => x.ctx)?.ctx;
+  return `<article class="vcard ${isDue(v) ? 'due' : ''} ${sel?.has(v.w) ? 'picked' : ''} ${VB.open === v.w ? 'open' : ''}" data-w="${esc(v.w)}">
+    ${sel ? `<input type="checkbox" class="vpick" ${sel.has(v.w) ? 'checked' : ''}>` : ''}
+    <div class="vc-main">
+      <div class="vc-w"><b>${esc(v.w)}</b>${v.uk ? `<span class="ph">/${esc(v.uk)}/</span>` : ''}
+        <button class="ibtn" data-v="say" title="${L('英式发音', 'British pronunciation')}">${icon('speak')}</button></div>
+      <div class="vc-m">${esc(meaningOf(v)) || `<span class="muted">${L('（还没有释义，点“编辑”补上）', '(No English definition yet. Click “Edit” or “Add English definitions”.)')}</span>`}</div>
+      ${ctx ? `<div class="vc-ctx">${markWord(ctx, v.w)}</div>` : ''}
+      ${v.note ? `<div class="vc-note">${icon('edit')}${esc(v.note)}</div>` : ''}
+      <div class="vc-src">${c ? `<span class="ctag" style="--cc:${esc(c.color)}">${esc(c.name)}</span>` : ''}${(v.tags || []).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}${(v.src || []).map(srcChip).join('')}${alsoChips(v)}</div>
+    </div>
+    <div class="vc-side">
+      ${levelDots(v)}
+      <small class="${isDue(v) ? 'duet' : 'muted'}">${dueText(v)}${s.lapses ? L(` · 忘过 ${s.lapses} 次`, ` · forgotten ${s.lapses}×`) : ''}</small>
+      <div class="row"><button class="btn sm ghost" data-v="edit">${icon('edit')}${L('编辑', 'Edit')}</button><button class="ibtn" data-v="del" title="${L('删除', 'Delete')}">${icon('trash')}</button></div>
+    </div></article>`;
+}
 function renderVocabList() {
   const el = $('#vList'); if (!el) return;
   const list = filteredWords();
@@ -3076,33 +3408,107 @@ function renderVocabList() {
     return;
   }
   if (!list.length) { el.innerHTML = `<p class="muted center">${L('没有符合条件的单词。', 'No words match.')}</p>`; return; }
-  const cname = id => NAMES.courses.find(c => c.id === id);
-  const sel = VB.sel;
+  const sel = VB.sel, folded = new Set(store.get(foldKey(), []));
   el.classList.toggle('selecting', !!sel);
+  const groups = groupWords(list);
   el.innerHTML = (sel ? `<div class="vb-bulk"><label class="check"><input type="checkbox" id="vAll" ${list.length && list.every(v => sel.has(v.w)) ? 'checked' : ''}><span>${L(`全选（${list.length}）`, `All (${list.length})`)}</span></label>
       <b>${L(`已选 ${sel.size} 个`, `${sel.size} selected`)}</b><span class="spacer"></span>
       <select id="vbMove" ${sel.size ? '' : 'disabled'}><option value="__">${L('移到课程…', 'Move to…')}</option>${courseOptions(NAMES.courses, '__none__')}</select>
       <button class="btn sm" id="vbReset" ${sel.size ? '' : 'disabled'}>${icon('redo')}${L('重新学', 'Relearn')}</button>
-      <button class="btn sm danger ghost" id="vbDel" ${sel.size ? '' : 'disabled'}>${icon('trash')}${L('删除', 'Delete')}</button></div>` : '') + list.map(v => {
-    const s = srsOf(v), c = cname(v.course);
-    const ctx = (v.src || []).find(x => x.ctx)?.ctx;
-    return `<article class="vcard ${isDue(v) ? 'due' : ''} ${sel?.has(v.w) ? 'picked' : ''}" data-w="${esc(v.w)}">
-      ${sel ? `<input type="checkbox" class="vpick" ${sel.has(v.w) ? 'checked' : ''}>` : ''}
-      <div class="vc-main">
-        <div class="vc-w"><b>${esc(v.w)}</b>${v.uk ? `<span class="ph">/${esc(v.uk)}/</span>` : ''}
-          <button class="ibtn" data-v="say" title="${L('英式发音', 'British pronunciation')}">${icon('speak')}</button></div>
-        <div class="vc-m">${esc(meaningOf(v)) || `<span class="muted">${L('（还没有释义，点“编辑”补上）', '(No English definition yet. Click “Edit” or “Add English definitions”.)')}</span>`}</div>
-        ${ctx ? `<div class="vc-ctx">${markWord(ctx, v.w)}</div>` : ''}
-        ${v.note ? `<div class="vc-note">${icon('edit')}${esc(v.note)}</div>` : ''}
-        <div class="vc-src">${c ? `<span class="ctag" style="--cc:${esc(c.color)}">${esc(c.name)}</span>` : ''}${(v.tags || []).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}${(v.src || []).map(srcChip).join('')}${alsoChips(v)}</div>
+      <button class="btn sm danger ghost" id="vbDel" ${sel.size ? '' : 'disabled'}>${icon('trash')}${L('删除', 'Delete')}</button></div>` : '') +
+    groups.map(g => {
+      const fold = g.name && folded.has(g.key), due = g.items.filter(isDue).length;
+      const body = g.items.map(VB.view === 'cards' ? vCardHTML : vRowHTML).join('');
+      return `<section class="vgroup ${fold ? 'fold' : ''}" data-g="${esc(g.key)}">
+        ${g.name ? `<header class="vg-head"><button class="vg-t" data-fold="${esc(g.key)}" aria-expanded="${!fold}">${icon('right')}<b>${esc(g.name)}</b><span class="vg-n">${g.items.length}</span>${due ? `<span class="vg-due">${L(`${due} 个待复习`, `${due} due`)}</span>` : ''}</button>
+          <span class="spacer"></span>${sel ? `<button class="btn sm ghost" data-gpick="${esc(g.key)}">${L('选中这组', 'Select group')}</button>` : `<button class="btn sm ghost" data-greview="${esc(g.key)}" title="${L('把这一组的词全部复习一遍', 'Review every word in this group')}">${icon('cards')}${L('复习这组', 'Review group')}</button>`}</header>` : ''}
+        <div class="vg-body ${VB.view === 'cards' ? 'vcards' : 'vrows'}">${fold ? '' : body}</div></section>`;
+    }).join('');
+}
+// ---------- 单词详情：右侧抽屉，可以直接复习这个词
+function startCustomReview(words) {
+  if (!words.length) return;
+  sessionStorage.setItem('kj.rvCustom', JSON.stringify({ words, back: location.hash.startsWith('#/vocab') ? location.hash.replace(/[?&]t=\d+/, '') : '#/vocab' }));
+  location.hash = `#/vocab/review?custom=1&t=${Date.now()}`;
+}
+function closeWordPanel() {
+  if (VB) VB.open = null;
+  document.body.classList.remove('wp-on');
+  const p = $('#wpanel'); if (p) { p.classList.remove('on'); setTimeout(() => { if (!VB?.open) p.remove(); }, 200); }
+  $$('#vList .open').forEach(x => x.classList.remove('open'));
+}
+function stepWord(d) {
+  const list = visibleWords(), i = list.indexOf(VB.open);
+  const w = list[i + d]; if (w) openWordPanel(w);
+}
+function openWordPanel(w) {
+  VB.open = w;
+  let p = $('#wpanel');
+  if (!p) {
+    p = document.createElement('aside'); p.id = 'wpanel'; p.className = 'wpanel'; document.body.appendChild(p);
+    p.addEventListener('click', onWordPanelClick);
+    requestAnimationFrame(() => p.classList.add('on'));
+  }
+  document.body.classList.add('wp-on');
+  paintWordPanel();
+  $$('#vList [data-w]').forEach(x => x.classList.toggle('open', x.dataset.w === w));
+  $(`#vList [data-w="${CSS.escape(w)}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+function paintWordPanel() {
+  const p = $('#wpanel'), v = VB?.open && findWord(VB.open);
+  if (!p) return;
+  if (!v) return closeWordPanel();
+  const s = srsOf(v), st = isDue(v) ? 'due' : statusOf(v), c = NAMES.courses.find(x => x.id === v.course);
+  const other = LANG === 'en' ? v.m : v.d, list = visibleWords(), i = list.indexOf(v.w);
+  const ctxs = (v.src || []).filter(x => x.ctx), bare = (v.src || []).filter(x => !x.ctx), also = alsoChips(v);
+  const tile = (b, l) => `<div><b>${b}</b><span>${l}</span></div>`;
+  p.innerHTML = `
+    <div class="wp-head">
+      <button class="ibtn" data-wp="prev" ${i <= 0 ? 'disabled' : ''} title="${L('上一个（←）', 'Previous (←)')}">${icon('left')}</button>
+      <small class="muted">${i >= 0 ? `${i + 1} / ${list.length}` : ''}</small>
+      <button class="ibtn" data-wp="next" ${i < 0 || i >= list.length - 1 ? 'disabled' : ''} title="${L('下一个（→）', 'Next (→)')}">${icon('right')}</button>
+      <span class="spacer"></span><button class="ibtn" data-wp="close" title="${L('关闭（Esc）', 'Close (Esc)')}">${icon('x')}</button></div>
+    <div class="wp-body">
+      <span class="vpill st-${st}">${ST_LABEL()[st]}</span>
+      <div class="wp-word"><h2>${esc(v.w)}</h2><button class="ibtn" data-wp="say" title="${L('英式发音（P）', 'British pronunciation (P)')}">${icon('speak')}</button></div>
+      ${v.uk ? `<div class="ph">/${esc(v.uk)}/</div>` : ''}
+      <div class="wp-m">${esc(meaningOf(v)) || `<span class="muted">${L('还没有释义', 'No definition yet')}</span>`}</div>
+      ${other ? `<div class="wp-m2">${esc(other)}</div>` : ''}
+      <div class="wp-acts">
+        <button class="btn primary" data-wp="review" title="${L('马上复习这个词（R）', 'Review this word now (R)')}">${icon('cards')}${L('复习这个词', 'Review this word')}</button>
+        <button class="btn" data-wp="edit">${icon('edit')}${L('编辑', 'Edit')}</button>
+        <button class="ibtn" data-wp="del" title="${L('删除', 'Delete')}">${icon('trash')}</button></div>
+      <div class="wp-srs">
+        ${tile(dueText(v), L('下次复习', 'Next review'))}
+        ${tile(s.stability && !isNew(v) ? fmtDays(s.stability) : '—', L('记忆稳定性', 'Memory'))}
+        ${tile(s.difficulty && !isNew(v) ? (+s.difficulty).toFixed(1) + '<small>/10</small>' : '—', L('难度', 'Difficulty'))}
+        ${tile(s.reps || 0, L('复习次数', 'Reviews'))}
+        ${tile(s.lapses || 0, L('忘记次数', 'Forgotten'))}
       </div>
-      <div class="vc-side">
-        ${levelDots(v)}
-        <small class="${isDue(v) ? 'duet' : 'muted'}">${dueText(v)}${s.lapses ? L(` · 忘过 ${s.lapses} 次`, ` · forgotten ${s.lapses}×`) : ''}</small>
-        ${s.stability && !isNew(v) ? `<small class="muted" title="${L('FSRS 记忆稳定性：大约这么久后还有 90% 把握记得', 'FSRS stability: after about this long you still have a 90% chance of remembering')}">${L('记忆', 'Memory')} ${fmtDays(s.stability)} · ${L('难度', 'difficulty')} ${(+s.difficulty || 0).toFixed(1)}</small>` : ''}
-        <div class="row"><button class="btn sm ghost" data-v="edit">${icon('edit')}${L('编辑', 'Edit')}</button><button class="ibtn" data-v="del" title="${L('删除', 'Delete')}">${icon('trash')}</button></div>
-      </div></article>`;
-  }).join('');
+      ${ctxs.length ? `<h4>${L('原句', 'In context')}</h4>${ctxs.map(x => `<div class="wp-ctx"><p>${markWord(x.ctx, v.w)}</p>${srcChip(x)}</div>`).join('')}` : ''}
+      ${bare.length ? `<h4>${L('出处', 'Sources')}</h4><div class="vc-src">${bare.map(srcChip).join('')}</div>` : ''}
+      ${also ? `<h4>${L('同一门课里还出现在', 'Also in this course')}</h4><div class="vc-src">${also}</div>` : ''}
+      ${v.note ? `<h4>${L('备注', 'Notes')}</h4><p class="wp-note">${esc(v.note)}</p>` : ''}
+      ${c || (v.tags || []).length ? `<div class="vc-src wp-tags">${c ? `<span class="ctag" style="--cc:${esc(c.color)}">${esc(c.name)}</span>` : ''}${(v.tags || []).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>` : ''}
+      ${v.added ? `<p class="muted small">${L('加入于', 'Added')} ${new Date(v.added * 1000).toLocaleDateString()}</p>` : ''}
+    </div>`;
+}
+async function onWordPanelClick(e) {
+  if (e.target.closest('a[data-back]')) { setBack(L('回到单词本', 'Back to words')); return; }
+  const b = e.target.closest('[data-wp]'); if (!b || !VB?.open) return;
+  const w = VB.open, v = findWord(w), a = b.dataset.wp;
+  if (a === 'close') return closeWordPanel();
+  if (a === 'prev') return stepWord(-1);
+  if (a === 'next') return stepWord(1);
+  if (a === 'say') return speak(w);
+  if (a === 'review') return startCustomReview([w]);
+  if (a === 'edit') return wordDialog(v, () => { renderVocabPage(); paintWordPanel(); });
+  if (a === 'del') {
+    if (!confirm(L(`从单词本删除 “${w}”？复习记录也会一起删除。`, `Remove “${w}” from your word book? Its review history goes too.`))) return;
+    const list = visibleWords(), next = list[list.indexOf(w) + 1] || list[list.indexOf(w) - 1];
+    await removeWord(w); renderVocabPage(); toast(L('已删除', 'Deleted'));
+    next && next !== w ? openWordPanel(next) : closeWordPanel();
+  }
 }
 async function vbBulk(action, course) {
   const words = [...VB.sel];
@@ -3118,6 +3524,18 @@ async function vbBulk(action, course) {
 async function onVocabClick(e) {
   const a = e.target.closest('a[data-back]');
   if (a) { setBack(L('回到单词本', 'Back to words')); return; }
+  const fold = e.target.closest('[data-fold]');
+  if (fold) {
+    const f = new Set(store.get(foldKey(), [])), k = fold.dataset.fold;
+    f.has(k) ? f.delete(k) : f.add(k); store.set(foldKey(), [...f]);
+    return renderVocabList();
+  }
+  const gr = e.target.closest('[data-greview], [data-gpick]');
+  if (gr) {
+    const g = groupWords(filteredWords()).find(x => x.key === (gr.dataset.greview ?? gr.dataset.gpick)); if (!g) return;
+    if (gr.dataset.gpick != null) { const all = g.items.every(v => VB.sel.has(v.w)); g.items.forEach(v => all ? VB.sel.delete(v.w) : VB.sel.add(v.w)); return renderVocabList(); }
+    return startCustomReview(g.items.map(v => v.w));
+  }
   if (VB.sel) {
     if (e.target.id === 'vAll') { const list = filteredWords(); e.target.checked ? list.forEach(v => VB.sel.add(v.w)) : VB.sel.clear(); return renderVocabList(); }
     if (e.target.id === 'vbReset') return vbBulk('reset');
@@ -3126,13 +3544,14 @@ async function onVocabClick(e) {
     const card = e.target.closest('[data-w]');
     if (card && !e.target.closest('[data-v], a')) { const w = card.dataset.w; VB.sel.has(w) ? VB.sel.delete(w) : VB.sel.add(w); return renderVocabList(); }
   }
-  const b = e.target.closest('[data-v]'); if (!b) return;
+  const b = e.target.closest('[data-v]');
+  if (!b) { const row = e.target.closest('[data-w]'); if (row && !e.target.closest('a, button, input')) openWordPanel(row.dataset.w); return; }
   const w = b.closest('[data-w]').dataset.w, v = findWord(w);
   if (b.dataset.v === 'say') return speak(w);
   if (b.dataset.v === 'edit') return wordDialog(v, () => renderVocabPage());
   if (b.dataset.v === 'del') {
     if (!confirm(L(`从单词本删除 “${w}”？复习记录也会一起删除。`, `Remove “${w}” from your word book? Its review history goes too.`))) return;
-    await removeWord(w); renderVocabPage(); toast(L('已删除', 'Deleted'));
+    await removeWord(w); renderVocabPage(); paintWordPanel(); toast(L('已删除', 'Deleted'));
   }
 }
 async function wordDialog(v, after) {
@@ -3197,17 +3616,19 @@ let RV = null;
 const RV_MODES = () => [['flash', L('闪卡', 'Flashcards'), L('看词回想意思，自己打分', 'See the word, recall it, grade yourself')],
   ['spell', L('拼写', 'Spelling'), L('看释义、听发音，拼出单词', 'Read the meaning, hear it, type the word')],
   ['choice', L('选择', 'Choice'), L('四选一选出正确释义', 'Pick the right meaning of four')]];
-async function openReview(course, all) {
+async function openReview(course, all, customFlag) {
   document.body.classList.remove('reading');
   document.title = L('复习单词', 'Review') + ' · ' + APP();
   $('#app').innerHTML = pageBar('vocab') + `<main class="review" id="rv"><div class="skel h"></div></main>`;
   wireBar();
   try { await Promise.all([loadVocab(true), loadNames()]); } catch (e) { toast(e.message); return; }
-  const pool = VOCAB.filter(v => !course || (course === '-' ? !v.course : v.course === course));
-  const queue = all ? pool.slice().sort(() => Math.random() - .5) : studyQueue(pool);
+  let custom = null;
+  if (customFlag) { try { custom = JSON.parse(sessionStorage.getItem('kj.rvCustom') || 'null'); } catch {} }
+  const pool = custom ? VOCAB : VOCAB.filter(v => !course || (course === '-' ? !v.course : v.course === course));
+  const queue = custom ? custom.words.map(findWord).filter(Boolean) : all ? pool.slice().sort(() => Math.random() - .5) : studyQueue(pool);
   RV = { queue: queue.map(v => v.w), done: 0, total: queue.length, again: new Set(), grades: { again: 0, hard: 0, good: 0, easy: 0 },
          shown: false, rev: store.get('rv.rev', false), mode: store.get('rv.mode', 'flash'), course, all, pool,
-         back: `#/vocab${course ? '?course=' + encodeURIComponent(course) : ''}`, startToday: todayLog().n };
+         back: custom?.back || `#/vocab${course ? '?course=' + encodeURIComponent(course) : ''}`, startToday: todayLog().n, custom: !!custom };
   const onKey = e => {
     if (!RV || !RV.queue.length) return;
     if (e.target.id === 'rvIn') {                                   // 拼写框里：Enter 检查 / 提交
@@ -3369,9 +3790,9 @@ function onReviewClick(e) {
 }
 function renderSummary() {
   const el = $('#rv'), G = RV.grades;
-  const nav = $('.topnav'); if (nav) nav.outerHTML = navHTML('vocab');
+  paintNav('vocab');
   const pool = VOCAB.filter(v => !RV.course || (RV.course === '-' ? !v.course : v.course === RV.course));
-  const left = studyQueue(pool).length;
+  const left = RV.custom ? 0 : studyQueue(pool).length;
   const t = todayLog(), goal = vbGoal(), streak = vbStreak();
   const ok = RV.total ? Math.round((G.good + G.easy + G.hard) / Math.max(1, G.again + G.hard + G.good + G.easy) * 100) : 0;
   el.innerHTML = `<div class="rv-done">

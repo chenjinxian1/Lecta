@@ -57,7 +57,7 @@ library/
   <课件ID>/
     deck.json                   每页 title / text / notes（演讲者备注），以及 "course"；按课程计划排过序的还有
                                 "order"（课程里的顺序）、"unit"（第几周）、"orig_title"（改名前的标题）
-    notes.json                  每页讲解 {"页码": {t 标题, s 一句话结论, p 要点（3–6 条）, x 难点讲解（只讲难的地方，可为空）, e 例子（可为空）, k 术语, tip 考点}}
+    notes.json                  每页讲解 {"页码": {t 标题, s 一句话结论, p 要点（2–5 条）, x 难点讲解（默认为空，只有难懂的知识点才写一段）, e 例子（只在知识点难时给）, k 术语, tip 考点}}
     marks.json                  用户标注 {"页码": {star, note, hl:[{text, color, note, rects}]}}
     qa.json                     追问（见 §6.1；论文目录里也有）
     words.json                  每页单词坐标（划词用，一般不用管）

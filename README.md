@@ -49,7 +49,7 @@ It was built for students who study in English as a second language, so it has t
 | | |
 |---|---|
 | 📥 **Import slides** | Drop in `.pptx`, `.ppt` or `.pdf`. Lecta renders each page, makes thumbnails, and records the exact position of every word plus the speaker notes. |
-| ✨ **AI notes per slide** | Each slide gets a short, to-the-point card: the conclusion in one line, 3–6 key points, an explanation of only the hard part, an example when it helps, key terms and an exam tip. No filler. In 中文 mode the explanation is in Chinese and subject terms stay in English. Generate one page, a range, a whole deck or **a whole course in one click**, regenerate, or edit by hand. |
+| ✨ **AI notes per slide** | Each slide gets a short card that says what the slide's key points are: the point in one line and 2–5 short key points. Only hard ideas get a short explanation and a concrete example. No filler. In 中文 mode the explanation is in Chinese and subject terms stay in English. Generate one page, a range, a whole deck or **a whole course in one click**, regenerate, or edit by hand. |
 | 🗂️ **Order by course planner** | Upload the course planner or syllabus (PDF, Word, Excel or text). The AI matches each deck to its week, then numbers and names the decks in teaching order ("Lecture 3 · Elasticity"). You check and edit a preview first, and can restore the original names. |
 | 💬 **Ask follow-up questions** | Still unsure after reading the notes? Ask the AI about the slide or paper page, or select a sentence and choose **Ask AI**, then keep asking: follow-ups are a real chat that remembers what you already asked. Answers stay under the notes, and you can add the useful parts to the notes with one click. |
 | 🔑 **Uses the AI you already have** | No API key needed. Use ChatGPT, Claude or Kimi in the browser (Lecta writes the prompt, you paste the reply back), or let an AI assistant such as Claude Code or Codex do the work from this folder. |
@@ -65,7 +65,8 @@ It was built for students who study in English as a second language, so it has t
 | 🔁 **Spaced review (FSRS)** | Scheduled by [FSRS](https://github.com/open-spaced-repetition/fsrs4anki), the algorithm used by Anki. Three ways to practise: flashcards, spelling and multiple choice. Each grade button shows when you'll see the word next. |
 | 🌏 **中文 / English** | Pick a study language on first launch and switch any time. Each word stores both a Chinese meaning and an English definition, so switching needs no new lookups. |
 | 🤖 **Your AI can run it** | [`AGENTS.md`](AGENTS.md) teaches Claude Code, Codex and other agents to set Lecta up, import your slides, write the notes, make quizzes, build your word list and find your weak spots. |
-| 🌙 **Comfortable reading** | Arrow-key paging, thumbnail strip, resizable split, dark mode, and it remembers where you stopped. |
+| 🌙 **Comfortable reading** | Arrow-key paging, thumbnail strip, resizable split, and it remembers where you stopped. A sidebar lists your courses; the home page shows your courses and where you left off. |
+| ⚙️ **Settings** | Light, dark or system theme, six accent colours, interface and note text size, reduced motion, a collapsible sidebar, word book defaults, study language and AI, plus a list of keyboard shortcuts. |
 
 ## Screenshots
 
@@ -219,7 +220,7 @@ Each saved word keeps both meanings (`m` for Chinese, `d` for English), so switc
 ## Word book and review
 
 - **Save while reading.** Click ☆ in the dictionary popup, or next to a key term in a quiz. Lecta records the course, the slide or question, and the sentence it came from.
-- **Word book page.** Search, filter by course or level (new, learning, mastered), edit the meaning, definition and tags, and export to CSV. "Add English definitions" (or, in 中文 mode, the Chinese equivalent) fills in any that are missing.
+- **Word book page.** Words are grouped by lecture (or by course, progress, first letter or date added) in folding groups, as a compact list or as cards. Click any word to open its details: meanings, every sentence it came from, its review history, and **Review this word**. Each group also has **Review group**. Search, filter by course or level, edit the meaning, definition and tags, and export to CSV. "Add English definitions" (or, in 中文 mode, the Chinese equivalent) fills in any that are missing.
 - **Today.** The top of the page shows today's plan: words due for review plus new words up to your daily limit (default 15; change it there), a goal meter, your streak and an 18-week heatmap.
 - **Review.** Pick a mode: **Flashcards** (Space flips), **Spelling** (type the word from its meaning; a typo or hint suggests *Hard* or *Forgot*) or **Choice** (pick the meaning out of four). Then grade 1–4 (*Forgot, Hard, Good, Easy*); Enter takes the suggested grade.
 - **Scheduling.** [FSRS](https://github.com/open-spaced-repetition/free-spaced-repetition-scheduler) aims for 90% recall: new words go through short steps (1, 6, 10 minutes), then intervals grow with how well you know each word. Each button shows its next interval. Words you saved before this version keep their progress.
