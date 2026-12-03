@@ -7,7 +7,8 @@
   * outline   —— 不调用 AI，直接把页面文字整理成提纲（无需 API Key）
 
 每页讲解统一为：
-  {"t": 标题, "s": 一句话核心, "p": [要点…], "k": [[术语, 释义, 补充]…], "tip": 考点提示}
+  {"t": 标题, "s": 一句话核心, "x": 详细讲解（空行分段）, "p": [要点…], "e": 例子 / 类比,
+   "k": [[术语, 释义, 补充]…], "tip": 考点提示}
 """
 import base64
 import json
@@ -28,6 +29,7 @@ SCHEMA = {
     "properties": {
         "title": {"type": "string", "description": "本页的标题（讲解语言）"},
         "gist": {"type": "string", "description": "一句话点出本页最核心的知识"},
+        "explain": {"type": "string", "description": "2–4 段详细讲解，段落之间空一行：是什么、为什么、怎么来的、和前后页的关系"},
         "points": {
             "type": "array",
             "description": "要点，按讲课顺序；level 2 表示上一条的子要点",
@@ -46,30 +48,48 @@ SCHEMA = {
                 "required": ["term", "meaning", "note"], "additionalProperties": False,
             },
         },
+        "example": {"type": "string", "description": "一个具体例子、类比或小算例；封面 / 过渡页留空"},
         "tip": {"type": "string", "description": "考点 / 易混点 / 记忆方法；没有就留空"},
     },
-    "required": ["title", "gist", "points", "terms", "tip"],
+    "required": ["title", "gist", "explain", "points", "example", "terms", "tip"],
     "additionalProperties": False,
 }
 
 _LANG = {
-    "zh": "用简体中文讲解，专业术语保留英文原文并在括号或术语表里给出中文",
-    "en": "Write the explanation in clear, simple English",
+    # 中文讲解 + 英文术语（中英双语）
+    "zh": """语言（中英双语）：
+- 讲解正文用简体中文，像老师上课那样自然地讲。
+- 专业术语一律保留英文原词（例如 price elasticity of demand、opportunity cost、gradient descent），不要硬翻成中文；
+  一个术语在本页第一次出现时，在后面用括号注一次中文，例如“price elasticity of demand（需求价格弹性）”，之后直接用英文。
+- 公式、变量、模型名、人名、代码保持原样。""",
+    "en": """Language: write everything in clear, simple English, as a good lecturer would explain it in class.""",
+}
+_TERM_MEANING = {
+    "zh": "meaning 写中文释义，再用一句简短的英文定义（例如“需求价格弹性；how much quantity demanded responds to a price change”）",
+    "en": "meaning is a short plain-English definition",
 }
 
 
 def system_prompt(language: str) -> str:
-    return f"""你是一位耐心、严谨的大学课程助教。学生正在逐页精读一份课件，你要为某一页写“讲解卡片”，帮学生真正看懂并记住这一页。
+    lang = language if language in _LANG else "zh"
+    return f"""你是一位经验丰富、讲课生动的大学课程助教。学生正在逐页精读一份课件，你要为某一页写“讲解卡片”：
+不只是复述课件，而是把这一页讲透——让学生明白它在说什么、为什么是这样、怎么用，并且考试时答得出来。
 
-写作要求：
-- {_LANG.get(language, _LANG['zh'])}。
-- 依据课件本页内容（文字、图表、演讲者备注）来讲，可以补充必要的背景，但不要编造课件之外的数据、人名或结论。
+{_LANG[lang]}
+
+内容要求（依据本页的文字、图表和演讲者备注；可以补充必要的背景，但不要编造课件之外的数据、人名或结论）：
+- title：本页标题（讲解语言，可以带英文核心术语）。
 - gist：一句话说清本页在讲什么、为什么重要。
-- points：3–7 条，按讲课顺序，每条一两句话，把课件上的简写展开成学生能看懂的话；列表或分类用 level 2 子要点。
-- terms：本页出现的关键术语（0–6 个），term 写课件原文，meaning 写释义，note 可补充易混点或例子（没有就留空字符串）。
-- tip：考试可能怎么考、容易混淆什么、怎么记；封面或过渡页可以留空。
-- 如果是图表页，要把图里的关键数据或结构讲出来。
-- 如果课件本身有错误或前后不一致，在 points 或 tip 里明确指出。
+- explain：2–4 段详细讲解，每段 2–4 句，段落之间空一行。讲清楚：这个概念 / 结论是什么；背后的直觉或原因（why）；
+  它是怎么推出来、怎么运作的（how）；和前一页、后一页的内容怎么衔接。用连贯的段落讲，不要逐条复述课件。
+- points：4–8 条要点，按讲课顺序，把课件上的简写展开成完整、能直接复习的话；分类、步骤或对比用 level 2 子要点。
+- example：一个具体的例子、类比或小算例（能带数字就带数字），专门帮学生理解本页最难的那个点；封面、目录、纯过渡页写空字符串。
+- terms：本页的关键术语（0–8 个）。term 写课件里的英文原文；{_TERM_MEANING[lang]}；note 写易混点、相关术语或用法，没有就写空字符串。
+- tip：考试可能怎么考（定义、计算、比较、判断对错）、容易混淆什么、怎么记；封面或过渡页可以留空。
+- 图表页：讲出坐标轴、关键数据、趋势或结构，并说明这张图想证明什么。
+- 公式：逐个解释符号的含义，说明什么时候用、怎么用。
+- 封面、目录、致谢这类页：简短即可，explain 用一段话说明这一讲的主线和学习目标。
+- 课件本身有错误或前后不一致时，在 explain 或 tip 里明确指出。
 - 直接输出 JSON，不要寒暄。"""
 
 
@@ -87,6 +107,8 @@ def page_prompt(deck: dict, n: int) -> str:
         parts += ["", "【演讲者备注】", p["notes"]]
     if n > 1:
         parts += ["", f"【上一页标题】{deck['pages'][n - 2].get('title', '')}"]
+    if n < len(deck["pages"]):
+        parts += [f"【下一页标题】{deck['pages'][n].get('title', '')}"]
     return "\n".join(parts)
 
 
@@ -104,7 +126,9 @@ def _normalize(data: dict, by: str) -> dict:
     return {
         "t": (data.get("title") or "").strip(),
         "s": (data.get("gist") or "").strip(),
+        "x": (data.get("explain") or "").strip(),
         "p": pts,
+        "e": (data.get("example") or "").strip(),
         "k": [[t.get("term", ""), t.get("meaning", ""), t.get("note", "")] for t in data.get("terms", []) if t.get("term")],
         "tip": (data.get("tip") or "").strip(),
         "by": by,

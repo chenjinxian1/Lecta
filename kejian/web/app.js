@@ -192,6 +192,7 @@ function deckCard(d) {
   const href = `#/deck/${encodeURIComponent(d.id)}`;
   return `<article class="deck">
     <a class="cover" href="${href}" style="background-image:url('${d.base}thumbs/001.jpg')" aria-label="${esc(d.title)}"></a>
+    ${d.order != null ? `<span class="ord" title="${L('课程顺序', 'Order in the course')}">${pad2(d.order)}${d.unit ? `<small>${esc(d.unit)}</small>` : ''}</span>` : ''}
     ${d.example ? '' : `<button class="ibtn menu" data-dmenu="${esc(d.id)}" title="${L('课件设置', 'Deck settings')}">${icon('dots')}</button>`}
     <div class="body">
       <h3><a href="${href}">${esc(d.title)}</a></h3>
@@ -202,7 +203,9 @@ function deckCard(d) {
 }
 // 课件按章节号排（标题里的 Ch.3 / Chapter_03），没有章节号的按标题
 const chapterNo = t => { const m = String(t).match(/ch(?:apter)?[\s._-]*0*(\d+)/i); return m ? +m[1] : Infinity; };
-const byChapter = (a, b) => chapterNo(a.title) - chapterNo(b.title) || a.title.localeCompare(b.title, 'zh');
+// 按课程计划排过序的（order）排在最前，按 order；其余按章节号
+const ordNo = d => (d.order == null ? Infinity : +d.order);
+const byChapter = (a, b) => (ordNo(a) - ordNo(b)) || chapterNo(a.title) - chapterNo(b.title) || a.title.localeCompare(b.title, 'zh');
 function stackBar(st) {
   const w = x => (st.total ? x / st.total * 100 : 0) + '%';
   return `<span class="stack"><i class="ok" style="width:${w(st.right)}"></i><i class="bad" style="width:${w(st.wrong)}"></i></span>`;
@@ -254,10 +257,13 @@ async function renderHome() {
         <span class="cbar"></span>
         <div class="ct"><h2>${esc(g.name)}</h2><p>${meta}${g.desc ? ` · ${esc(g.desc)}` : ''}</p></div>
         <span class="spacer"></span>
+        ${!g.loose && g.decks.some(d => !d.example) ? `<button class="btn sm ghost" data-plan="${esc(g.id)}" title="${L('上传课程计划（course planner），AI 给课件排顺序、编号、起名', 'Upload the course planner; AI orders, numbers and names the decks')}">${icon('cards')}${L('按课程计划排序', 'Order by planner')}</button>
+          <button class="btn sm ghost" data-genall="${esc(g.id)}" title="${L('为这门课所有课件生成 AI 讲解', 'Write AI notes for every deck in this course')}">${icon('book')}${L('一键生成讲解', 'Write all notes')}</button>` : ''}
         ${g.decks.length ? `<button class="btn sm ghost" data-squiz="${esc(g.key)}" title="${L('根据这门课的课件出选择题', 'Write practice questions from this course’s slides')}">${icon('spark')}${L('AI 出题', 'AI quiz')}</button>` : ''}
         <button class="btn sm" data-import="${esc(g.key)}">${icon('upload')}${L('导入课件', 'Import slides')}</button>
         ${g.loose ? '' : `<button class="ibtn" data-cedit="${esc(g.id)}" title="${L('课程设置', 'Course settings')}">${icon('dots')}</button>`}
       </div>
+      ${g.loose ? '' : `<div class="cjob-slot" data-cjob="${esc(g.id)}">${courseJobBar(g.id)}</div>`}
       ${g.quizzes.length ? `<div class="quiz-cards">${g.quizzes.map(quizCard).join('')}</div>` : ''}
       <div class="grid">${pend}${g.decks.slice().sort(byChapter).map(deckCard).join('')}
         ${!g.decks.length && !pend ? `<button class="drop small" data-import="${esc(g.key)}"><span class="big">${icon('upload')}</span><b>${L('导入第一份课件', 'Import your first deck')}</b><span>${L('拖进这里，或点击选择 .pptx / .pdf', 'Drop it here, or click to choose a .pptx / .pdf')}</span></button>` : ''}</div>
@@ -271,6 +277,10 @@ async function renderHome() {
     studioDialog('quiz', ds, ds.filter(d => d.noted).map(d => d.id), g.id || null);
   });
   $$('[data-cedit]', el).forEach(b => b.onclick = () => courseDialog(m.courses.find(c => c.id === b.dataset.cedit)));
+  $$('[data-plan]', el).forEach(b => b.onclick = () => plannerDialog(m.courses.find(c => c.id === b.dataset.plan)));
+  $$('[data-genall]', el).forEach(b => b.onclick = () => courseGenDialog(m.courses.find(c => c.id === b.dataset.genall)));
+  m.courses.forEach(c => { if (c.job && !COURSE_JOBS.has(c.id)) trackCourseJob(c.id, c.job); });
+  bindCourseJobBars(el);
   $$('[data-dismiss]', el).forEach(b => b.onclick = () => { pendingImports.delete(b.dataset.dismiss); renderHome(); });
   const allDecks = [...m.courses.flatMap(c => c.decks.map(d => ({ ...d, course: c.id }))), ...un.decks];
   const allQuizzes = [...m.courses.flatMap(c => c.quizzes.map(z => ({ ...z, course: c.id }))), ...un.quizzes];
@@ -698,6 +708,203 @@ function openWebWizard(focusPage) {
 
 /* ---------- 讲解 → 题库 → 单词本：AI 出题、AI 挑生词 ---------- */
 // kind: 'quiz' | 'words'；decks: 可选的课件 [{id, title}]；pick: 预先勾选的课件 ID
+/* ---------- 整门课一键生成讲解 ---------- */
+const COURSE_JOBS = new Map();   // 课程 ID -> {job, stop}
+function courseJobBar(cid) {
+  const t = COURSE_JOBS.get(cid); if (!t) return '';
+  const j = t.job, pct = j.total ? Math.round(j.done / j.total * 100) : 0;
+  if (j.status === 'running') return `<div class="jobbar cjob">${icon('spark')}<span>${L('正在为整门课生成讲解', 'Writing notes for the whole course')} · ${esc(srvMsg(j.message || ''))}</span>
+    <span class="meter"><i style="width:${pct}%"></i></span><button class="btn sm ghost" data-cjstop="${esc(cid)}">${L('停止', 'Stop')}</button></div>`;
+  const bad = j.status === 'error' || (j.errors || []).length;
+  return `<div class="jobbar cjob ${bad ? 'err' : ''}"><span>${esc(srvMsg(j.message || ''))}${(j.errors || []).length ? L(`（${j.errors.length} 页失败：${esc(j.errors[0].error)}）`, ` (${j.errors.length} pages failed: ${esc(j.errors[0].error)})`) : ''}</span>
+    <span class="spacer"></span><button class="btn sm ghost" data-cjx="${esc(cid)}">${L('关闭', 'Close')}</button></div>`;
+}
+function bindCourseJobBars(root = document) {
+  $$('[data-cjstop]', root).forEach(b => b.onclick = () => { const t = COURSE_JOBS.get(b.dataset.cjstop); if (t) api('jobs/' + t.job.id, { method: 'DELETE' }); });
+  $$('[data-cjx]', root).forEach(b => b.onclick = () => { COURSE_JOBS.delete(b.dataset.cjx); paintCourseJob(b.dataset.cjx); });
+}
+function paintCourseJob(cid) {
+  const slot = document.querySelector(`[data-cjob="${CSS.escape(cid)}"]`);
+  if (slot) { slot.innerHTML = courseJobBar(cid); bindCourseJobBars(slot); }
+}
+function trackCourseJob(cid, job) {
+  COURSE_JOBS.get(cid)?.stop?.();
+  const t = { job, stop: null, decks: (job.finished_decks || []).length };
+  COURSE_JOBS.set(cid, t);
+  paintCourseJob(cid);
+  t.stop = pollJob(job.id, j => {
+    t.job = j;
+    // 每做完一份课件刷新一次首页，讲解进度条跟着变
+    const nd = (j.finished_decks || []).length;
+    if ((nd !== t.decks || j.status !== 'running') && $('#home')) { t.decks = nd; renderHome(); } else paintCourseJob(cid);
+    if (j.status !== 'running' && j.status !== 'error' && !(j.errors || []).length) setTimeout(() => { if (COURSE_JOBS.get(cid) === t) { COURSE_JOBS.delete(cid); paintCourseJob(cid); } }, 6000);
+  }, 1500);
+}
+async function courseGenDialog(c) {
+  if (!c) return;
+  const dlg = $('#dlg');
+  let settings = {};
+  try { settings = await api('settings'); } catch {}
+  const prov = settings.provider || 'web';
+  const engine = prov === 'claude-cli' ? 'Claude Code' : prov === 'outline' ? L('离线提纲', 'offline outline') : prov === 'web' ? '' : (settings.model || 'API');
+  dlg.innerHTML = `<form method="dialog" class="wiz cgen">
+    <div class="dlg-head"><div><h2>${L('一键生成整门课的讲解', 'Write notes for the whole course')}</h2>
+      <p class="sub">${L(`《${esc(c.name)}》的课件会按课程顺序一份一份生成，每页一张讲解卡片：详细讲解、要点、例子、术语和考点。可以关掉这个窗口，进度显示在课程标题下面。`,
+        `The decks in “${esc(c.name)}” are done one after another in course order, one note card per slide: explanation, key points, an example, terms and an exam tip. You can close this window; progress shows under the course title.`)}</p></div>
+      <button class="ibtn" value="cancel">${icon('x')}</button></div>
+    <div class="dlg-body">
+      ${prov === 'web' ? `<div class="note-box warn">${L('现在是“网页版 AI（复制粘贴）”模式，没法自动批量生成。请在 <a data-set>AI 设置</a> 里换成 Claude Code 或 API Key。', 'You are in “web AI (copy and paste)” mode, which can’t run in bulk. Switch to Claude Code or an API key in <a data-set>AI settings</a>.')}</div>` : ''}
+      <label class="check"><input type="checkbox" id="gOver"><span>${L('已有讲解的页也重写（用新版的详细讲解格式）', 'Also rewrite pages that already have notes (in the new, more detailed format)')}</span></label>
+      <div id="gPlan" class="gplan muted">${L('正在统计…', 'Counting…')}</div>
+      <div class="test-msg" id="gMsg"></div>
+    </div>
+    <div class="dlg-foot">${engine ? `<span class="muted">${L('使用', 'Using')} ${esc(engine)}</span>` : ''}<span class="spacer"></span><button class="btn" value="cancel">${L('关闭', 'Close')}</button>
+      <button class="btn primary" type="button" id="gGo" disabled>${icon('spark')}${L('开始生成', 'Start')}</button></div></form>`;
+  let total = 0;
+  const load = async () => {
+    try {
+      const r = await api(`courses/${encodeURIComponent(c.id)}/generate?overwrite=${$('#gOver').checked ? 1 : 0}`);
+      total = r.plan.reduce((s, x) => s + x.pages.length, 0);
+      $('#gPlan').innerHTML = total ? `<b>${L(`共 ${r.plan.length} 份课件、${total} 页`, `${pl(r.plan.length, 'deck')}, ${pl(total, 'page')}`)}</b>
+        <ol>${r.plan.map(x => `<li>${esc(x.title)} <span class="muted">· ${L(`${x.pages.length} 页`, pl(x.pages.length, 'page'))}</span></li>`).join('')}</ol>
+        ${prov === 'anthropic' || prov === 'openai' || !['web', 'outline', 'claude-cli'].includes(prov) ? `<p class="muted">${L('每页调用一次 API，会按你的 API 账户计费。', 'Each page is one API call, billed to your API account.')}</p>` : ''}`
+        : L('这门课所有课件的每一页都已经有讲解了。要换成新格式，勾选上面的“也重写”。', 'Every page already has notes. Tick “also rewrite” above to redo them in the new format.');
+      $('#gGo').disabled = !total || prov === 'web' || !!r.job;
+      if (r.job) { $('#gMsg').className = 'test-msg ok'; $('#gMsg').textContent = L('这门课正在生成中。', 'This course is already being generated.'); }
+    } catch (e) { $('#gPlan').textContent = e.message; }
+  };
+  $('#gOver').onchange = load;
+  dlg.querySelector('[data-set]')?.addEventListener('click', () => { dlg.close(); openSettings(); });
+  $('#gGo').onclick = async () => {
+    if ($('#gOver').checked && !confirm(L('已有的讲解会被覆盖（手动编辑过的也会）。继续？', 'Existing notes, including ones you edited, will be replaced. Continue?'))) return;
+    try {
+      const job = await api(`courses/${encodeURIComponent(c.id)}/generate`, { method: 'POST', json: { overwrite: $('#gOver').checked } });
+      dlg.close();
+      trackCourseJob(c.id, job);
+      toast(L(`开始生成：${total} 页`, `Started: ${pl(total, 'page')}`));
+    } catch (e) { $('#gMsg').className = 'test-msg bad'; $('#gMsg').textContent = e.message; }
+  };
+  dlg.showModal();
+  load();
+}
+
+/* ---------- 课程计划：排序、编号、命名 ---------- */
+async function plannerDialog(c) {
+  if (!c) return;
+  const dlg = $('#dlg'), base = `courses/${encodeURIComponent(c.id)}/planner`;
+  let settings = {}, info = {};
+  try { [settings, info] = await Promise.all([api('settings'), api(base)]); } catch {}
+  const auto = !!settings.provider && !['web', 'outline'].includes(settings.provider);
+  const engine = settings.provider === 'claude-cli' ? 'Claude Code' : 'API';
+  let lastChat = store.get('web.chat', 'ChatGPT'), items = [];
+  dlg.innerHTML = `<form method="dialog" class="wiz studio planner">
+    <div class="dlg-head"><div><h2>${L('按课程计划排序', 'Order by course planner')}</h2>
+      <p class="sub">${L(`上传《${esc(c.name)}》的 course planner（课程安排 / syllabus），AI 会读懂每周的主题，把课件按上课顺序排好、编号并起好名字。改名前会先给你预览，可以手改；之后也能一键恢复原名。`,
+        `Upload the course planner (schedule / syllabus) for “${esc(c.name)}”. The AI reads each week’s topic, then orders, numbers and names your decks in teaching order. You see a preview you can edit first, and can restore the old names later.`)}</p></div>
+      <button class="ibtn" value="cancel">${icon('x')}</button></div>
+    <div class="dlg-body">
+      <ol class="steps">
+        <li><div class="st-h"><b>${L('课程计划', 'Course planner')}</b></div>
+          <div id="pInfo"></div>
+          <div class="row"><button class="btn" type="button" id="pPick">${icon('upload')}${L('上传文件', 'Upload a file')}</button>
+            <span class="muted">${L('PDF、Word、Excel 或文本', 'PDF, Word, Excel or text')}</span><span class="spacer"></span>
+            <a class="muted" href="#" id="pPasteT">${L('或者粘贴文字', 'or paste text')}</a></div>
+          <input type="file" id="pFile" accept=".pdf,.docx,.xlsx,.txt,.md,.csv" hidden>
+          <div id="pPaste" hidden><textarea id="pText" spellcheck="false" placeholder="${L('把课程安排（每周主题）粘贴到这里', 'Paste the course schedule (topic per week) here')}"></textarea>
+            <div class="row"><span class="spacer"></span><button class="btn sm" type="button" id="pSaveText">${L('保存这段文字', 'Save this text')}</button></div></div></li>
+        <li><div class="st-h"><b>${L('让 AI 排序和命名', 'Let the AI order and name the decks')}</b></div>
+          ${auto ? `<div class="auto-box"><button class="btn primary" type="button" id="pRun">${icon('spark')}${L(`用 ${engine} 排序`, `Order with ${engine}`)}</button><span class="muted" id="pRunMsg"></span></div>
+            <details class="web-alt"><summary>${L('或者用网页版 AI', 'or use a web AI')}</summary>` : ''}
+          <div class="row"><button class="btn ${auto ? '' : 'primary'}" type="button" id="pCopy">${icon('copy')}${L('复制提示词', 'Copy prompt')}</button>
+            <span class="chats">${L('打开', 'Open')} ${CHATS.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener" data-chat="${n}" class="${n === lastChat ? 'on' : ''}">${n}</a>`).join('')}</span></div>
+          <textarea id="pReply" spellcheck="false" placeholder="${L('把 AI 的完整回复粘贴到这里，然后点“读取”', 'Paste the full AI reply here, then click “Read”')}"></textarea>
+          <div class="row"><span class="spacer"></span><button class="btn sm" type="button" id="pParse" disabled>${L('读取回复', 'Read reply')}</button></div>
+          ${auto ? '</details>' : ''}</li>
+        <li><div class="st-h"><b>${L('预览，确认后应用', 'Preview, then apply')}</b></div>
+          <div id="pPrev" class="muted">${L('AI 排好后会显示在这里：顺序和名字都可以改。', 'The AI’s order shows up here. You can change any number or name.')}</div></li>
+      </ol>
+      <div class="test-msg" id="pMsg"></div>
+    </div>
+    <div class="dlg-foot"><button class="btn ghost" type="button" id="pReset">${L('恢复原名和顺序', 'Restore original names')}</button><span class="spacer"></span>
+      <button class="btn" value="cancel">${L('关闭', 'Close')}</button>
+      <button class="btn primary" type="button" id="pApply" disabled>${L('应用', 'Apply')}</button></div></form>`;
+
+  const msg = (cls, html) => { const m = $('#pMsg'); m.className = 'test-msg ' + cls; m.innerHTML = html; };
+  const showInfo = () => {
+    $('#pInfo').innerHTML = info?.name ? `<div class="note-box">${icon('paper')} <b>${esc(info.name)}</b> · ${L(`${info.chars.toLocaleString()} 字`, `${info.chars.toLocaleString()} characters`)}
+      <span class="pl-prev">${esc((info.preview || '').slice(0, 220))}…</span></div>` : `<div class="note-box">${L('还没有上传课程计划。', 'No planner yet.')}</div>`;
+    $('#pPick').innerHTML = icon('upload') + (info?.name ? L('换一个文件', 'Replace file') : L('上传文件', 'Upload a file'));
+  };
+  const showPrev = () => {
+    if (!items.length) return;
+    $('#pPrev').className = '';
+    $('#pPrev').innerHTML = `<table class="pl-table"><thead><tr><th>#</th><th>${L('新名称', 'New name')}</th><th>${L('周次', 'Week')}</th></tr></thead><tbody>
+      ${items.map((x, i) => `<tr><td><input type="number" min="1" class="pl-ord" data-i="${i}" value="${x.order}"></td>
+        <td><input type="text" class="pl-title" data-i="${i}" value="${esc(x.title)}">${x.old !== x.title ? `<small class="muted">${L('原名', 'was')}：${esc(x.old)}</small>` : ''}${x.why ? `<small class="why">${esc(x.why)}</small>` : ''}</td>
+        <td><input type="text" class="pl-week" data-i="${i}" value="${esc(x.week || '')}"></td></tr>`).join('')}</tbody></table>`;
+    $$('.pl-ord', dlg).forEach(e => e.oninput = () => { items[+e.dataset.i].order = +e.value; });
+    $$('.pl-title', dlg).forEach(e => e.oninput = () => { items[+e.dataset.i].title = e.value; });
+    $$('.pl-week', dlg).forEach(e => e.oninput = () => { items[+e.dataset.i].week = e.value; });
+    $('#pApply').disabled = false;
+  };
+  const got = r => { items = r.items; showPrev(); msg('ok', L(`AI 排好了 ${items.length} 份课件。检查一下，没问题就点“应用”。`, `${pl(items.length, 'deck')} ordered. Check them, then click “Apply”.`) + (r.unmatched?.length ? L(`（${r.unmatched.length} 份没对上计划，放在最后）`, ` (${r.unmatched.length} did not match the planner and are at the end)`) : '')); };
+  const needPlanner = () => { if (!info?.name) { msg('bad', L('先上传课程计划', 'Upload the planner first')); return true; } return false; };
+
+  showInfo();
+  $('#pPick').onclick = () => $('#pFile').click();
+  $('#pFile').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    msg('', L('正在读取…', 'Reading…'));
+    try { info = await api(base, { method: 'POST', body: f, headers: { 'X-Filename': encodeURIComponent(f.name) } }); showInfo(); msg('ok', L('已读取课程计划。', 'Planner saved.')); }
+    catch (err) { msg('bad', esc(err.message)); }
+  };
+  $('#pPasteT').onclick = e => { e.preventDefault(); $('#pPaste').hidden = !$('#pPaste').hidden; };
+  $('#pSaveText').onclick = async () => {
+    try { info = await api(base, { method: 'POST', json: { text: $('#pText').value } }); showInfo(); $('#pPaste').hidden = true; msg('ok', L('已保存课程计划。', 'Planner saved.')); }
+    catch (err) { msg('bad', esc(err.message)); }
+  };
+  dlg.querySelectorAll('[data-chat]').forEach(a => a.onclick = () => {
+    lastChat = a.dataset.chat; store.set('web.chat', lastChat);
+    dlg.querySelectorAll('[data-chat]').forEach(x => x.classList.toggle('on', x === a));
+  });
+  $('#pCopy').onclick = async () => {
+    if (needPlanner()) return;
+    try { const r = await api(base + '/prompt', { method: 'POST', json: {} }); await copyText(r.prompt);
+      msg('ok', L(`已复制提示词（${r.prompt.length.toLocaleString()} 字）。去 ${lastChat} 粘贴发送，再把回复粘贴回来。`, `Prompt copied (${r.prompt.length.toLocaleString()} characters). Paste it into ${lastChat}, then paste the reply back.`)); }
+    catch (err) { msg('bad', esc(err.message)); }
+  };
+  $('#pReply').oninput = () => { $('#pParse').disabled = !$('#pReply').value.trim(); };
+  $('#pParse').onclick = async () => {
+    try { got(await api(base + '/parse', { method: 'POST', json: { text: $('#pReply').value } })); } catch (err) { msg('bad', esc(err.message)); }
+  };
+  if ($('#pRun')) $('#pRun').onclick = async () => {
+    if (needPlanner()) return;
+    const btn = $('#pRun'), note = $('#pRunMsg');
+    try {
+      const job = await api(base + '/run', { method: 'POST', json: {} });
+      btn.disabled = true; note.textContent = L(`${engine} 正在读课程计划，一般需要半分钟到两分钟…`, `${engine} is reading the planner. This takes 30 seconds to 2 minutes…`);
+      pollJob(job.id, j => {
+        if (j.status === 'running') return;
+        btn.disabled = false; note.textContent = '';
+        if (j.status === 'done') got(j.result); else msg('bad', esc(srvMsg(j.message)));
+      }, 1500);
+    } catch (err) { msg('bad', esc(err.message)); }
+  };
+  $('#pApply').onclick = async () => {
+    try {
+      const r = await api(base + '/apply', { method: 'POST', json: { items } });
+      dlg.close(); toast(L(`已排好 ${r.count} 份课件`, `${pl(r.count, 'deck')} ordered`));
+      if ($('#home')) renderHome();
+    } catch (err) { msg('bad', esc(err.message)); }
+  };
+  $('#pReset').onclick = async () => {
+    if (!confirm(L('把这门课的课件恢复成原来的名字，并去掉排序？', 'Restore the original deck names and remove the order?'))) return;
+    try { const r = await api(base + '/reset', { method: 'POST', json: {} }); dlg.close(); toast(L(`已恢复 ${r.count} 份课件`, `${pl(r.count, 'deck')} restored`)); if ($('#home')) renderHome(); }
+    catch (err) { msg('bad', esc(err.message)); }
+  };
+  dlg.showModal();
+}
+
 async function studioDialog(kind, decks, pick, course) {
   const dlg = $('#dlg');
   let settings = {};
@@ -1067,7 +1274,9 @@ function renderNotes() {
     <h1 class="zh">${esc(d.t)}</h1>
     ${page.title && page.title !== d.t ? `<p class="en-title">${esc(page.title)}</p>` : '<div style="height:12px"></div>'}
     ${d.s ? `<p class="gist">${esc(d.s)}</p>` : ''}
+    ${d.x ? `<h2>${L('详细讲解', 'Explanation')}</h2><div class="nexplain">${d.x.split(/\n\s*\n|\n/).filter(x => x.trim()).map(x => `<p>${esc(x.trim())}</p>`).join('')}</div>` : ''}
     ${points ? `<h2>${L('要点', 'Key points')}</h2><ol class="points">${points}</ol>` : ''}
+    ${d.e ? `<div class="example"><b>${L('举个例子', 'Example')}</b><p>${esc(d.e)}</p></div>` : ''}
     ${terms ? `<h2>${L('关键术语', 'Key terms')}</h2><table class="terms">${terms}</table>` : ''}
     ${d.tip ? `<div class="tip">${icon('bulb')}<div><b>${L('考点提示', 'Exam tip')} · </b>${esc(d.tip)}</div></div>` : ''}
     ${d.by ? `<div class="byline">${esc(d.by)}${when ? ' · ' + when : ''}</div>` : ''}` + qaSection();
@@ -1103,7 +1312,9 @@ async function saveNote(n, note) {
 // 讲解 <-> 可编辑文本
 function noteToText(d) {
   const out = [`# ${d.t || ''}`, `> ${d.s || ''}`, ''];
+  if (d.x) out.push(L('## 详细讲解', '## Explanation'), d.x, '', L('## 要点', '## Key points'));
   (d.p || []).forEach(p => out.push(/^[　\s]*•/.test(p) ? `  - ${p.replace(/^[　\s]*•\s*/, '')}` : `- ${p}`));
+  if (d.e) out.push('', L('## 例子', '## Example'), d.e);
   out.push('', L('## 术语', '## Terms'));
   (d.k || []).forEach(([a, b, c]) => out.push(`- ${a} | ${b}${c ? ' | ' + c : ''}`));
   out.push('', L('## 提示', '## Tip'), d.tip || '');
@@ -1111,21 +1322,28 @@ function noteToText(d) {
 }
 function textToNote(text, old) {
   const EDITED = L('手动编辑', 'edited by hand');
-  const d = { t: '', s: '', p: [], k: [], tip: '', by: EDITED, at: Date.now() / 1000 };
-  let sec = 'p'; const tip = [];
+  const d = { t: '', s: '', x: '', p: [], e: '', k: [], tip: '', by: EDITED, at: Date.now() / 1000 };
+  let sec = 'p'; const tip = [], ex = [], eg = [];
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.replace(/\s+$/, '');
     if (/^##\s*(术语|terms?)/i.test(line)) { sec = 'k'; continue; }
     if (/^##\s*(提示|考点|tips?|exam tip)/i.test(line)) { sec = 'tip'; continue; }
+    if (/^##\s*(详细讲解|讲解|explanation)/i.test(line)) { sec = 'x'; continue; }
+    if (/^##\s*(要点|key points?)/i.test(line)) { sec = 'p'; continue; }
+    if (/^##\s*(例子|举例|example)/i.test(line)) { sec = 'e'; continue; }
     if (/^#\s+/.test(line) && !d.t) { d.t = line.replace(/^#\s+/, ''); continue; }
     if (/^>\s?/.test(line) && !d.s) { d.s = line.replace(/^>\s?/, ''); continue; }
     if (sec === 'tip') { if (line.trim()) tip.push(line.trim()); continue; }
+    if (sec === 'x') { ex.push(line); continue; }
+    if (sec === 'e') { if (line.trim()) eg.push(line.trim()); continue; }
     const m = line.match(/^(\s*)[-*•]\s+(.*)$/);
     if (!m) continue;
     if (sec === 'k') { const [a, b = '', c = ''] = m[2].split('|').map(x => x.trim()); if (a) d.k.push([a, b, c]); }
     else d.p.push((m[1].length >= 2 ? '　• ' : '') + m[2]);
   }
   d.tip = tip.join(' ');
+  d.x = ex.join('\n').replace(/\n{3,}/g, '\n\n').trim(); d.e = eg.join(' ');
+  if (!d.x) delete d.x; if (!d.e) delete d.e;
   if (old?.by && !/编辑|edited/i.test(old.by)) d.by = old.by + ' · ' + EDITED;
   return d;
 }

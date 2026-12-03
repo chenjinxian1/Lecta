@@ -35,6 +35,16 @@ python -m kejian list                                                         # 
 
 Import every file the user gives you into the course it belongs to. Deck ids are printed after each import and by `list`.
 
+If the user has a course planner or syllabus, use it to order, number and name the decks:
+
+```bash
+python -m kejian course planner econ101 "path/to/planner.pdf"      # PDF, .docx, .xlsx, .txt or .md
+python -m kejian prompt planner econ101 --out tmp-planner-prompt.md
+# read it, write the JSON it asks for (one entry per deck: id, order, label, name, week, why) to tmp-planner.json
+python -m kejian save planner econ101 --file tmp-planner.json      # renames and orders the decks
+python -m kejian course planner econ101 --reset                    # undo: original names, no order
+```
+
 ## 3. Write the study notes for a deck
 
 Work in batches of about 8 slides:
@@ -52,6 +62,10 @@ python -m kejian save notes <deck-id> --file tmp-notes.json
 ```
 
 Repeat for the next pages (`--pages missing` gives the slides that still have no notes). Delete your temp files when done.
+
+Each note has a title, a one-line gist, a detailed `explain` (2–4 paragraphs: what, why, how, and how it links to the slides around it), 4–8 key points, a concrete `example`, key terms and an exam tip. In `zh` the explanation is in Chinese and subject terms stay in English, glossed in Chinese the first time.
+
+With Claude Code or an API key set up in the app, `python -m kejian course generate <course-id>` writes notes for every deck in a course in course order (`--overwrite` redoes existing notes).
 
 ## 4. Make a quiz from one or more decks
 
@@ -145,5 +159,5 @@ python -m kejian save ask <id> --thread <thread-id> --q "And when does it expire
 
 - Python standard library + PyMuPDF; frontend is plain JavaScript in `kejian/web/` with no build step.
 - Tests: `python -m unittest discover -s tests -v`
-- Map: `importer.py` (PPTX/PDF → pages, word boxes, notes) · `ai.py` (note generation engines) · `manual.py` (notes prompt and reply parsing) · `studio.py` (quiz and word prompts, linking words to slides and questions) · `papers.py` (paper library, folders, figure cropping, reading-guide prompt and parsing) · `qa.py` (follow-up questions: prompts, threads, merging answers into notes or the guide) · `quiz.py` · `userdata.py` (courses, word book, marks, progress) · `server.py` (HTTP API) · `__main__.py` (CLI)
+- Map: `importer.py` (PPTX/PDF → pages, word boxes, notes) · `ai.py` (note generation engines) · `manual.py` (notes prompt and reply parsing) · `studio.py` (quiz and word prompts, linking words to slides and questions) · `papers.py` (paper library, folders, figure cropping, reading-guide prompt and parsing) · `qa.py` (follow-up questions: prompts, threads, merging answers into notes or the guide) · `planner.py` (course planner: reading the file, ordering and naming decks) · `quiz.py` · `userdata.py` (courses, word book, marks, progress) · `server.py` (HTTP API) · `__main__.py` (CLI)
 - UI strings are written as `L('中文', 'English')`; keep both languages in sync.

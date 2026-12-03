@@ -52,7 +52,8 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | | |
 |---|---|
 | 📥 **Import slaid** | Seret masuk `.pptx`, `.ppt` atau `.pdf`. Lecta memaparkan setiap halaman, membuat gambar kecil, dan merekod kedudukan tepat setiap perkataan serta nota penceramah. |
-| ✨ **Nota AI bagi setiap slaid** | Setiap slaid mendapat kad dengan ringkasan satu ayat, isi penting, istilah utama dan tip peperiksaan. Jana satu halaman, satu julat atau keseluruhan dek, jana semula, atau sunting sendiri. |
+| ✨ **Nota AI bagi setiap slaid** | Setiap slaid mendapat kad dengan ringkasan satu ayat, penerangan terperinci (mengapa, bagaimana, dan kaitannya dengan slaid sebelum dan selepas), isi penting, contoh, istilah utama dan tip peperiksaan. Jana satu halaman, satu julat, keseluruhan dek atau **seluruh kursus dengan satu klik**, jana semula, atau sunting sendiri. |
+| 🗂️ **Susun ikut perancang kursus** | Muat naik perancang kursus atau silibus (PDF, Word, Excel atau teks). AI memadankan setiap dek dengan minggunya, lalu menomborkan dan menamakannya mengikut urutan pengajaran. Anda semak pratonton dahulu dan boleh memulihkan nama asal. |
 | 💬 **Tanya soalan susulan** | Masih keliru selepas membaca nota? Tanya AI tentang slaid atau halaman kertas itu, atau pilih satu ayat dan klik **Ask AI**, kemudian terus bertanya. Jawapan kekal di bawah nota, dan bahagian yang berguna boleh ditambah ke nota dengan satu klik. |
 | 🔑 **Guna AI yang anda sudah ada** | Tidak perlu kunci API. Gunakan ChatGPT, Claude atau Kimi dalam pelayar (Lecta menulis prompt, anda tampal semula jawapannya), atau biar pembantu AI seperti Claude Code atau Codex membuat kerja itu terus dari folder ini. |
 | 🔗 **Semuanya berpaut** | Nota AI, kuiz dan perkataan semuanya berada di bawah kursus yang sama. Setiap soalan memaut kembali ke slaidnya. Perkataan dalam buku perkataan digariskan pada slaid, dan setiap satu menyenaraikan semua slaid dan soalan dalam kursus yang menggunakannya. |
@@ -137,7 +138,8 @@ Jika anda tiada kedua-duanya, eksport ke PDF daripada PowerPoint atau Keynote da
 
 | Langkah | Dalam aplikasi | Apa yang dipautkan |
 |---|---|---|
-| **Nota** | Pembaca → **AI notes** | Satu kad setiap slaid, dengan istilah utama |
+| **Susun** | Pengepala kursus → **Order by planner** | Dek dinombor dan dinamakan mengikut urutan pengajaran, daripada perancang kursus |
+| **Nota** | Pembaca → **AI notes**, atau pengepala kursus → **Write all notes** | Satu kad setiap slaid, dengan istilah utama |
 | **Kuiz** | Pengepala kursus → **AI quiz**, atau menu ⋯ dek → **Make a quiz** | Soalan daripada satu atau beberapa dek; setiap satu ada bab dan nombor slaid, dan **Slides** melompat kembali ke slaid itu |
 | **Perkataan** | Menu ⋯ dek atau tab **Words** dalam pembaca → **Pick words with AI** / **Save key terms from notes** | Istilah dan perkataan sukar, dengan makna Cina, definisi Inggeris, nombor slaid dan ayat asal |
 | **Ulang kaji** | Buku perkataan → **Review** | Setiap kad menunjukkan sumbernya; buku perkataan juga menyenaraikan slaid dan soalan lain yang menggunakan perkataan itu |
@@ -170,6 +172,14 @@ Klik **AI notes** dalam pembaca. Wizard membahagikan dek kepada kumpulan 8 slaid
 ### Claude Code: gunakan langganan anda
 
 Jalankan `claude` sekali dalam terminal dan log masuk dengan akaun Claude anda. Kemudian pilih **Claude Code** dalam AI settings dan klik "Test connection". Selepas itu, **AI notes** menjana di latar belakang, dua slaid pada satu masa. Lecta hanya memanggil `claude -p` tempatan anda, membenarkan alat Read (baca sahaja) untuk melihat imej slaid, dan tidak pernah membaca atau menyimpan maklumat log masuk anda.
+
+### Seluruh kursus sekali gus
+
+Di pengepala kursus, **Write all notes** menulis nota untuk setiap dek dalam kursus, satu demi satu mengikut urutan kursus. Secara lalai hanya slaid tanpa nota diisi; tandakan *also rewrite* untuk menulis semula nota lama dalam format baharu yang lebih terperinci. Perlukan Claude Code atau kunci API; dengan kunci API, setiap slaid ialah satu panggilan yang dicaj.
+
+### Susun dek ikut perancang kursus
+
+Di pengepala kursus, **Order by planner** menerima perancang kursus (PDF, `.docx`, `.xlsx`, teks, atau tampal), dan AI menentukan minggu bagi setiap dek. Anda boleh menyunting jadual nombor, nama dan minggu baharu; tiada apa berubah sehingga anda klik **Apply**. **Restore original names** membatalkannya.
 
 ### Kunci API (pilihan)
 
@@ -306,6 +316,8 @@ python -m kejian course add "Principles of Microeconomics" --code ECON101
 python -m kejian course assign econ101 <id-dek-atau-kuiz>
 python -m kejian generate <id-dek> --pages 1-10         # hanya halaman tanpa nota
 python -m kejian generate <id-dek> --pages all --overwrite
+python -m kejian course generate econ101                # nota untuk setiap dek dalam kursus
+python -m kejian course planner econ101 perancang.pdf   # lampirkan perancang kursus, kemudian: prompt planner / save planner
 python -m kejian quiz kuiz.json --course econ101
 python -m kejian prompt quiz <id-dek>… --count 15       # prompt untuk mana-mana AI; juga: notes, words
 python -m kejian save quiz <id-dek>… --file jawapan.json
@@ -348,7 +360,8 @@ kejian/
   ai.py          penjanaan nota: Claude Code, Claude API, serasi OpenAI, rangka luar talian
   studio.py      kuiz dan senarai perkataan daripada slaid; memautkan perkataan ke slaid dan soalan
   manual.py      mod sembang web: prompt berkumpulan dan menghurai jawapan yang ditampal
-  jobs.py        tugas latar belakang (import, penjanaan pukal) dan kemajuan
+  jobs.py        tugas latar belakang (import, penjanaan pukal, seluruh kursus) dan kemajuan
+  planner.py     perancang kursus: baca fail, susun, nombor dan namakan dek
   server.py      pelayan HTTP tempatan dan API JSON
   library.py     baca/tulis pustaka
   userdata.py    kursus, buku perkataan (ulangan berjarak), tanda, kemajuan kuiz

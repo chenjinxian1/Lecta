@@ -74,7 +74,9 @@ def _deck_context(item_id: str, n: int) -> list[str]:
         out.append(f"The lecturer's speaker notes:\n\"\"\"{_clean(page['notes'], 3000)}\"\"\"")
     note = library.load_notes(d).get(str(n))
     if note:
-        lines = [note.get("t", ""), note.get("s", "")] + [f"- {p}" for p in note.get("p") or []]
+        lines = [note.get("t", ""), note.get("s", ""), note.get("x", "")] + [f"- {p}" for p in note.get("p") or []]
+        if note.get("e"):
+            lines.append(f"Example: {note['e']}")
         lines += [f"- {' | '.join(x for x in k if x)}" for k in note.get("k") or []]
         if note.get("tip"):
             lines.append(f"Exam tip: {note['tip']}")

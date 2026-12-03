@@ -29,7 +29,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, ai, config, importer, jobs, library, manifest, manual, papers, qa, quiz, server, studio, userdata
+from . import __version__, ai, config, importer, jobs, library, manifest, manual, papers, planner, qa, quiz, server, studio, userdata
 
 
 def _bar(done, total, msg):
@@ -105,6 +105,13 @@ def main(argv=None):
     cs = csub.add_parser("assign", help="把课件 / 题库放进某门课（课程 ID 写 none 表示移出）")
     cs.add_argument("course")
     cs.add_argument("items", nargs="+", help="课件 ID 或题库 ID")
+    cp = csub.add_parser("planner", help="给课程上传课程计划（PDF / docx / xlsx / txt）；不给文件就显示已有的")
+    cp.add_argument("course")
+    cp.add_argument("file", nargs="?")
+    cp.add_argument("--reset", action="store_true", help="撤销按课程计划的排序和改名")
+    cg = csub.add_parser("generate", help="为整门课所有课件生成讲解（默认只补还没有讲解的页）")
+    cg.add_argument("course")
+    cg.add_argument("--overwrite", action="store_true", help="已有讲解也重写")
 
     sub.add_parser("manifest", help="输出整个课件库结构（JSON，给 AI 读）")
     ex = sub.add_parser("export", help="导出成 Markdown：课件 ID / 题库 ID / vocab")
@@ -115,8 +122,8 @@ def main(argv=None):
     sub.add_parser("check", help="自检课件库（坏引用、题库格式错误）")
 
     pr = sub.add_parser("prompt", help="打印给 AI 的提示词：notes 讲解 / quiz 出题 / words 提取生词 / paper 论文解读 / ask 追问")
-    pr.add_argument("kind", choices=["notes", "quiz", "words", "paper", "ask"])
-    pr.add_argument("ids", nargs="+", help="课件 ID（quiz 可以给多份课件）；paper 是论文 ID；ask 是课件或论文 ID")
+    pr.add_argument("kind", choices=["notes", "quiz", "words", "paper", "ask", "planner"])
+    pr.add_argument("ids", nargs="+", help="课件 ID（quiz 可以给多份课件）；paper 是论文 ID；ask 是课件或论文 ID；planner 是课程 ID")
     pr.add_argument("--pages", default="", help="页码范围，如 1-8；notes 默认 missing（还没有讲解的页）")
     pr.add_argument("--count", type=int, default=0, help="题数 / 生词数")
     pr.add_argument("--focus", default="", help="出题侧重点，如“计算题”“容易混淆的概念”")
@@ -124,7 +131,7 @@ def main(argv=None):
     _ask_args(pr)
 
     sv = sub.add_parser("save", help="把 AI 写好的回复（JSON）存进课件库")
-    sv.add_argument("kind", choices=["notes", "quiz", "words", "paper", "ask"])
+    sv.add_argument("kind", choices=["notes", "quiz", "words", "paper", "ask", "planner"])
     sv.add_argument("ids", nargs="+", help="课件 ID（和 prompt 时一样）")
     sv.add_argument("--file", required=True, help="回复文件；- 表示从标准输入读；ask 是回答的 Markdown")
     _ask_args(sv)
@@ -208,7 +215,7 @@ def main(argv=None):
             if not decks and not quizzes and title == "未分类":
                 continue
             print(f"\n■ {title}")
-            for d in decks:
+            for d in sorted(decks, key=lambda d: (d.get("order") is None, d.get("order") or 0)):
                 tag = "  [示例]" if d["example"] else ""
                 print(f"  课件 {d['id']:<46} 讲解 {d['noted']:>3}/{d['pages']:<3} {d['title']}{tag}")
             for z in quizzes:
@@ -259,6 +266,40 @@ def main(argv=None):
                     print(f"  ✗ 找不到 {item}")
                     continue
                 print(f"  {'课件' if kind == 'deck' else '题库'} {item} → {course or '未分类'}")
+        elif a.ccmd == "planner":
+            cid = _course_arg(ap, a.course)
+            if a.reset:
+                print(f"已恢复 {planner.reset(cid)['count']} 份课件的原名和顺序")
+                return 0
+            if a.file:
+                p = Path(a.file)
+                if not p.is_file():
+                    ap.error(f"找不到文件：{p}")
+                try:
+                    inf = planner.save(cid, planner.extract_text(p), p.name)
+                except planner.PlannerError as e:
+                    print(f"读取失败：{e}")
+                    return 1
+                print(f"已保存课程计划：{inf['name']}（{inf['chars']:,} 字）。下一步：python -m kejian prompt planner {cid}")
+            else:
+                inf = planner.info(cid)
+                print(f"{inf['name']}（{inf['chars']:,} 字）\n{inf['preview']}" if inf else "这门课还没有课程计划")
+        elif a.ccmd == "generate":
+            cid = _course_arg(ap, a.course)
+            s = config.load_settings()
+            print(f"引擎：{ai.engine_of(s)}  模型：{s.get('model') or s.get('cli_model') or '-'}")
+            try:
+                job = jobs.start_course_generate(cid, overwrite=a.overwrite)
+            except ValueError as e:
+                print(e)
+                return 1
+            while job["status"] == "running":
+                _bar(job["done"], job["total"] or 1, job["message"])
+                time.sleep(0.5)
+            _bar(job["done"], job["total"] or 1, job["message"])
+            print()
+            for e in job["errors"]:
+                print(f"  《{e['title']}》第 {e['page']} 页失败：{e['error']}")
         else:
             for cobj in userdata.list_courses():
                 print(f"{cobj['id']:<20} {cobj.get('code', ''):<10} {cobj['name']}")
@@ -432,6 +473,13 @@ def _ask_target(ap, a):
 
 
 def _prompt(ap, a):
+    if a.kind == "planner":
+        try:
+            _emit(planner.build_prompt(_course_arg(ap, a.ids[0]), config.load_settings().get("language", "zh")), a.out)
+        except planner.PlannerError as e:
+            print(e)
+            return 1
+        return 0
     if a.kind == "ask":
         kind, item = _ask_target(ap, a)
         try:
@@ -470,6 +518,18 @@ def _prompt(ap, a):
 
 def _save(ap, a):
     text = sys.stdin.read() if a.file == "-" else Path(a.file).read_text(encoding="utf-8-sig")
+    if a.kind == "planner":
+        cid = _course_arg(ap, a.ids[0])
+        try:
+            r = planner.parse_reply(cid, text)
+            planner.apply(cid, r["items"])
+        except planner.PlannerError as e:
+            print(f"保存失败：{e}")
+            return 1
+        for x in r["items"]:
+            print(f"  {x['order']:>2}. {x['title']}" + (f"  [{x['week']}]" if x["week"] else "") + (f"  ← {x['old']}" if x["old"] != x["title"] else ""))
+        print("已按课程计划排好顺序。撤销：python -m kejian course planner " + cid + " --reset")
+        return 0
     if a.kind == "ask":
         kind, item = _ask_target(ap, a)
         try:

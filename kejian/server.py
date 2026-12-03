@@ -17,7 +17,7 @@ import urllib.parse
 import webbrowser
 from pathlib import Path
 
-from . import ai, config, dictionary, jobs, library, manifest, manual, papers, qa, quiz, studio, userdata
+from . import ai, config, dictionary, jobs, library, manifest, manual, papers, planner, qa, quiz, studio, userdata
 
 MAX_UPLOAD = 400 * 1024 * 1024
 mimetypes.add_type("application/javascript", ".js")
@@ -196,7 +196,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 note = None
                 if method == "PUT":
                     note = self._body_json()
-                    note = {k: note.get(k) for k in ("t", "s", "p", "k", "tip", "by", "at")}
+                    note = {k: note.get(k) for k in ("t", "s", "x", "p", "e", "k", "tip", "by", "at") if k in note}
                 library.save_note(deck_id, n, note)
                 return self._json({"ok": True})
             if rest == ["prompt"] and method == "POST":          # 网页版模式：生成提示词
@@ -227,7 +227,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._json(jobs.public(job))
 
         if parts == ["manifest"] and method == "GET":
-            return self._json(manifest.manifest())
+            m = manifest.manifest()
+            for c in m["courses"]:
+                c["job"] = jobs.active_course(c["id"])     # 正在跑的“整门课一键生成”
+            return self._json(m)
 
         # ---- 论文库（papers.py）
         if parts and parts[0] in ("papers", "folders"):
@@ -272,6 +275,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._json(userdata.add_course(str(b.get("name", "")), str(b.get("code", "")),
                                                       str(b.get("color", "")), str(b.get("desc", ""))))
             return self._json({"courses": userdata.list_courses()})
+        if len(parts) >= 3 and parts[0] == "courses":
+            return self._course_extra(method, urllib.parse.unquote(parts[1]), parts[2:], qs)
         if len(parts) == 2 and parts[0] == "courses":
             cid = urllib.parse.unquote(parts[1])
             if method == "PUT":
@@ -383,6 +388,63 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 return self._json({"error": str(e)}, 502)
 
+        raise ApiError(404, "not found")
+
+    def _course_extra(self, method, cid, rest, qs):
+        """课程计划（排序、编号、命名）和整门课一键生成讲解。"""
+        userdata.get_course(cid)
+        try:
+            if rest == ["planner"]:
+                if method == "GET":
+                    return self._json(planner.info(cid))
+                if method == "DELETE":
+                    planner.remove(cid)
+                    return self._json({"ok": True})
+                if method == "POST":
+                    if (self.headers.get("Content-Type") or "").startswith("application/json"):
+                        b = self._body_json()
+                        return self._json(planner.save(cid, str(b.get("text", "")), str(b.get("name", ""))))
+                    name = Path(urllib.parse.unquote(self.headers.get("X-Filename") or "planner.txt")).name
+                    ext = Path(name).suffix.lower()
+                    if ext not in planner.EXTS:
+                        raise ApiError(400, "课程计划支持 PDF、Word（.docx）、Excel（.xlsx）或文本文件")
+                    n = int(self.headers.get("Content-Length") or 0)
+                    if not 0 < n <= 50 * 1024 * 1024:
+                        raise ApiError(413, "文件为空或太大")
+                    fd, tmp = tempfile.mkstemp(suffix=ext, prefix="lecta-planner-")
+                    try:
+                        with os.fdopen(fd, "wb") as f:
+                            f.write(self.rfile.read(n))
+                        text = planner.extract_text(Path(tmp), name)
+                    finally:
+                        try:
+                            os.unlink(tmp)
+                        except OSError:
+                            pass
+                    return self._json(planner.save(cid, text, name))
+            if rest == ["planner", "prompt"] and method == "POST":
+                return self._json({"prompt": planner.build_prompt(cid, config.load_settings().get("language", "zh"))})
+            if rest == ["planner", "parse"] and method == "POST":
+                return self._json(planner.parse_reply(cid, str(self._body_json().get("text", ""))))
+            if rest == ["planner", "run"] and method == "POST":
+                prompt = planner.build_prompt(cid, config.load_settings().get("language", "zh"))
+                job = jobs.start_task("planner", prompt, lambda reply: planner.parse_reply(cid, reply),
+                                      label="AI 正在读课程计划…", timeout=600)
+                return self._json(jobs.public(job))
+            if rest == ["planner", "apply"] and method == "POST":
+                return self._json(planner.apply(cid, self._body_json().get("items") or []))
+            if rest == ["planner", "reset"] and method == "POST":
+                return self._json(planner.reset(cid))
+            if rest == ["generate"]:
+                if method == "GET":         # 预估：每份课件还差几页、正在跑的任务
+                    ow = (qs.get("overwrite") or [""])[0] == "1"
+                    return self._json({"plan": jobs.course_plan(cid, ow), "job": jobs.active_course(cid)})
+                if method == "POST":
+                    return self._json(jobs.public(jobs.start_course_generate(cid, bool(self._body_json().get("overwrite")))))
+        except planner.PlannerError as e:
+            raise ApiError(400, str(e)) from e
+        except ValueError as e:
+            raise ApiError(400, str(e)) from e
         raise ApiError(404, "not found")
 
     def _papers(self, method, parts, qs):

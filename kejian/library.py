@@ -80,6 +80,8 @@ def summary(d: Path) -> dict:
         "base": url_base(d),
         "example": is_readonly(d),
         "course": deck.get("course") or None,
+        "order": deck.get("order"),            # 按课程计划排好的顺序（planner.py）
+        "unit": deck.get("unit") or "",
         "marks": len(_read(d / "marks.json", {})),
         "type": deck.get("type") or "deck",
     }

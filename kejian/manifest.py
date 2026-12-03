@@ -20,7 +20,7 @@ def manifest() -> dict:
     known = {c["id"] for c in courses}
 
     def deck_brief(d):
-        return {k: d[k] for k in ("id", "title", "pages", "noted", "source", "base", "example", "marks")}
+        return {k: d.get(k) for k in ("id", "title", "pages", "noted", "source", "base", "example", "marks", "order", "unit")}
 
     def quiz_brief(z):
         return {"id": z["id"], "title": z["title"], "count": z["count"], "stats": z["stats"],
@@ -71,7 +71,11 @@ def export_deck(deck_id: str) -> str:
         note = notes.get(str(n))
         if note:
             lines += ["### 讲解", "", f"**{note.get('t', '')}** — {note.get('s', '')}", ""]
+            if note.get("x"):
+                lines += [note["x"], ""]
             lines += [f"- {x}" for x in note.get("p", [])]
+            if note.get("e"):
+                lines += ["", f"例子：{note['e']}"]
             if note.get("k"):
                 lines += ["", "术语：" + "；".join(f"{k[0]} = {k[1]}" for k in note["k"])]
             if note.get("tip"):

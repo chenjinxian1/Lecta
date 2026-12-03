@@ -49,12 +49,14 @@ python -m kejian export <ID> --out 文件.md
 ```
 library/
   _courses.json                 课程列表
+  _planners/<课程ID>.json        课程计划（course planner）的文字 {name, text, at}
   _vocab.json                   单词本
   _quizzes/<题库ID>.json         题库
   _progress/<题库ID>.json        做题记录
   <课件ID>/
-    deck.json                   每页 title / text / notes（演讲者备注），以及 "course"
-    notes.json                  每页讲解 {"页码": {t, s, p, k, tip}}
+    deck.json                   每页 title / text / notes（演讲者备注），以及 "course"；按课程计划排过序的还有
+                                "order"（课程里的顺序）、"unit"（第几周）、"orig_title"（改名前的标题）
+    notes.json                  每页讲解 {"页码": {t 标题, s 一句话核心, x 详细讲解（空行分段）, p 要点, e 例子, k 术语, tip 考点}}
     marks.json                  用户标注 {"页码": {star, note, hl:[{text, color, note, rects}]}}
     qa.json                     追问（见 §6.1；论文目录里也有）
     words.json                  每页单词坐标（划词用，一般不用管）

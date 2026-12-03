@@ -65,20 +65,27 @@ def start_import(path, original_name: str, title: str | None = None, cleanup=Tru
     return job
 
 
-def start_generate(deck_id: str, pages: list[int], overwrite: bool = False) -> dict:
-    settings = config.load_settings()
+def _check_engine(settings):
+    if ai.engine_of(settings) == "web":
+        raise ValueError("当前是网页版模式，请用“复制提示词 → 粘贴回复”的方式生成")
+
+
+def start_generate(deck_id: str, pages: list[int], overwrite: bool = False, parent: dict | None = None,
+                   settings: dict | None = None) -> dict:
+    """为一份课件生成讲解。parent 是“整门课一键生成”的总任务：这时在当前线程里跑完再返回。"""
+    settings = settings or config.load_settings()
     d = library.deck_dir(deck_id)
     if library.is_readonly(d):
         raise PermissionError("示例课件是只读的")
-    if ai.engine_of(settings) == "web":
-        raise ValueError("当前是网页版模式，请用“复制提示词 → 粘贴回复”的方式生成")
+    _check_engine(settings)
     existing = library.load_notes(d)
     todo = [n for n in pages if overwrite or not existing.get(str(n))]
     job = _new("generate", deck=deck_id, pages=todo, finished=[])
     job.update(total=len(todo), message="排队中…" if todo else "这些页面都已经有讲解了")
+    stopped = lambda: job["cancel"] or bool(parent and parent["cancel"])
 
     def one(n):
-        if job["cancel"]:
+        if stopped():
             return n, None
         note = ai.generate_page(deck_id, n, settings)
         library.save_note(deck_id, n, note)
@@ -96,8 +103,8 @@ def start_generate(deck_id: str, pages: list[int], overwrite: bool = False) -> d
             for f in as_completed(futs):
                 n = futs[f]
                 try:
-                    f.result()
-                    job["finished"].append(n)
+                    if f.result()[1] is not None:
+                        job["finished"].append(n)
                 except ai.AIError as e:
                     job["errors"].append({"page": n, "error": str(e)})
                     if str(e) in ai.FATAL:               # 没 Key / 没登录：后面的页面也不用试了
@@ -107,16 +114,81 @@ def start_generate(deck_id: str, pages: list[int], overwrite: bool = False) -> d
                     job["errors"].append({"page": n, "error": f"{type(e).__name__}: {e}"})
                 job["done"] += 1
                 job["message"] = f"已完成 {job['done']} / {job['total']} 页"
+                if parent:
+                    parent["done"] += 1
+                    parent["message"] = f"《{parent['current_title']}》 · 共完成 {parent['done']} / {parent['total']} 页"
         if job.get("fatal"):
             job.update(status="error", message=job["errors"][0]["error"])
-        elif job["cancel"]:
+        elif stopped():
             job.update(status="cancelled", message="已取消")
         elif job["errors"] and not job["finished"]:
             job.update(status="error", message=job["errors"][0]["error"])
         else:
             job["status"] = "done"
 
-    threading.Thread(target=run, daemon=True).start()
+    if parent:
+        run()
+    else:
+        threading.Thread(target=run, daemon=True).start()
+    return job
+
+
+def course_plan(course: str, overwrite: bool = False) -> list[dict]:
+    """整门课要生成哪些页：按课程顺序，每份课件 {id, title, pages:[...]}。"""
+    out = []
+    decks = [d for d in library.list_decks() if d.get("course") == course and not d["example"]]
+    decks.sort(key=lambda d: (d.get("order") is None, d.get("order") or 0, d["title"]))
+    for d in decks:
+        notes = library.load_notes(library.deck_dir(d["id"]))
+        pages = [n for n in range(1, d["pages"] + 1) if overwrite or not notes.get(str(n))]
+        if pages:
+            out.append({"id": d["id"], "title": d["title"], "pages": pages})
+    return out
+
+
+def active_course(course: str) -> dict | None:
+    return next((public(j) for j in JOBS.values() if j.get("course") == course and j["kind"] == "course-generate"
+                 and j["status"] == "running"), None)
+
+
+def start_course_generate(course: str, overwrite: bool = False) -> dict:
+    """一键为整门课的所有课件生成讲解：一份一份来，每份课件内部照常并发。"""
+    settings = config.load_settings()
+    _check_engine(settings)
+    if active_course(course):
+        raise ValueError("这门课已经在批量生成讲解了")
+    plan = course_plan(course, overwrite)
+    job = _new("course-generate", course=course, decks=[{"id": x["id"], "title": x["title"], "pages": len(x["pages"])} for x in plan],
+               current=None, current_title="", finished_decks=[])
+    job.update(total=sum(len(x["pages"]) for x in plan), message="排队中…" if plan else "这门课的课件都已经有讲解了")
+
+    def run():
+        try:
+            for x in plan:
+                if job["cancel"]:
+                    break
+                job.update(current=x["id"], current_title=x["title"])
+                child = start_generate(x["id"], x["pages"], overwrite=overwrite, parent=job, settings=settings)
+                job["errors"] += [{"deck": x["id"], "title": x["title"], **e} for e in child["errors"]]
+                if child.get("fatal"):
+                    job["fatal"] = True
+                    break
+                job["finished_decks"].append(x["id"])
+            job["current"] = None
+            if job.get("fatal"):
+                job.update(status="error", message=job["errors"][0]["error"])
+            elif job["cancel"]:
+                job.update(status="cancelled", message="已停止")
+            else:
+                job.update(status="done", message=f"完成：{len(job['finished_decks'])} 份课件，{job['done'] - len(job['errors'])} 页讲解")
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            job.update(status="error", message=f"{type(e).__name__}: {e}")
+
+    if plan:
+        threading.Thread(target=run, daemon=True).start()
+    else:
+        job["status"] = "done"
     return job
 
 

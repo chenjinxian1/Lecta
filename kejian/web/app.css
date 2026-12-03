@@ -844,3 +844,35 @@ dl.parts dd { margin: 4px 0 0 13px; }
 .mg-prev li.more { counter-increment: none; padding-left: 0; }
 .mg-prev li.more::before { content: none; }
 .btoc a.toc-qa { background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- 讲解卡片：详细讲解、例子 ---------- */
+.nexplain p { margin: 0 0 12px; color: var(--ink-2); line-height: 1.8; font-size: 15px; }
+.nexplain p:last-child { margin-bottom: 0; }
+.example { margin-top: 22px; padding: 14px 16px; border-radius: 10px; border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent-soft) 45%, transparent); font-size: 14px; }
+.example b { display: block; color: var(--accent); font-size: 12px; letter-spacing: .08em; margin-bottom: 6px; }
+.example p { margin: 0; color: var(--ink); line-height: 1.75; }
+
+/* ---------- 课程顺序编号、整门课生成、课程计划 ---------- */
+.deck .ord { position: absolute; top: 8px; left: 8px; display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 9px; border-radius: 8px;
+  background: var(--cc, var(--accent)); color: #fff; font: 700 14px/1.3 var(--serif); box-shadow: 0 2px 6px rgba(0, 0, 0, .15); }
+.deck .ord small { font: 500 11px/1 var(--sans); opacity: .85; }
+.cjob-slot:empty { display: none; }
+.cjob-slot { margin: -6px 0 14px; }
+.cgen .gplan ol { margin: 8px 0 0; padding-left: 22px; max-height: 260px; overflow: auto; font-size: 13.5px; color: var(--ink-2); }
+.cgen .gplan li { padding: 2px 0; }
+.cgen .check { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; font-size: 14px; }
+.note-box.warn { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); margin-bottom: 14px; }
+.note-box.warn a { color: inherit; text-decoration: underline; cursor: pointer; }
+.planner .pl-prev { display: block; margin-top: 6px; white-space: pre-line; max-height: 4.5em; overflow: hidden; }
+.planner textarea { width: 100%; min-height: 110px; margin-top: 8px; }
+.planner .web-alt { margin-top: 10px; }
+.planner .web-alt summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.pl-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.pl-table th { text-align: left; font: 600 11px/1 var(--sans); letter-spacing: .1em; color: var(--muted); padding: 6px 6px 8px 0; border-bottom: 1px solid var(--line); }
+.pl-table td { padding: 8px 6px 8px 0; border-bottom: 1px dashed var(--line); vertical-align: top; }
+.pl-table input { width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; }
+.pl-table .pl-ord { width: 58px; }
+.pl-table td:last-child { width: 110px; }
+.pl-table small { display: block; margin-top: 4px; font-size: 12px; }
+.pl-table small.why { color: var(--muted); font-style: italic; }
+.cjob { border-radius: 10px; }

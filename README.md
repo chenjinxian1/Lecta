@@ -48,7 +48,8 @@ It was built for students who study in English as a second language, so it has t
 | | |
 |---|---|
 | 📥 **Import slides** | Drop in `.pptx`, `.ppt` or `.pdf`. Lecta renders each page, makes thumbnails, and records the exact position of every word plus the speaker notes. |
-| ✨ **AI notes per slide** | Each slide gets a card with a one-line summary, key points, key terms and an exam tip. Generate one page, a range or the whole deck, regenerate, or edit by hand. |
+| ✨ **AI notes per slide** | Each slide gets a card with a one-line summary, a detailed explanation (the why and how, and how it connects to the slides around it), key points, a worked example, key terms and an exam tip. In 中文 mode the explanation is in Chinese and subject terms stay in English. Generate one page, a range, a whole deck or **a whole course in one click**, regenerate, or edit by hand. |
+| 🗂️ **Order by course planner** | Upload the course planner or syllabus (PDF, Word, Excel or text). The AI matches each deck to its week, then numbers and names the decks in teaching order ("Lecture 3 · Elasticity"). You check and edit a preview first, and can restore the original names. |
 | 💬 **Ask follow-up questions** | Still unsure after reading the notes? Ask the AI about the slide or paper page, or select a sentence and choose **Ask AI**, then keep asking. Answers stay under the notes, and you can add the useful parts to the notes with one click. |
 | 🔑 **Uses the AI you already have** | No API key needed. Use ChatGPT, Claude or Kimi in the browser (Lecta writes the prompt, you paste the reply back), or let an AI assistant such as Claude Code or Codex do the work from this folder. |
 | 🔗 **Everything linked** | AI notes, quizzes and words all hang off the same course. Each question links back to its slide. Word-book words are underlined on the slides, and each one lists every slide and question in the course that uses it. |
@@ -134,7 +135,8 @@ If you have neither, export to PDF from PowerPoint or Keynote and import the PDF
 
 | Step | In the app | What gets linked |
 |---|---|---|
-| **Notes** | Reader → **AI notes** | One card per slide, with key terms |
+| **Order** | Course header → **Order by planner** | Decks numbered and named in teaching order, from the course planner |
+| **Notes** | Reader → **AI notes**, or course header → **Write all notes** | One card per slide, with key terms |
 | **Quiz** | Course header → **AI quiz**, or a deck's ⋯ menu → **Make a quiz** | Questions from one or several decks; each has a chapter and slide number, and **Slides** jumps back to it |
 | **Words** | Deck ⋯ menu or reader **Words** tab → **Pick words with AI** / **Save key terms from notes** | Terms and hard words, with Chinese meaning, English definition, slide number and the original sentence |
 | **Review** | Word book → **Review** | Every card shows its source; the word book also lists the other slides and questions where the word appears |
@@ -167,6 +169,14 @@ Click **AI notes** in the reader. The wizard splits the deck into batches of 8 s
 ### Claude Code: use your subscription
 
 Run `claude` once in a terminal and log in with your Claude account. Then choose **Claude Code** in AI settings and click "Test connection". From then on, **AI notes** generates in the background, two slides at a time. Lecta only calls your local `claude -p`, allows only the read-only Read tool so it can look at slide images, and never reads or stores your login.
+
+### A whole course at once
+
+In the course header, **Write all notes** writes notes for every deck in the course, one deck after another in course order. By default it fills only the slides without notes; tick *also rewrite* to redo existing notes in the newer, more detailed format. Progress shows under the course title, and you can stop it there. It needs Claude Code or an API key; with an API key, each slide is one billed call.
+
+### Order decks by the course planner
+
+Decks often arrive as `slides_final(2).pdf`. In the course header, **Order by planner** takes the course planner (upload a PDF, `.docx`, `.xlsx` or text, or paste it), and the AI works out which week each deck belongs to. You get a table of new numbers, names and weeks to edit, and nothing changes until you click **Apply**. Decks are then shown in that order with a number badge. **Restore original names** undoes it.
 
 ### API keys (optional)
 
@@ -305,6 +315,9 @@ python -m kejian course add "Principles of Microeconomics" --code ECON101
 python -m kejian course assign econ101 <deck-or-quiz-id>
 python -m kejian generate <deck-id> --pages 1-10        # only pages without notes
 python -m kejian generate <deck-id> --pages all --overwrite
+python -m kejian course generate econ101                # notes for every deck in the course
+python -m kejian course planner econ101 planner.pdf     # attach the course planner, then:
+python -m kejian prompt planner econ101                 # prompt for any AI; save planner econ101 --file reply.json
 python -m kejian quiz quiz.json --course econ101
 python -m kejian prompt quiz <deck-id>… --count 15     # prompt for any AI; also: notes, words
 python -m kejian save quiz <deck-id>… --file reply.json
@@ -347,7 +360,8 @@ kejian/
   ai.py          note generation: Claude Code, Claude API, OpenAI-compatible, offline outline
   studio.py      quizzes and word lists from slides; links words to slides and questions
   manual.py      web-chat mode: batch prompts and parsing pasted replies
-  jobs.py        background jobs (import, bulk generation) and progress
+  jobs.py        background jobs (import, bulk generation, a whole course at once) and progress
+  planner.py     course planner: read the file, order, number and name the decks
   server.py      local HTTP server and JSON API
   library.py     library read/write
   userdata.py    courses, word book (spaced repetition), marks, quiz progress

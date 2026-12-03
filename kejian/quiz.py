@@ -244,7 +244,7 @@ def import_json(path: Path, title: str | None = None, course: str | None = None)
 
 # ---------------------------------------------------------------- 分享给同学：导出 / 导入题库文件
 PACKAGE = "lecta-quiz"
-NOTE_KEYS = ("t", "s", "p", "k", "tip")
+NOTE_KEYS = ("t", "s", "x", "p", "e", "k", "tip")
 
 
 def _clean_note(n) -> dict | None:
