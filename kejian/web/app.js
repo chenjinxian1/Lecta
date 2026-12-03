@@ -343,7 +343,7 @@ function renderOverview(el, m, groups, words) {
     ${recent.length || due ? `<section class="h-sec"><h2>${L('继续学习', 'Pick up where you left off')}</h2><div class="recent">
       ${recent.map(d => { const pg = Math.min(store.get('page.' + d.id, 1), d.pages || 1); return `<a class="rcard" href="#/deck/${encodeURIComponent(d.id)}/${pg}">
         <span class="rc-thumb" style="background-image:url('${d.base}thumbs/${pad3(pg)}.jpg')"></span>
-        <span class="rc-body"><b>${esc(d.title)}</b><small>${d.cname ? `<i style="background:${esc(d.ccolor)}"></i>${esc(d.cname)} · ` : ''}${L(`第 ${pg} / ${d.pages} 页`, `p. ${pg} of ${d.pages}`)}</small>
+        <span class="rc-body"><b>${esc(d.title)}</b><small>${d.cname ? `<i style="background:${esc(d.ccolor)}"></i><span class="rc-c">${esc(d.cname)}</span>·` : ''}<span class="rc-p">${L(`第 ${pg} / ${d.pages} 页`, `p. ${pg} of ${d.pages}`)}</span></small>
           <span class="meter"><i style="width:${Math.round(pg / (d.pages || 1) * 100)}%"></i></span></span></a>`; }).join('')}
       ${due ? `<a class="rcard rc-words" href="#/vocab/review"><span class="rc-icon">${icon('cards')}</span><span class="rc-body"><b>${L(`${due} 个单词待复习`, `${pl(due, 'word')} due`)}</b><small>${L('点这里开始今天的复习', 'Start today’s review')}</small></span></a>` : ''}
     </div></section>` : ''}

@@ -76,9 +76,12 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 
 | | |
 |---|---|
-| <img src="docs/images/en-home.png" alt="Laman kursus"> <br> **Kursus.** Dek dan kuiz dikumpulkan mengikut kursus. | <img src="docs/images/en-quiz.png" alt="Kuiz"> <br> **Kuiz.** Penerangan, istilah utama dan slaid sumber. |
-| <img src="docs/images/en-words.png" alt="Buku perkataan"> <br> **Buku perkataan.** Dari mana setiap perkataan datang, dan sejauh mana anda mengingatinya. | <img src="docs/images/en-review.png" alt="Ulang kaji"> <br> **Ulang kaji.** Kad imbas ulangan berjarak. |
-| <img src="docs/images/zh-reader.png" alt="Mod 中文"> <br> **Mod 中文.** Nota dan makna dalam bahasa Cina. | <img src="docs/images/dark.png" alt="Mod gelap"> <br> **Mod gelap.** |
+| <img src="docs/images/en-home.png" alt="Laman utama"> <br> **Laman utama.** Kursus anda dengan kemajuan nota, dan tempat anda berhenti. | <img src="docs/images/en-course.png" alt="Halaman kursus"> <br> **Halaman kursus.** Statistik, dek dan kuiz bagi satu kursus. |
+| <img src="docs/images/en-quiz-start.png" alt="Mula kuiz"> <br> **Mula kuiz.** Bab, bilangan soalan dan kekunci papan kekunci. | <img src="docs/images/en-quiz.png" alt="Maklum balas kuiz"> <br> **Maklum balas.** Penerangan, istilah utama, nota slaid dan pautan ke slaid. |
+| <img src="docs/images/en-quiz-done.png" alt="Keputusan kuiz"> <br> **Keputusan.** Markah ikut bab dan soalan yang salah. | <img src="docs/images/en-words.png" alt="Buku perkataan"> <br> **Buku perkataan.** Dikumpulkan ikut kuliah, dengan rancangan hari ini, rentetan dan peta haba. |
+| <img src="docs/images/en-word.png" alt="Butiran perkataan"> <br> **Butiran perkataan.** Asal-usulnya, sejarah ulang kaji dan **Review this word**. | <img src="docs/images/en-review.png" alt="Ulang kaji"> <br> **Ulang kaji.** Kad imbas FSRS; setiap gred menunjukkan selang seterusnya. |
+| <img src="docs/images/en-settings.png" alt="Tetapan"> <br> **Tetapan.** Tema, warna aksen, saiz teks, bar sisi, buku perkataan dan AI. | <img src="docs/images/dark.png" alt="Mod gelap"> <br> **Mod gelap.** |
+| <img src="docs/images/zh-reader.png" alt="Mod 中文"> <br> **Mod 中文.** Nota dan makna dalam bahasa Cina. | <img src="docs/images/language.png" alt="Pilih bahasa"> <br> **Kali pertama.** Pilih bahasa pembelajaran. |
 
 Semua tangkapan skrin menggunakan kursus demo asli, bukan bahan kuliah sebenar.
 
@@ -201,7 +204,7 @@ Di bawah nota setiap slaid (dan di hujung panduan AI sesebuah kertas) ada kotak 
 
 | | |
 |---|---|
-| <img src="docs/images/en-ask.png" alt="Soalan susulan di bawah nota slaid, dengan ayat yang dipetik dalam kotak soalan"> <br> **Tanya.** Perbualan di bawah nota; ayat yang dipilih dipetik. | <img src="docs/images/en-merge.png" alt="Menambah jawapan ke nota slaid, dengan pratonton"> <br> **Tambah ke nota.** Pendekkan jawapan dan lihat pratonton dahulu. |
+| <img src="docs/images/en-ask.png" alt="Perbualan susulan dua pusingan di bawah nota slaid"> <br> **Tanya.** Perbualan di bawah nota; soalan susulan mengingati perbualan itu. | <img src="docs/images/en-merge.png" alt="Menambah jawapan ke nota slaid, dengan pratonton"> <br> **Tambah ke nota.** Pendekkan jawapan dan lihat pratonton dahulu. |
 
 Soalan anda juga berguna kemudian: `export` menyertakannya, dan kuiz baharu menambah beberapa soalan tentang perkara yang anda tanya.
 
@@ -252,6 +255,10 @@ Jawapan disimpan dalam pustaka, jadi penapis **Wrong** dan **Ever wrong** masih 
 **Satu kuiz bagi setiap dek.** Dari bar pilihan, atau pautan *Make a separate quiz for each ticked deck* dalam dialog kuiz AI. Dengan Claude Code atau kunci API, kuiz dibuat satu demi satu di latar belakang (boleh dihentikan); dengan chatbot web, Lecta membimbing anda satu dek pada satu masa. Setiap kuiz bernama "<dek> · self-test" dan diletakkan dalam kursus dek itu.
 
 **Pakej sumber.** Dalam dialog ⋯ kursus pilih **Pack course**, atau bungkus pilihan anda. Anda memilih sama ada untuk menyertakan PDF, tanda dan serlahan, serta soalan susulan anda. Hasilnya satu `.zip` dengan dek (halaman, nota, istilah), kuiz dan perancang kursus. Sesiapa yang ada Lecta klik **Import package** di halaman utama (atau seret zip ke situ), dan kursus itu muncul lengkap. Dek yang sudah ada dilangkau, ID yang bertembung ditukar nama, dan kuiz dipautkan semula ke deknya. Hanya fail Lecta sendiri dibaca daripada pakej, dan saiznya dihadkan.
+
+| | |
+|---|---|
+| <img src="docs/images/en-bulk.png" alt="Tiga dek dipilih"> <br> **Pilih.** Alih, tulis nota, satu kuiz setiap dek, pek atau padam. | <img src="docs/images/en-pack.png" alt="Pek kursus"> <br> **Pek kursus.** Satu .zip dengan slaid, nota dan kuiz. |
 
 ```bash
 python -m kejian pack econ101 --out econ101.zip       # --decks a,b --quizzes q1 --marks --pdf --no-qa

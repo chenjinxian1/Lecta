@@ -1125,6 +1125,8 @@ body.shell .lib { padding-top: 34px; }
 .rc-body b { font-size: 14px; font-weight: 600; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .rc-body small { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; }
 .rc-body small i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.rc-body small .rc-c { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rc-body small .rc-p { flex: none; }
 .rc-body .meter { height: 3px; }
 .rc-body .meter i { background: var(--accent); }
 .rc-words { background: var(--accent-soft); border-color: transparent; }

@@ -72,9 +72,12 @@ It was built for students who study in English as a second language, so it has t
 
 | | |
 |---|---|
-| <img src="docs/images/en-home.png" alt="Courses home"> <br> **Courses.** Decks and quizzes grouped by course, with progress. | <img src="docs/images/en-quiz.png" alt="Quiz"> <br> **Quizzes.** Explanations, key terms and the source slide. |
-| <img src="docs/images/en-words.png" alt="Word book"> <br> **Word book.** Where each word came from, and how well you know it. | <img src="docs/images/en-review.png" alt="Review"> <br> **Review.** Spaced-repetition flashcards. |
-| <img src="docs/images/en-marks.png" alt="Marks"> <br> **Marks.** Starred pages, notes and highlights. | <img src="docs/images/dark.png" alt="Dark mode"> <br> **Dark mode.** |
+| <img src="docs/images/en-home.png" alt="Home page with course cards and recent decks"> <br> **Home.** Your courses with note progress, and where you left off. | <img src="docs/images/en-course.png" alt="A course page with stats and its decks"> <br> **Course page.** Stats, decks and quizzes of one course. |
+| <img src="docs/images/en-quiz-start.png" alt="Quiz start screen"> <br> **Quiz start.** Chapters, length and keyboard keys at a glance. | <img src="docs/images/en-quiz.png" alt="Quiz feedback after a wrong answer"> <br> **Quiz feedback.** Explanation, key terms, the slide's notes and a link to the slide. |
+| <img src="docs/images/en-quiz-done.png" alt="Quiz results"> <br> **Results.** Score by chapter and the questions you missed. | <img src="docs/images/en-words.png" alt="Word book grouped by lecture"> <br> **Word book.** Grouped by lecture, with today's plan, streak and heatmap. |
+| <img src="docs/images/en-word.png" alt="Word details panel"> <br> **Word details.** Where it came from, its review history and **Review this word**. | <img src="docs/images/en-review.png" alt="Flashcard review with four grades"> <br> **Review.** FSRS flashcards; each grade shows its next interval. |
+| <img src="docs/images/en-review-choice.png" alt="Multiple-choice review mode"> <br> **Review modes.** Flashcards, spelling, choice, or definition → word. | <img src="docs/images/en-settings.png" alt="Settings page"> <br> **Settings.** Theme, accent colour, text size, sidebar, word book and AI. |
+| <img src="docs/images/en-marks.png" alt="Marks: highlights with comments and starred pages"> <br> **Marks.** Starred pages, page notes and highlights with comments. | <img src="docs/images/dark.png" alt="Dark mode reader"> <br> **Dark mode.** Short notes: a hard idea gets one explanation and one example. |
 | <img src="docs/images/zh-reader.png" alt="Chinese mode reader"> <br> **中文 mode.** Chinese notes and meanings, English terms kept. | <img src="docs/images/language.png" alt="Language picker"> <br> **First launch.** Choose your study language. |
 
 All screenshots use the original demo courses in this README, not real course material.
@@ -199,7 +202,7 @@ Under every slide's notes (and at the end of a paper's AI guide) there is an **A
 
 | | |
 |---|---|
-| <img src="docs/images/en-ask.png" alt="Follow-up questions under the slide notes, with a quoted sentence in the ask box"> <br> **Ask.** Conversations under the notes; a selected sentence is quoted. | <img src="docs/images/en-merge.png" alt="Adding an answer to the slide notes, with a preview"> <br> **Add to notes.** Trim the answer and preview it before it joins the notes. |
+| <img src="docs/images/en-ask.png" alt="A two-turn follow-up conversation under the slide notes"> <br> **Ask.** Conversations under the notes; a follow-up remembers the thread. | <img src="docs/images/en-merge.png" alt="Adding an answer to the slide notes, with a preview"> <br> **Add to notes.** Trim the answer and preview it before it joins the notes. |
 
 Your questions also help later: `export` includes them, and new quizzes add a few questions on the points you asked about.
 
@@ -250,6 +253,10 @@ Each question can have a Chinese translation, explanations in both languages, ke
 **One quiz per deck.** From the selection bar, or the *Make a separate quiz for each ticked deck* link in the AI quiz dialog: choose the number of questions and an optional focus. With Claude Code or an API key the quizzes are made one after another in the background (you can stop them); with a web chatbot Lecta walks you through one deck at a time. Each quiz is named "<deck> · self-test" and filed in the deck's course.
 
 **Resource packs.** In a course's ⋯ dialog choose **Pack course**, or pack a selection. You choose whether to include the PDFs, your marks and highlights, and your follow-up questions. The result is one `.zip` with the decks (pages, notes, terms), the quizzes and the course planner. Anyone with Lecta clicks **Import package** on the home page (or drops the zip there), and the course appears with everything in it. Decks they already have are skipped, clashing ids are renamed, and quizzes link up to their decks. Only Lecta's own files are read from a pack, and sizes are limited.
+
+| | |
+|---|---|
+| <img src="docs/images/en-bulk.png" alt="Three decks ticked, with the bulk action bar"> <br> **Select.** Move, write notes, a quiz per deck, pack or delete. | <img src="docs/images/en-pack.png" alt="Pack course dialog"> <br> **Pack course.** One .zip with slides, notes and quizzes. |
 
 ```bash
 python -m kejian pack econ101 --out econ101.zip       # --decks a,b --quizzes q1 --marks --pdf --no-qa

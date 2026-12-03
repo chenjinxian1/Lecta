@@ -72,9 +72,12 @@
 
 | | |
 |---|---|
-| <img src="docs/images/zh-home.png" alt="课程首页"> <br> **课程首页**：课件和题库按课程分组，进度一目了然。 | <img src="docs/images/zh-quiz.png" alt="题库"> <br> **题库**：中文对照、中英解析、关键术语、跳回原页。 |
-| <img src="docs/images/zh-words.png" alt="单词本"> <br> **单词本**：每个词从哪来、记得怎么样。 | <img src="docs/images/zh-review.png" alt="背单词"> <br> **背单词**：按遗忘曲线安排复习。 |
-| <img src="docs/images/zh-marks.png" alt="我的标注"> <br> **我的标注**：重点页、笔记和高亮。 | <img src="docs/images/dark.png" alt="深色模式"> <br> **深色模式**（English 模式）。 |
+| <img src="docs/images/zh-home.png" alt="首页：课程卡片和继续学习"> <br> **首页**：所有课程和讲解进度，还有上次读到哪。 | <img src="docs/images/zh-course.png" alt="课程页"> <br> **课程页**：一门课的统计、课件和题库。 |
+| <img src="docs/images/zh-quiz-start.png" alt="开始做题"> <br> **开始做题**：章节、题数和快捷键一眼看清。 | <img src="docs/images/zh-quiz.png" alt="答错后的解析"> <br> **答题反馈**：中英解析、关键术语、那页的讲解，一键跳回原页。 |
+| <img src="docs/images/zh-quiz-done.png" alt="成绩单"> <br> **成绩单**：各章正确率和错题回顾。 | <img src="docs/images/zh-words.png" alt="按课件分组的单词本"> <br> **单词本**：按课件分组，今天的任务、连续打卡和热力图。 |
+| <img src="docs/images/zh-word.png" alt="单词详情"> <br> **单词详情**：所有原句和出处、复习记录，还能**复习这个词**。 | <img src="docs/images/zh-review.png" alt="闪卡复习"> <br> **背单词**：FSRS 安排复习，每个评分都显示下次间隔。 |
+| <img src="docs/images/zh-review-choice.png" alt="选择题复习模式"> <br> **复习方式**：闪卡、拼写、选择、中→英。 | <img src="docs/images/zh-settings.png" alt="设置页"> <br> **设置**：主题、主题色、文字大小、侧边栏、单词本和 AI。 |
+| <img src="docs/images/zh-marks.png" alt="我的标注"> <br> **我的标注**：重点页、页笔记、带批注的高亮。 | <img src="docs/images/zh-dark.png" alt="深色模式"> <br> **深色模式**：讲解简短，难点才有一段讲解和一个例子。 |
 | <img src="docs/images/en-reader.png" alt="English 模式"> <br> **English 模式**：英文讲解、英英释义。 | <img src="docs/images/language.png" alt="选择语言"> <br> **第一次打开**：选择学习语言。 |
 
 截图里都是原创的演示课程，不含任何真实课件。
@@ -198,7 +201,7 @@ PDF 可以直接导入。`.ppt` / `.pptx` 要先转成 PDF，程序会自动调�
 
 | | |
 |---|---|
-| <img src="docs/images/zh-ask.png" alt="讲解下面的追问对话，提问框里引用了选中的一句话"> <br> **追问**：对话就在讲解下面；选中的句子会作为引用。 | <img src="docs/images/zh-merge.png" alt="把回答并入讲解，带预览"> <br> **并入讲解**：先删改、看预览，再并进讲解。 |
+| <img src="docs/images/zh-ask.png" alt="讲解下面的两轮追问对话"> <br> **追问**：对话就在讲解下面，接着问时 AI 记得前面聊过什么。 | <img src="docs/images/zh-merge.png" alt="把回答并入讲解，带预览"> <br> **并入讲解**：先删改、看预览，再并进讲解。 |
 
 追问之后还有用：`export` 导出时会带上问答，生成新题库时会多出几道考你问过的地方的题。
 
@@ -249,6 +252,10 @@ python -m kejian quiz 题库.json --course econ101
 **每份课件各出一套题。** 在操作栏里点，或者在 AI 出题窗口里点「选中的课件不合成一套，而是每份各出一套题」：选题数，可以写侧重点。用 Claude Code 或 API Key 时在后台一份接一份地出（可以随时停）；用网页版 AI 时，Lecta 带你一份一份地复制、粘贴。每套题叫「课件名 · 自测」，自动放进课件所在的课程。
 
 **资源包。** 在课程的“⋯”窗口里点「打包整门课」，或者把选中的内容打包。可以选是否带上 PDF 原件、你的标注和高亮、你的追问。得到一个 `.zip`，里面有课件（页面、讲解、术语）、题库和课程计划。对方在首页点「导入资源包」（或者直接把 zip 拖进来），整门课就装好了。已经有的课件会跳过，ID 冲突会自动改名，题库会自动关联到课件。导入时只读取 Lecta 自己的文件，并且有大小限制。
+
+| | |
+|---|---|
+| <img src="docs/images/zh-bulk.png" alt="勾选三份课件和底部的批量操作栏"> <br> **批量管理**：移动、生成讲解、每份出一套题、打包、删除。 | <img src="docs/images/zh-pack.png" alt="打包成资源包"> <br> **资源包**：课件、讲解、题库打成一个 .zip。 |
 
 ```bash
 python -m kejian pack econ101 --out econ101.zip       # --decks a,b --quizzes q1 --marks --pdf --no-qa
