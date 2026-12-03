@@ -96,6 +96,23 @@ class QATest(unittest.TestCase):
         with self.assertRaises(KeyError):
             qa.delete("deck", DECK, t["id"])
 
+    def test_context_carries_over(self):
+        """追问带上整段对话；追问时新选的原文也带上；新开对话时带上这一页别的对话。"""
+        t = qa.add("deck", DECK, 1, "什么是需求？", "需求是在各价格下愿意购买的数量。", language="zh")
+        t = qa.add("deck", DECK, None, "它和需求量有什么区别？", "需求是整条曲线，需求量是一点。", thread=t["id"], language="zh")
+        p = qa.build_prompt("deck", DECK, 1, "为什么？", quote="price up, quantity down", thread=t["id"], language="zh")
+        self.assertIn("[1] Q: 什么是需求？", p)
+        self.assertIn("[2] Q: 它和需求量有什么区别？", p)
+        self.assertIn("需求是整条曲线", p)
+        self.assertIn("The passage I just selected", p)
+        self.assertIn("price up, quantity down", p)
+        t = qa.add("deck", DECK, None, "为什么？", "因为替代效应。", quote="price up, quantity down", thread=t["id"], language="zh")
+        self.assertEqual(t["turns"][-1]["quote"], "price up, quantity down")
+        p = qa.build_prompt("deck", DECK, 1, "换个问题", language="zh")
+        self.assertIn("Earlier questions I asked about this page", p)
+        self.assertIn("因为替代效应", p)
+        self.assertNotIn("Earlier questions", qa.build_prompt("deck", DECK, 2, "hi", language="zh"))
+
     def test_quote_only_and_empty_answer(self):
         t = qa.add("paper", PAPER, 2, "", "这句话是说……", quote="three modules", language="zh")
         self.assertEqual(t["turns"][0]["q"], qa.EXPLAIN["zh"])

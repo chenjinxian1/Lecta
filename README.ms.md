@@ -37,6 +37,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 - [Bahasa pembelajaran](#bahasa-pembelajaran)
 - [Buku perkataan dan ulang kaji](#buku-perkataan-dan-ulang-kaji)
 - [Kuiz](#kuiz)
+- [Tindakan pukal dan pakej sumber](#tindakan-pukal-dan-pakej-sumber)
 - [Membaca kertas penyelidikan](#membaca-kertas-penyelidikan)
 - [Guna dari komputer lain](#guna-dari-komputer-lain)
 - [Untuk pembantu AI](#untuk-pembantu-ai)
@@ -52,18 +53,20 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | | |
 |---|---|
 | 📥 **Import slaid** | Seret masuk `.pptx`, `.ppt` atau `.pdf`. Lecta memaparkan setiap halaman, membuat gambar kecil, dan merekod kedudukan tepat setiap perkataan serta nota penceramah. |
-| ✨ **Nota AI bagi setiap slaid** | Setiap slaid mendapat kad dengan ringkasan satu ayat, penerangan terperinci (mengapa, bagaimana, dan kaitannya dengan slaid sebelum dan selepas), isi penting, contoh, istilah utama dan tip peperiksaan. Jana satu halaman, satu julat, keseluruhan dek atau **seluruh kursus dengan satu klik**, jana semula, atau sunting sendiri. |
+| ✨ **Nota AI bagi setiap slaid** | Setiap slaid mendapat kad yang ringkas dan tepat: kesimpulan dalam satu ayat, 3–6 isi penting, penerangan hanya untuk bahagian yang sukar, contoh apabila membantu, istilah utama dan tip peperiksaan. Tanpa ayat kosong. Jana satu halaman, satu julat, keseluruhan dek atau **seluruh kursus dengan satu klik**, jana semula, atau sunting sendiri. |
 | 🗂️ **Susun ikut perancang kursus** | Muat naik perancang kursus atau silibus (PDF, Word, Excel atau teks). AI memadankan setiap dek dengan minggunya, lalu menomborkan dan menamakannya mengikut urutan pengajaran. Anda semak pratonton dahulu dan boleh memulihkan nama asal. |
-| 💬 **Tanya soalan susulan** | Masih keliru selepas membaca nota? Tanya AI tentang slaid atau halaman kertas itu, atau pilih satu ayat dan klik **Ask AI**, kemudian terus bertanya. Jawapan kekal di bawah nota, dan bahagian yang berguna boleh ditambah ke nota dengan satu klik. |
+| 💬 **Tanya soalan susulan** | Masih keliru selepas membaca nota? Tanya AI tentang slaid atau halaman kertas itu, atau pilih satu ayat dan klik **Ask AI**, kemudian terus bertanya: soalan susulan ialah perbualan sebenar yang mengingati apa yang sudah anda tanya. Jawapan kekal di bawah nota, dan bahagian yang berguna boleh ditambah ke nota dengan satu klik. |
 | 🔑 **Guna AI yang anda sudah ada** | Tidak perlu kunci API. Gunakan ChatGPT, Claude atau Kimi dalam pelayar (Lecta menulis prompt, anda tampal semula jawapannya), atau biar pembantu AI seperti Claude Code atau Codex membuat kerja itu terus dari folder ini. |
 | 🔗 **Semuanya berpaut** | Nota AI, kuiz dan perkataan semuanya berada di bawah kursus yang sama. Setiap soalan memaut kembali ke slaidnya. Perkataan dalam buku perkataan digariskan pada slaid, dan setiap satu menyenaraikan semua slaid dan soalan dalam kursus yang menggunakannya. |
 | 👆 **Klik mana-mana perkataan** | Klik perkataan pada slaid, atau pilih frasa, untuk melihat maknanya, sebutan IPA British dan audio British. Istilah yang ditakrifkan dalam kursus itu sendiri dipaparkan dahulu. Lapisan teks halimunan dijajarkan perkataan demi perkataan, jadi pilihan anda tepat dengan teks asal. |
 | 🖍️ **Tanda** | Bintangkan halaman penting, tulis nota halaman (disimpan secara automatik), dan serlahkan teks dalam empat warna dengan komen. |
-| 📝 **Kuiz** | Latihan aneka pilihan dengan penerangan, istilah utama dan pautan kembali ke slaid sumber. Tapis mengikut salah, pernah salah atau belum dijawab, dan lihat ketepatan mengikut bab. |
+| 📝 **Kuiz** | Latihan aneka pilihan dengan penerangan, istilah utama dan pautan kembali ke slaid sumber. Kad permulaan, titik kemajuan, maklum balas segera dan halaman keputusan dengan markah, bab dan jawapan salah untuk diulang. **Satu kuiz bagi setiap dek** sekali gus. |
+| ☑️ **Tindakan pukal** | Pilih beberapa dek dan kuiz untuk dipindahkan ke kursus lain, dipadam, dijana nota, dibuat satu kuiz setiap satu, atau dibungkus. |
+| 📦 **Pakej sumber** | Bungkus satu kursus (dek, nota, kuiz, dan tanda anda jika mahu) dalam satu `.zip`. Sesiapa yang ada Lecta hanya seret zip itu ke halaman utama dan mendapat kursus yang sama, sedia untuk belajar. |
 | 📄 **Baca kertas penyelidikan** | Perpustakaan kertas yang berasingan, dengan folder. Tambah PDF atau pautan arXiv; pilih mana-mana ayat untuk menterjemahkannya, bertanya kepada AI, menyerlah dan mengulas, atau tampal nota di mana-mana pada halaman. Panduan AI menerangkan masalah, pendekatan dan rangka kerja, menterjemah Abstrak dan Pengenalan, menghuraikan kaedah bahagian demi bahagian bersama rajahnya, dan membaca rajah rangka kerja secara terperinci. |
 | 🖥️ **Guna dari komputer lain** | Jalankan Lecta pada satu komputer dan bukanya dalam pelayar pada komputer anda yang lain, dari mana-mana sahaja, melalui rangkaian peribadi [Tailscale](https://tailscale.com/) anda sendiri. Satu perpustakaan: jawapan, perkataan dan tanda disimpan sekali dan kelihatan di semua komputer. |
-| 📚 **Buku perkataan** | Setiap perkataan yang disimpan mengingati tempat anda menjumpainya: slaid atau soalan mana, dan ayatnya. Cari, tapis mengikut kursus atau tahap, sunting dan eksport ke CSV. |
-| 🔁 **Ulang kaji berjarak** | Kad imbas (Space untuk terbalikkan, kekunci 1–4 untuk menilai). Kad yang dilupakan kembali dalam 10 minit; yang diingati dalam 1 → 2 → 4 → 7 → 15 → 30 → 60 hari. |
+| 📚 **Buku perkataan** | Setiap perkataan yang disimpan mengingati tempat anda menjumpainya: slaid atau soalan mana, dan ayatnya. Pelan harian (ulang kaji yang tiba + perkataan baharu), sasaran, rentetan hari dan peta haba. Cari, tapis, isih ikut kesukaran, pindah / set semula / padam secara pukal, eksport ke CSV. |
+| 🔁 **Ulang kaji berjarak (FSRS)** | Dijadualkan oleh [FSRS](https://github.com/open-spaced-repetition/fsrs4anki), algoritma yang digunakan oleh Anki. Tiga cara berlatih: kad imbas, ejaan dan aneka pilihan. Setiap butang penilaian menunjukkan bila perkataan itu muncul semula. |
 | 🌏 **中文 / English** | Pilih bahasa pembelajaran semasa pelancaran pertama dan tukar bila-bila masa. Setiap perkataan menyimpan makna Cina dan definisi Inggeris. |
 | 🤖 **Pembantu AI boleh menguruskannya** | [`AGENTS.md`](AGENTS.md) mengajar Claude Code, Codex dan ejen lain untuk memasang Lecta, mengimport slaid, menulis nota, membuat kuiz, membina senarai perkataan dan mencari kelemahan anda. |
 | 🌙 **Selesa dibaca** | Tukar halaman dengan kekunci anak panah, jalur gambar kecil, panel boleh diubah saiz, mod gelap, dan ia mengingati di mana anda berhenti. |
@@ -175,7 +178,7 @@ Jalankan `claude` sekali dalam terminal dan log masuk dengan akaun Claude anda. 
 
 ### Seluruh kursus sekali gus
 
-Di pengepala kursus, **Write all notes** menulis nota untuk setiap dek dalam kursus, satu demi satu mengikut urutan kursus. Secara lalai hanya slaid tanpa nota diisi; tandakan *also rewrite* untuk menulis semula nota lama dalam format baharu yang lebih terperinci. Perlukan Claude Code atau kunci API; dengan kunci API, setiap slaid ialah satu panggilan yang dicaj.
+Di pengepala kursus, **Write all notes** menulis nota untuk setiap dek dalam kursus, satu demi satu mengikut urutan kursus. Secara lalai hanya slaid tanpa nota diisi; tandakan *also rewrite* untuk menulis semula nota lama dalam format baharu yang lebih padat. Perlukan Claude Code atau kunci API; dengan kunci API, setiap slaid ialah satu panggilan yang dicaj. Untuk beberapa dek sahaja, pilih dek itu dengan **Select** di halaman utama dan klik **Write notes**.
 
 ### Susun dek ikut perancang kursus
 
@@ -191,7 +194,7 @@ Di bawah nota setiap slaid (dan di hujung panduan AI sesebuah kertas) ada kotak 
 
 - **Tanya tentang halaman itu.** Taip soalan, atau pilih soalan cadangan. AI melihat teks slaid, nota penceramah dan nota yang sudah ditulis, jadi jawapannya tentang slaid *ini*.
 - **Tanya tentang satu ayat.** Pilih teks pada slaid atau kertas dan klik **Ask AI**. Ayat itu dipetik dalam kotak; hantar tanpa soalan untuk mendapatkan penerangannya.
-- **Terus bertanya.** Setiap perbualan disimpan bersama halamannya. **Follow up** menyambungnya dengan jawapan sebelumnya sebagai konteks.
+- **Terus bertanya.** Kotak soalan menyambung perbualan terkini pada halaman itu, dipaparkan sebagai sembang: AI menerima soalan dan jawapan sebelumnya, jadi "kenapa?" atau "beri contoh" terus berfungsi. **New chat** memulakan perbualan baharu (AI masih tahu apa yang pernah anda tanya pada halaman ini).
 - **Tambah ke nota.** Di bawah setiap jawapan, **Add to notes** membuka pratonton: pendekkan teks, pilih *key points* atau *exam tip* (untuk kertas: satu bahagian panduan atau bahagian kaedah), dan lihat hasilnya sebelum disimpan. Nota asal tidak diubah, hanya ditambah.
 - **Semua mod AI.** Dengan Claude Code atau kunci API, jawapan muncul sendiri. Dengan chatbot web, **Ask** menyalin soalan bersama konteks halaman, dan anda tampal jawapannya semula.
 
@@ -219,7 +222,10 @@ Setiap perkataan menyimpan kedua-dua makna (`m` untuk Cina, `d` untuk Inggeris),
 
 - **Simpan sambil membaca.** Klik ☆ dalam tetingkap kamus, atau di sebelah istilah utama dalam kuiz. Lecta merekod kursus, slaid atau soalan, dan ayat asalnya.
 - **Halaman buku perkataan.** Cari, tapis mengikut kursus atau tahap (*New, Learning, Mastered*), sunting makna, definisi dan tag, dan eksport ke CSV.
-- **Ulang kaji.** Tekan Space untuk terbalikkan kad, kemudian nilai 1–4 (*Forgot, Hard, Good, Easy*). Selang masa meningkat 1 → 2 → 4 → 7 → 15 → 30 → 60 hari; kad yang dilupakan kembali selepas 10 minit.
+- **Hari ini.** Bahagian atas halaman menunjukkan pelan hari ini: perkataan yang perlu diulang kaji serta perkataan baharu hingga had harian anda (lalai 15), meter sasaran, rentetan hari dan peta haba 18 minggu.
+- **Ulang kaji.** Pilih mod: **Flashcards** (Space untuk terbalikkan), **Spelling** (taip perkataan daripada maknanya) atau **Choice** (pilih makna daripada empat). Kemudian nilai 1–4 (*Forgot, Hard, Good, Easy*); Enter memilih penilaian yang dicadangkan.
+- **Penjadualan.** [FSRS](https://github.com/open-spaced-repetition/free-spaced-repetition-scheduler) menyasarkan 90% ingatan: perkataan baharu melalui langkah pendek (1, 6, 10 minit), kemudian selang masa bertambah mengikut tahap penguasaan setiap perkataan. Perkataan lama mengekalkan kemajuannya.
+- **Pukal.** **Select** dalam senarai untuk memindahkan perkataan ke kursus lain, menetapkan semula kemajuan atau memadamnya.
 
 ## Kuiz
 
@@ -237,6 +243,21 @@ python -m kejian quiz kuiz-saya.json --course econ101
 Jawapan disimpan dalam pustaka, jadi penapis **Wrong** dan **Ever wrong** masih berguna minggu depan.
 
 **Kongsi kuiz dengan rakan.** Klik **Export** di bahagian atas kuiz (atau *Export quiz file* dalam menu ⋯). Fail `.lecta-quiz.json` mengandungi soalan, jawapan, penerangan, istilah utama dan nota slaid bagi setiap soalan, tetapi bukan jawapan anda. Rakan anda membuka **Quizzes → Import quiz** dan memilih fail itu. Lecta memadankan setiap bab dengan salinan kuliah yang sama di komputer mereka (mengikut tajuk atau nama fail) dan menambah nota slaid yang belum ada tanpa menimpa nota mereka sendiri. Baris arahan: `python -m kejian export <id-kuiz> --share --out kuiz.lecta-quiz.json`, kemudian `python -m kejian quiz kuiz.lecta-quiz.json`.
+
+## Tindakan pukal dan pakej sumber
+
+**Pilih banyak sekali gus.** Di halaman utama, klik **Select** (atau **Select all** dalam kursus) dan tandakan dek dan kuiz. Bar di bawah boleh memindahkannya ke kursus lain, memadamnya, menulis nota, membuat **a quiz per deck**, atau membungkusnya. Esc untuk keluar.
+
+**Satu kuiz bagi setiap dek.** Dari bar pilihan, atau pautan *Make a separate quiz for each ticked deck* dalam dialog kuiz AI. Dengan Claude Code atau kunci API, kuiz dibuat satu demi satu di latar belakang (boleh dihentikan); dengan chatbot web, Lecta membimbing anda satu dek pada satu masa. Setiap kuiz bernama "<dek> · self-test" dan diletakkan dalam kursus dek itu.
+
+**Pakej sumber.** Dalam dialog ⋯ kursus pilih **Pack course**, atau bungkus pilihan anda. Anda memilih sama ada untuk menyertakan PDF, tanda dan serlahan, serta soalan susulan anda. Hasilnya satu `.zip` dengan dek (halaman, nota, istilah), kuiz dan perancang kursus. Sesiapa yang ada Lecta klik **Import package** di halaman utama (atau seret zip ke situ), dan kursus itu muncul lengkap. Dek yang sudah ada dilangkau, ID yang bertembung ditukar nama, dan kuiz dipautkan semula ke deknya. Hanya fail Lecta sendiri dibaca daripada pakej, dan saiznya dihadkan.
+
+```bash
+python -m kejian pack econ101 --out econ101.zip       # --decks a,b --quizzes q1 --marks --pdf --no-qa
+python -m kejian unpack econ101.zip --course econ101
+```
+
+Pakej mengandungi slaid, jadi kongsikan hanya jika bahan kursus membenarkannya.
 
 ## Membaca kertas penyelidikan
 
@@ -319,6 +340,7 @@ python -m kejian generate <id-dek> --pages all --overwrite
 python -m kejian course generate econ101                # nota untuk setiap dek dalam kursus
 python -m kejian course planner econ101 perancang.pdf   # lampirkan perancang kursus, kemudian: prompt planner / save planner
 python -m kejian quiz kuiz.json --course econ101
+python -m kejian pack econ101 --out econ101.zip         # pakej sumber; unpack econ101.zip --course econ101
 python -m kejian prompt quiz <id-dek>… --count 15       # prompt untuk mana-mana AI; juga: notes, words
 python -m kejian save quiz <id-dek>… --file jawapan.json
 python -m kejian vocab collect <id-dek|id-kuiz>          # istilah utama → buku perkataan, tanpa AI
@@ -360,11 +382,13 @@ kejian/
   ai.py          penjanaan nota: Claude Code, Claude API, serasi OpenAI, rangka luar talian
   studio.py      kuiz dan senarai perkataan daripada slaid; memautkan perkataan ke slaid dan soalan
   manual.py      mod sembang web: prompt berkumpulan dan menghurai jawapan yang ditampal
-  jobs.py        tugas latar belakang (import, penjanaan pukal, seluruh kursus) dan kemajuan
+  jobs.py        tugas latar belakang (import, penjanaan pukal, seluruh kursus, satu kuiz setiap dek) dan kemajuan
+  package.py     pakej sumber: bungkus kursus dalam .zip dan pasang dengan selamat
+  srs.py         penjadual ulang kaji berjarak FSRS untuk buku perkataan
   planner.py     perancang kursus: baca fail, susun, nombor dan namakan dek
   server.py      pelayan HTTP tempatan dan API JSON
   library.py     baca/tulis pustaka
-  userdata.py    kursus, buku perkataan (ulangan berjarak), tanda, kemajuan kuiz
+  userdata.py    kursus, buku perkataan, log ulang kaji, tanda, kemajuan kuiz
   quiz.py        kuiz: import PPT / JSON, pengesahan, eksport
   manifest.py    gambaran keseluruhan untuk AI, eksport Markdown, semakan kendiri
   dictionary.py  proksi kamus (pelayar tidak dapat memanggilnya terus kerana CORS)

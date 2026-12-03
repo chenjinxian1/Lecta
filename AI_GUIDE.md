@@ -51,12 +51,13 @@ library/
   _courses.json                 课程列表
   _planners/<课程ID>.json        课程计划（course planner）的文字 {name, text, at}
   _vocab.json                   单词本
+  _vocab_log.json               背单词的每日记录 {"days": {"YYYY-MM-DD": {n 复习次数, new 新学, again 忘了}}}（打卡、热力图用）
   _quizzes/<题库ID>.json         题库
   _progress/<题库ID>.json        做题记录
   <课件ID>/
     deck.json                   每页 title / text / notes（演讲者备注），以及 "course"；按课程计划排过序的还有
                                 "order"（课程里的顺序）、"unit"（第几周）、"orig_title"（改名前的标题）
-    notes.json                  每页讲解 {"页码": {t 标题, s 一句话核心, x 详细讲解（空行分段）, p 要点, e 例子, k 术语, tip 考点}}
+    notes.json                  每页讲解 {"页码": {t 标题, s 一句话结论, p 要点（3–6 条）, x 难点讲解（只讲难的地方，可为空）, e 例子（可为空）, k 术语, tip 考点}}
     marks.json                  用户标注 {"页码": {star, note, hl:[{text, color, note, rects}]}}
     qa.json                     追问（见 §6.1；论文目录里也有）
     words.json                  每页单词坐标（划词用，一般不用管）
@@ -78,11 +79,20 @@ library/
 {"w": "inferior good", "m": "劣等品", "d": "n. a good whose demand falls as income rises", "uk": "", "note": "e.g. instant noodles", "tags": ["Ch.3"], "course": "econ101",
  "src": [{"kind": "deck", "id": "Lecture-3-Supply-and-Demand-sd438e", "page": 3, "ctx": "Income: normal goods rise with income, inferior goods fall."},
          {"kind": "quiz", "id": "ECON101-Practice-…", "n": 2, "ctx": "Instant noodles are an inferior good."}],
- "added": 1764000000, "srs": {"level": 2, "due": 1764100000, "reps": 3, "lapses": 1, "last": 1764000000}}
+ "added": 1764000000,
+ "srs": {"state": "review", "stability": 6.31, "difficulty": 5.2, "due": 1764500000, "reps": 3, "lapses": 1,
+         "last": 1764000000, "first": 1763800000, "level": 3}}
 ```
 
 `m` 是中文释义，`d` 是英文释义（English definition）；两个都可以有，网页按学习语言显示其中一个。
-`srs.level` 0–7 对应下次复习间隔 0/1/2/4/7/15/30/60 天；level ≥ 5 算“已掌握”。
+
+`srs` 由 `kejian/srs.py` 的 FSRS 算法维护（FSRS-5 默认参数，目标记住率 90%），不要手写：
+- `state`：`new` 没学过 → `learning` 刚学（1 / 6 / 10 分钟后再见）→ `review` 按天复习；复习时忘了进 `relearning`。
+- `stability` 记忆稳定性（天，约等于下次间隔），`difficulty` 难度 1–10，`due` 下次复习时间（秒）。
+- `level` 0–7 只是显示用的熟练度（按 stability 分档 0/1/3/7/14/30/60/120 天），≥ 5 算“已掌握”。
+- 新词不算“到期”；网页每天从新词里取一定数量（默认 15）穿插进复习。
+- 旧版只有 `level/due/reps` 的数据第一次复习时自动换算，不用迁移。
+- 接口 `GET /api/vocab` 的每个词带 `next: {again, hard, good, easy}`（各评分的下次间隔，秒）和 `log`（每日记录）。
 
 ## 4. 加入新课件
 
@@ -128,7 +138,27 @@ python -m kejian vocab list --course econ101 --due           # 到期该复习�
 
 网页会自动把单词本里的词在课件上加下划线，并在单词本里列出它“也出现在”同一门课的哪些页、哪些题。
 
-### 4.3 其它
+### 4.3 资源包（整门课打包分享）
+
+```bash
+python -m kejian pack <课程ID> --out 课程.zip     # 可加 --decks a,b --quizzes q1 只打包一部分；--marks 带标注；--pdf 带原 PDF；--no-qa 不带追问
+python -m kejian unpack 课程.zip --course <课程ID>  # 导入；不给 --course 就按包里的课程信息新建或对上同名课程
+```
+
+zip 格式 `lecta-course` v1：`lecta-package.json`（格式、版本、课程信息、课件和题库清单）、`decks/<课件ID>/{deck,notes,words,qa,marks}.json`、
+`source.pdf`、`pages|thumbs/NNN.jpg`、`quizzes/<题库ID>.json`（不含作答记录）、`planner.json`。导入只认这些路径，有单文件、总大小、文件数上限；
+课件先解到课件库里的临时目录再改名就位，`deck.json` 最后写。ID 冲突会换新 ID（题库章节跟着改），标题和页数都一样的课件 / 题库直接跳过，
+包里没带的课件在题库章节里记 `deck_title`，以后导入同名课件会自动关联。网页接口：`GET /api/package?course=&decks=&quizzes=&marks=&pdf=&qa=`，
+`POST /api/package/import`（请求体是 zip，`X-Course` 头指定课程）。资源包里有课件内容，只在版权允许的范围内分享。
+
+### 4.4 批量操作接口
+
+- `POST /api/bulk {"action": "move"|"delete", "decks": [...], "quizzes": [...], "course": "<课程ID>"}` → `{done, failed: [{id, error}]}`
+- `POST /api/studio/quiz-batch {"decks": [...], "count": 10, "focus": ""}`：每份课件各出一套题（后台任务，需要 Claude Code 或 API Key）
+- `POST /api/courses/<课程ID>/generate {"decks": [...]}`：只给选中的课件生成讲解
+- `POST /api/vocab/bulk {"action": "delete"|"move"|"reset", "words": [...], "course": ""}`
+
+### 4.5 其它
 
 ```bash
 python -m kejian doctor               # 检查环境：Python、PyMuPDF、PPT 转 PDF、Claude Code、课件库

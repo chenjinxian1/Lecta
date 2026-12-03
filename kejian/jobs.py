@@ -133,10 +133,11 @@ def start_generate(deck_id: str, pages: list[int], overwrite: bool = False, pare
     return job
 
 
-def course_plan(course: str, overwrite: bool = False) -> list[dict]:
-    """整门课要生成哪些页：按课程顺序，每份课件 {id, title, pages:[...]}。"""
+def course_plan(course: str, overwrite: bool = False, only: list[str] | None = None) -> list[dict]:
+    """整门课要生成哪些页：按课程顺序，每份课件 {id, title, pages:[...]}。only 给出时只算这几份课件。"""
     out = []
-    decks = [d for d in library.list_decks() if d.get("course") == course and not d["example"]]
+    decks = [d for d in library.list_decks() if d.get("course") == course and not d["example"]
+             and (only is None or d["id"] in only)]
     decks.sort(key=lambda d: (d.get("order") is None, d.get("order") or 0, d["title"]))
     for d in decks:
         notes = library.load_notes(library.deck_dir(d["id"]))
@@ -151,13 +152,13 @@ def active_course(course: str) -> dict | None:
                  and j["status"] == "running"), None)
 
 
-def start_course_generate(course: str, overwrite: bool = False) -> dict:
+def start_course_generate(course: str, overwrite: bool = False, only: list[str] | None = None) -> dict:
     """一键为整门课的所有课件生成讲解：一份一份来，每份课件内部照常并发。"""
     settings = config.load_settings()
     _check_engine(settings)
     if active_course(course):
         raise ValueError("这门课已经在批量生成讲解了")
-    plan = course_plan(course, overwrite)
+    plan = course_plan(course, overwrite, only)
     job = _new("course-generate", course=course, decks=[{"id": x["id"], "title": x["title"], "pages": len(x["pages"])} for x in plan],
                current=None, current_title="", finished_decks=[])
     job.update(total=sum(len(x["pages"]) for x in plan), message="排队中…" if plan else "这门课的课件都已经有讲解了")
@@ -247,6 +248,50 @@ def start_task(kind: str, prompt: str, save, label: str = "", images: list | Non
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             job.update(status="error", message=f"{type(e).__name__}: {e}")
+
+    threading.Thread(target=run, daemon=True).start()
+    return job
+
+
+QUIZ_SUFFIX = {"zh": " · 自测", "en": " · self-test"}
+
+
+def start_quiz_batch(deck_ids: list[str], count: int = 10, focus: str = "") -> dict:
+    """批量出题：每份课件各出一套题（标题“课件名 · 自测”），一份一份来。
+    result 是 [{"deck", "title", "id", "count"} | {"deck", "title", "error"}]。"""
+    from . import studio   # studio 导入了 qa / quiz，放这里避免循环导入
+    settings = config.load_settings()
+    if ai.engine_of(settings) in ("web", "outline"):
+        raise ValueError("当前是网页版模式，请用“复制提示词 → 粘贴回复”的方式")
+    decks = [library.get_deck(d) for d in deck_ids]
+    if not decks:
+        raise ValueError("没有选择课件")
+    suffix = QUIZ_SUFFIX.get(settings.get("language", "zh"), QUIZ_SUFFIX["en"])
+    job = _new("quiz-batch", total=len(decks), result=[], current_title="", message="排队中…")
+
+    def run():
+        for d in decks:
+            if job["cancel"]:
+                break
+            title = d.get("title") or d["id"]
+            job.update(current_title=title, message=f"正在出题：{title}")
+            try:
+                text = ai.complete_text(settings, studio.quiz_prompt([d["id"]], count, focus), timeout=900)
+                r = studio.save_quiz_reply(text, [d["id"]], title=title + suffix)
+                job["result"].append({"deck": d["id"], "title": title, **r})
+            except Exception as e:  # noqa: BLE001  一份失败不影响后面的
+                if not isinstance(e, (ai.AIError, ValueError)):
+                    traceback.print_exc()
+                job["result"].append({"deck": d["id"], "title": title, "error": str(e)})
+                job["errors"].append({"deck": d["id"], "title": title, "error": str(e)})
+            job["done"] += 1
+        ok = sum(1 for x in job["result"] if "id" in x)
+        if job["cancel"]:
+            job.update(status="cancelled", message=f"已停止：出好 {ok} 套题")
+        elif not ok:
+            job.update(status="error", message=job["errors"][0]["error"] if job["errors"] else "没有出好题")
+        else:
+            job.update(status="done", message=f"完成：{ok} 套题" + (f"，{len(job['errors'])} 份失败" if job["errors"] else ""))
 
     threading.Thread(target=run, daemon=True).start()
     return job

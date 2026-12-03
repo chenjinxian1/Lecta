@@ -12,7 +12,7 @@ import re
 import time
 from pathlib import Path
 
-from . import library
+from . import library, srs
 from .config import LIBRARY
 
 COLORS = ["#0e5d6f", "#a63d2f", "#6b4fa0", "#2e7d4f", "#b8791f", "#3d5a99", "#8a5a44", "#4a463e"]
@@ -123,7 +123,8 @@ VOCAB_FIELDS = {
     "course": "所属课程 ID（可空）",
     "src": "出处列表：{kind:'deck', id, page, ctx} 或 {kind:'quiz', id, n, ctx}",
     "added": "加入时间（Unix 秒）",
-    "srs": "复习状态 {level 0-7, due 下次复习时间, reps 复习次数, lapses 忘记次数, last 上次复习}",
+    "srs": "复习状态（FSRS）{state new/learning/review/relearning, stability 稳定性天数, difficulty 难度 1-10, "
+           "due 下次复习时间, reps 复习次数, lapses 忘记次数, last 上次复习, first 第一次学的时间, level 熟练度 0-7（显示用）}",
 }
 
 
@@ -175,7 +176,7 @@ def _merge(words: list[dict], entry: dict) -> tuple[dict, bool]:
     v = {"w": w, "m": str(entry.get("m") or "")[:300], "d": str(entry.get("d") or "")[:500], "uk": str(entry.get("uk") or "")[:60],
          "note": str(entry.get("note") or "")[:1000], "tags": [str(t)[:20] for t in (entry.get("tags") or [])][:10],
          "course": entry.get("course") or None, "src": src, "added": entry.get("added") or now,
-         "srs": {"level": 0, "due": now, "reps": 0, "lapses": 0, "last": 0}}
+         "srs": {"state": "new", "level": 0, "due": now, "reps": 0, "lapses": 0, "last": 0}}
     words.insert(0, v)
     return v, True
 
@@ -226,31 +227,80 @@ def delete_word(w: str):
         _save_vocab([v for v in load_vocab() if _key(v["w"]) != _key(w)])
 
 
+def bulk_words(action: str, ws: list[str], course: str | None = None) -> int:
+    """批量：delete 删除 / move 换课程 / reset 当成新词重新学。返回处理了几个。"""
+    if action not in ("delete", "move", "reset"):
+        raise ValueError("不支持的批量操作")
+    keys = {_key(w) for w in ws}
+    if action == "move":
+        course = check_course(course)
+    with library._lock:
+        words = load_vocab()
+        hit = [v for v in words if _key(v["w"]) in keys]
+        if action == "delete":
+            words = [v for v in words if _key(v["w"]) not in keys]
+        for v in hit:
+            if action == "move":
+                v["course"] = course
+            elif action == "reset":
+                v["srs"] = {"state": "new", "level": 0, "due": _now(), "reps": 0, "lapses": 0, "last": 0}
+        _save_vocab(words)
+    return len(hit)
+
+
 def review_word(w: str, grade: str) -> dict:
-    """grade: again（忘了）/ hard（模糊）/ good（认识）/ easy（太简单）。"""
-    if grade not in ("again", "hard", "good", "easy"):
+    """grade: again（忘了）/ hard（模糊）/ good（认识）/ easy（太简单）。按 FSRS 排下次复习，并记进每日复习记录。"""
+    if grade not in srs.GRADES:
         raise ValueError("grade 只能是 again / hard / good / easy")
     with library._lock:
         words = load_vocab()
         for v in words:
             if _key(v["w"]) != _key(w):
                 continue
-            s = v.setdefault("srs", {"level": 0, "due": 0, "reps": 0, "lapses": 0, "last": 0})
-            now = _now()
-            lvl = s.get("level", 0)
-            if grade == "again":
-                lvl, due = 0, now + 10 * 60          # 10 分钟后再见
-                s["lapses"] = s.get("lapses", 0) + 1
-            elif grade == "hard":
-                lvl = max(1, lvl)
-                due = now + max(0.5, SRS_DAYS[lvl] / 2) * DAY
-            else:
-                lvl = min(len(SRS_DAYS) - 1, lvl + (1 if grade == "good" else 2))
-                due = now + SRS_DAYS[lvl] * DAY
-            s.update(level=lvl, due=round(due, 3), reps=s.get("reps", 0) + 1, last=now)
+            was_new = srs.normalize(v.get("srs"))["state"] == "new"
+            v["srs"] = srs.schedule(v.get("srs"), grade)
             _save_vocab(words)
-            return v
+            _log_review(was_new, grade)
+            return with_preview(v)
     raise KeyError(w)
+
+
+def with_preview(v: dict, now: float | None = None) -> dict:
+    """给前端用：补全复习状态，并附上四个评分各自的下次间隔（秒）。不写回文件。"""
+    out = dict(v)
+    out["srs"] = srs.normalize(v.get("srs"))
+    out["next"] = srs.preview(v.get("srs"), now)
+    return out
+
+
+# ---------------------------------------------------------------- 每日复习记录（打卡、热力图）
+def _today(ts: float | None = None) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime(ts if ts is not None else time.time()))
+
+
+def load_log() -> dict:
+    return library._read(_p("_vocab_log.json"), {}).get("days", {})
+
+
+def _log_review(was_new: bool, grade: str):
+    data = library._read(_p("_vocab_log.json"), {})
+    day = data.setdefault("days", {}).setdefault(_today(), {"n": 0, "new": 0, "again": 0})
+    day["n"] += 1
+    day["new"] += int(was_new)
+    day["again"] += int(grade == "again")
+    library._write(_p("_vocab_log.json"), data)
+
+
+def streak(days: dict | None = None) -> int:
+    """连续复习了几天（今天还没复习不算断）。"""
+    days = load_log() if days is None else days
+    n, t = 0, time.time()
+    if not days.get(_today(t)):
+        t -= DAY
+    while days.get(_today(t), {}).get("n"):
+        n += 1
+        t -= DAY
+    return n
 
 
 def vocab_stats(words=None) -> dict:
@@ -258,15 +308,19 @@ def vocab_stats(words=None) -> dict:
     now = time.time()
     st = {"total": len(words), "due": 0, "new": 0, "learning": 0, "mastered": 0}
     for v in words:
-        s = v.get("srs") or {}
+        s = srs.normalize(v.get("srs"))
+        if s["state"] == "new":
+            st["new"] += 1
+            continue
         if s.get("due", 0) <= now:
             st["due"] += 1
-        if not s.get("reps"):
-            st["new"] += 1
-        elif s.get("level", 0) >= 5:
+        if s["state"] == "review" and s.get("level", 0) >= 5:
             st["mastered"] += 1
         else:
             st["learning"] += 1
+    log = load_log()
+    today = log.get(_today(), {})
+    st.update(today=today.get("n", 0), today_new=today.get("new", 0), streak=streak(log))
     return st
 
 

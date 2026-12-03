@@ -165,16 +165,22 @@ async function showLibrary(cf) {
     <main class="lib">
       <div class="lib-head">
         <div><h1>${L('我的课程', 'My courses')}</h1><p>${L('按课程整理课件和题库。读课件时划词查词、高亮批注，生词自动进单词本。', 'Slides and quizzes, organised by course. Select any word on a slide to look it up, highlight and annotate; saved words go to your word book.')}</p></div>
-        <div class="row"><button class="btn" id="aiBtn">${icon('spark')}${L('给 AI 用', 'For AI')}</button>
+        <div class="row"><button class="btn" id="selBtn" title="${L('勾选多份课件或题库，一起移动、删除、生成讲解或出题', 'Tick several decks or quizzes to move, delete, write notes or make quizzes in one go')}">${icon('check')}${L('批量管理', 'Select')}</button>
+          <button class="btn" id="pkgBtn" title="${L('导入同学发来的 .lecta.zip 资源包（课件、讲解、题库）', 'Import a .lecta.zip package from a classmate (slides, notes, quizzes)')}">${icon('upload')}${L('导入资源包', 'Import package')}</button>
+          <button class="btn" id="aiBtn">${icon('spark')}${L('给 AI 用', 'For AI')}</button>
           <button class="btn primary" id="newCourse">${icon('plus')}${L('新建课程', 'New course')}</button></div>
       </div>
       <div class="cfilter" id="cfilter"></div>
       <div id="home"></div>
-      <input type="file" id="file" accept=".pptx,.ppt,.pdf,.odp,.key" multiple hidden>
+      <input type="file" id="file" accept=".pptx,.ppt,.pdf,.odp,.key,.zip" multiple hidden>
+      <input type="file" id="pkgFile" accept=".zip" hidden>
     </main>`;
   wireBar();
-  HOME = { cf, course: null, m: null };
+  HOME = { cf, course: null, m: null, sel: null };
   $('#newCourse').onclick = () => courseDialog();
+  $('#selBtn').onclick = () => selMode(!HOME.sel);
+  $('#pkgBtn').onclick = () => $('#pkgFile').click();
+  $('#pkgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPackage(f, HOME.cf || null); };
   $('#aiBtn').onclick = aiDialog;
   $('#file').onchange = e => { [...e.target.files].forEach(f => startImport(f, HOME.course)); e.target.value = ''; };
   $('#cfilter').onclick = e => {
@@ -184,13 +190,14 @@ async function showLibrary(cf) {
   await renderHome();
   refreshNav('home');
   const t = setInterval(() => { if (pendingImports.size) renderHome(); }, 1200);
-  cleanup = () => clearInterval(t);
+  cleanup = () => { clearInterval(t); $('#bulkbar')?.remove(); };
 }
 
 function deckCard(d) {
   const pct = d.pages ? Math.round(d.noted / d.pages * 100) : 0;
   const href = `#/deck/${encodeURIComponent(d.id)}`;
-  return `<article class="deck">
+  return `<article class="deck" ${d.example ? '' : `data-did="${esc(d.id)}"`}>
+    <span class="selbox">${icon('check')}</span>
     <a class="cover" href="${href}" style="background-image:url('${d.base}thumbs/001.jpg')" aria-label="${esc(d.title)}"></a>
     ${d.order != null ? `<span class="ord" title="${L('课程顺序', 'Order in the course')}">${pad2(d.order)}${d.unit ? `<small>${esc(d.unit)}</small>` : ''}</span>` : ''}
     ${d.example ? '' : `<button class="ibtn menu" data-dmenu="${esc(d.id)}" title="${L('课件设置', 'Deck settings')}">${icon('dots')}</button>`}
@@ -212,7 +219,7 @@ function stackBar(st) {
 }
 function quizCard(z) {
   const st = z.stats, done = st.right + st.wrong;
-  return `<article class="quiz-card">
+  return `<article class="quiz-card" data-zid="${esc(z.id)}"><span class="selbox">${icon('check')}</span>
     <a class="qc-link" href="#/quiz/${encodeURIComponent(z.id)}">
       <span class="qc-icon">${icon('check')}</span>
       <span class="qc-body"><b>${esc(z.title)}</b>
@@ -260,6 +267,7 @@ async function renderHome() {
         ${!g.loose && g.decks.some(d => !d.example) ? `<button class="btn sm ghost" data-plan="${esc(g.id)}" title="${L('上传课程计划（course planner），AI 给课件排顺序、编号、起名', 'Upload the course planner; AI orders, numbers and names the decks')}">${icon('cards')}${L('按课程计划排序', 'Order by planner')}</button>
           <button class="btn sm ghost" data-genall="${esc(g.id)}" title="${L('为这门课所有课件生成 AI 讲解', 'Write AI notes for every deck in this course')}">${icon('book')}${L('一键生成讲解', 'Write all notes')}</button>` : ''}
         ${g.decks.length ? `<button class="btn sm ghost" data-squiz="${esc(g.key)}" title="${L('根据这门课的课件出选择题', 'Write practice questions from this course’s slides')}">${icon('spark')}${L('AI 出题', 'AI quiz')}</button>` : ''}
+        ${HOME.sel && (g.decks.some(d => !d.example) || g.quizzes.length) ? `<button class="btn sm" data-selall="${esc(g.key)}">${icon('check')}${L('全选本课', 'Select all')}</button>` : ''}
         <button class="btn sm" data-import="${esc(g.key)}">${icon('upload')}${L('导入课件', 'Import slides')}</button>
         ${g.loose ? '' : `<button class="ibtn" data-cedit="${esc(g.id)}" title="${L('课程设置', 'Course settings')}">${icon('dots')}</button>`}
       </div>
@@ -281,6 +289,7 @@ async function renderHome() {
   $$('[data-genall]', el).forEach(b => b.onclick = () => courseGenDialog(m.courses.find(c => c.id === b.dataset.genall)));
   m.courses.forEach(c => { if (c.job && !COURSE_JOBS.has(c.id)) trackCourseJob(c.id, c.job); });
   bindCourseJobBars(el);
+  selPaint();
   $$('[data-dismiss]', el).forEach(b => b.onclick = () => { pendingImports.delete(b.dataset.dismiss); renderHome(); });
   const allDecks = [...m.courses.flatMap(c => c.decks.map(d => ({ ...d, course: c.id }))), ...un.decks];
   const allQuizzes = [...m.courses.flatMap(c => c.quizzes.map(z => ({ ...z, course: c.id }))), ...un.quizzes];
@@ -296,6 +305,147 @@ async function renderHome() {
     });
   });
 }
+/* ---------- 批量管理：勾选多份课件 / 题库，一起移动、删除、生成讲解、出题 ---------- */
+function selMode(on) {
+  if (!HOME) return;
+  HOME.sel = on ? { decks: new Set(), quizzes: new Set() } : null;
+  renderHome();
+}
+// 把选中状态画到卡片上，并更新底部的操作条
+function selPaint() {
+  const el = $('#home'); if (!el) return;
+  const sel = HOME?.sel;
+  el.classList.toggle('selecting', !!sel);
+  $('#selBtn')?.classList.toggle('on', !!sel);
+  if (sel) {
+    $$('[data-did]', el).forEach(c => c.classList.toggle('picked', sel.decks.has(c.dataset.did)));
+    $$('[data-zid]', el).forEach(c => c.classList.toggle('picked', sel.quizzes.has(c.dataset.zid)));
+  }
+  renderBulkBar();
+}
+function selItems() {
+  const m = HOME?.m, sel = HOME?.sel; if (!m || !sel) return { decks: [], quizzes: [] };
+  // 同一个 ID 可能既在课件库又在示例里：按 ID 去重，只要可编辑的那份
+  const uniq = xs => [...new Map(xs.filter(x => !x.example).map(x => [x.id, x])).values()];
+  const decks = uniq([...m.courses.flatMap(c => c.decks.map(d => ({ ...d, course: c.id }))), ...m.unassigned.decks].filter(d => sel.decks.has(d.id)));
+  const quizzes = uniq([...m.courses.flatMap(c => c.quizzes.map(z => ({ ...z, course: c.id }))), ...m.unassigned.quizzes].filter(z => sel.quizzes.has(z.id)));
+  return { decks, quizzes };
+}
+function renderBulkBar() {
+  let bar = $('#bulkbar');
+  if (!HOME?.sel || !$('#home')) { bar?.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'bulkbar'; bar.className = 'bulkbar'; document.body.appendChild(bar); }
+  const { decks, quizzes } = selItems(), n = decks.length + quizzes.length;
+  const courses = HOME.m?.courses || [];
+  bar.innerHTML = `<b>${n ? L(`已选 ${[decks.length ? `${decks.length} 份课件` : '', quizzes.length ? `${quizzes.length} 套题` : ''].filter(Boolean).join('、')}`,
+      `${[decks.length ? pl(decks.length, 'deck') : '', quizzes.length ? pl(quizzes.length, 'quiz', 'quizzes') : ''].filter(Boolean).join(', ')} selected`)
+    : L('点卡片来勾选，或点课程上的「全选本课」', 'Click cards to select them, or “Select all” on a course')}</b>
+    <span class="spacer"></span>
+    <select id="bkMove" ${n ? '' : 'disabled'} title="${L('把选中的移到另一门课', 'Move the selection to another course')}">
+      <option value="__">${L('移动到…', 'Move to…')}</option>${courseOptions(courses, '__none__')}</select>
+    <button class="btn sm" id="bkGen" ${decks.length ? '' : 'disabled'} title="${L('为选中的课件生成 AI 讲解', 'Write AI notes for the selected decks')}">${icon('book')}${L('生成讲解', 'Write notes')}</button>
+    <button class="btn sm" id="bkQuiz" ${decks.length ? '' : 'disabled'} title="${L('每份课件各出一套题', 'One quiz for each selected deck')}">${icon('spark')}${L('每份出一套题', 'A quiz per deck')}</button>
+    <button class="btn sm" id="bkPack" ${n ? '' : 'disabled'} title="${L('把选中的打包成 .lecta.zip 发给同学', 'Pack the selection into a .lecta.zip to share')}">${icon('download')}${L('打包', 'Pack')}</button>
+    <button class="btn sm danger ghost" id="bkDel" ${n ? '' : 'disabled'}>${icon('trash')}${L('删除', 'Delete')}</button>
+    <button class="btn sm ghost" id="bkDone">${L('完成', 'Done')}</button>`;
+  $('#bkDone', bar).onclick = () => selMode(false);
+  $('#bkMove', bar).onchange = e => { const v = e.target.value; e.target.value = '__'; if (v !== '__') bulkRun('move', v || null); };
+  $('#bkDel', bar).onclick = () => bulkRun('delete');
+  $('#bkPack', bar).onclick = () => packDialog({ decks: decks.map(d => d.id), quizzes: quizzes.map(z => z.id) });
+  $('#bkGen', bar).onclick = () => {
+    const cs = [...new Set(decks.map(d => d.course || ''))];
+    if (cs.length !== 1 || !cs[0]) return toast(L('一次请只选同一门课里的课件（未分类的课件先移到某门课）', 'Pick decks from one course at a time (move unsorted decks into a course first)'));
+    courseGenDialog(courses.find(c => c.id === cs[0]), decks.map(d => d.id));
+  };
+  $('#bkQuiz', bar).onclick = () => batchQuizDialog(decks.slice().sort(byChapter));
+}
+async function bulkRun(action, course) {
+  const { decks, quizzes } = selItems();
+  const names = [...decks, ...quizzes].map(x => '《' + x.title + '》');
+  if (action === 'delete') {
+    const list = names.slice(0, 6).join('\n') + (names.length > 6 ? L(`\n……等 ${names.length} 项`, `\n…and ${names.length - 6} more`) : '');
+    if (!confirm(L(`确定删除这 ${names.length} 项吗？课件图片、讲解、标注、题目和作答记录都会被删除，无法恢复。\n\n${list}`,
+      `Delete these ${names.length} items? Slides, notes, annotations, questions and answers will be removed for good.\n\n${list}`))) return;
+  }
+  try {
+    const r = await api('bulk', { method: 'POST', json: { action, course, decks: decks.map(d => d.id), quizzes: quizzes.map(z => z.id) } });
+    HOME.sel = { decks: new Set(), quizzes: new Set() };
+    await renderHome();
+    const verb = action === 'delete' ? L('删除', 'Deleted') : L('移动', 'Moved');
+    toast(r.failed.length ? L(`${verb}了 ${r.done} 项，${r.failed.length} 项没成功：${srvMsg(r.failed[0].error)}`, `${verb} ${r.done}; ${r.failed.length} failed: ${srvMsg(r.failed[0].error)}`)
+      : L(`已${verb} ${r.done} 项`, `${verb} ${r.done} item(s)`));
+  } catch (e) { toast(e.message); }
+}
+// 选择模式下：点卡片 = 勾选（捕获阶段拦下，卡片里的链接和菜单不触发）
+document.addEventListener('click', e => {
+  if (!HOME?.sel) return;
+  const home = $('#home'); if (!home || !home.contains(e.target)) return;
+  const all = e.target.closest('[data-selall]');
+  if (all) {
+    e.preventDefault(); e.stopPropagation();
+    const sec = all.closest('section.course');
+    const cards = [...$$('[data-did]', sec), ...$$('[data-zid]', sec)];
+    const every = cards.every(c => c.classList.contains('picked'));
+    cards.forEach(c => { const set = c.dataset.did ? HOME.sel.decks : HOME.sel.quizzes, id = c.dataset.did || c.dataset.zid; every ? set.delete(id) : set.add(id); });
+    return selPaint();
+  }
+  const card = e.target.closest('[data-did], [data-zid]'); if (!card) return;
+  e.preventDefault(); e.stopPropagation();
+  const set = card.dataset.did ? HOME.sel.decks : HOME.sel.quizzes, id = card.dataset.did || card.dataset.zid;
+  set.has(id) ? set.delete(id) : set.add(id);
+  selPaint();
+}, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && HOME?.sel && $('#home') && !$('#dlg')?.open) selMode(false); });
+/* ---------- 课程资源包：打包成 .lecta.zip / 导入别人发来的包 ---------- */
+function packDialog({ course = null, decks = [], quizzes = [], title = '' }) {
+  const dlg = $('#dlg');
+  const what = course ? L(`整门课《${esc(title)}》`, `the whole course “${esc(title)}”`)
+    : [decks.length ? L(`${decks.length} 份课件`, pl(decks.length, 'deck')) : '', quizzes.length ? L(`${quizzes.length} 套题`, pl(quizzes.length, 'quiz', 'quizzes')) : ''].filter(Boolean).join(L('、', ', '));
+  dlg.innerHTML = `<form method="dialog">
+    <div class="dlg-head"><div><h2>${L('打包成资源包', 'Pack for sharing')}</h2>
+      <p class="sub">${L(`把${what}打包成一个 .lecta.zip：课件页面、讲解、题库都在里面。对方在 Lecta 首页点「导入资源包」就能直接用。`, `Pack ${what} into one .lecta.zip with the slides, notes and quizzes. The other person clicks “Import package” on their Lecta home page.`)}</p></div>
+      <button class="ibtn" value="cancel">${icon('x')}</button></div>
+    <div class="dlg-body">
+      <label class="check"><input type="checkbox" id="pkQa" checked><span>${L('带上追问记录（问过 AI 的问题和回答）', 'Include Ask-the-AI threads')}</span></label>
+      <label class="check"><input type="checkbox" id="pkMarks"><span>${L('带上我的标注（重点页、页笔记、高亮）', 'Include my annotations (stars, page notes, highlights)')}</span></label>
+      <label class="check"><input type="checkbox" id="pkPdf"><span>${L('带上原始 PDF（文件会大一些；页面图片已经够看）', 'Include the original PDFs (bigger file; the page images are enough to study)')}</span></label>
+      <div class="note-box warn">${L('课件通常有版权：只发给同一门课的同学，不要公开发布到网上。作答记录和单词本不会打包。', 'Slides are usually copyrighted: share only with classmates, never publicly. Your answers and word book are not included.')}</div>
+    </div>
+    <div class="dlg-foot"><span class="spacer"></span><button class="btn" value="cancel">${L('取消', 'Cancel')}</button>
+      <button class="btn primary" type="button" id="pkGo">${icon('download')}${L('下载 zip', 'Download zip')}</button></div></form>`;
+  $('#pkGo').onclick = () => {
+    const q = new URLSearchParams();
+    if (course) q.set('course', course);
+    if (decks.length) q.set('decks', decks.join(','));
+    if (quizzes.length) q.set('quizzes', quizzes.join(','));
+    q.set('qa', $('#pkQa').checked ? '1' : '0'); q.set('marks', $('#pkMarks').checked ? '1' : '0'); q.set('pdf', $('#pkPdf').checked ? '1' : '0');
+    const a = Object.assign(document.createElement('a'), { href: '/api/package?' + q, download: '' });
+    document.body.appendChild(a); a.click(); a.remove();
+    dlg.close();
+    toast(L('正在打包，浏览器会开始下载…', 'Packing; the download starts in a moment…'));
+  };
+  dlg.showModal();
+}
+async function importPackage(file, course) {
+  if (!confirm(L(`导入资源包《${file.name}》？\n里面的课件、讲解和题库会加进你的课件库${course ? '（放进当前这门课）' : '（按包里的课程名放好，没有就新建）'}；你已有的同一份课件会跳过。`,
+    `Import the package “${file.name}”?\nIts decks, notes and quizzes are added to your library${course ? ' (into this course)' : ' (into a course with the package’s name, created if needed)'}; decks you already have are skipped.`))) return;
+  const key = 'pk-' + Math.random().toString(36).slice(2);
+  pendingImports.set(key, { id: key, name: file.name, job: { message: L('正在导入资源包…', 'Importing the package…') }, course: course || null });
+  renderHome();
+  try {
+    const headers = { 'X-Filename': encodeURIComponent(file.name) };
+    if (course) headers['X-Course'] = encodeURIComponent(course);
+    const r = await api('package/import', { method: 'POST', body: file, headers });
+    pendingImports.delete(key);
+    await renderHome();
+    const parts = [L(`新增 ${r.decks.length} 份课件、${r.quizzes.length} 套题`, `${pl(r.decks.length, 'deck')} and ${pl(r.quizzes.length, 'quiz', 'quizzes')} added`)];
+    if (r.skipped.length) parts.push(L(`跳过 ${r.skipped.length} 项（${r.skipped[0].why}…）`, `${r.skipped.length} skipped (${r.skipped[0].why}…)`));
+    toast(parts.join(L('；', '; ')), r.course ? { label: L('打开课程', 'Open course'), fn: () => location.hash = `#/course/${encodeURIComponent(r.course)}`, ms: 7000 } : { ms: 7000 });
+  } catch (e) {
+    pendingImports.get(key).job = { status: 'error', message: e.message };
+    renderHome();
+  }
+}
 // 拖到页面其它地方：导入到当前筛选的课程（没有筛选就是未分类）
 document.addEventListener('dragover', e => { if (!location.hash.startsWith('#/deck') && !location.hash.startsWith('#/paper/')) e.preventDefault(); });
 document.addEventListener('drop', e => {
@@ -307,6 +457,7 @@ document.addEventListener('drop', e => {
 });
 
 async function startImport(file, course) {
+  if (/\.zip$/i.test(file.name)) return importPackage(file, course);
   if (!/\.(pptx|ppt|pdf|odp|key)$/i.test(file.name)) return toast(L(`不支持的文件：${file.name}`, `Unsupported file: ${file.name}`));
   const key = 'up-' + Math.random().toString(36).slice(2);
   pendingImports.set(key, { id: key, name: file.name, job: { message: L('正在上传…', 'Uploading…') }, course: course || null });
@@ -450,7 +601,8 @@ function courseDialog(c) {
       <label class="field"><span>${L('备注', 'Note')}</span><input type="text" id="cDesc" value="${esc(c?.desc || '')}" placeholder="${L('教材、老师、考试时间…（可空）', 'Textbook, lecturer, exam date… (optional)')}"></label>
       ${c ? `<div class="note-box">${L('课程 ID', 'Course ID')}: <code>${esc(c.id)}</code>${L('（AI 导入课件时用', ' (AI uses')} <code>--course ${esc(c.id)}</code>${L('）', ' when importing)')}</div>` : ''}
     </div>
-    <div class="dlg-foot">${c ? `<button class="btn danger ghost" type="button" id="cDel">${icon('trash')}${L('删除课程', 'Delete course')}</button>` : ''}
+    <div class="dlg-foot">${c ? `<button class="btn danger ghost" type="button" id="cDel">${icon('trash')}${L('删除课程', 'Delete course')}</button>
+      <button class="btn ghost" type="button" id="cPack">${icon('download')}${L('打包整门课', 'Pack course')}</button>` : ''}
       <span class="spacer"></span><button class="btn" value="cancel">${L('取消', 'Cancel')}</button><button class="btn primary" id="cSave">${c ? L('保存', 'Save') : L('创建', 'Create')}</button></div></form>`;
   $('#cSw').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#cSw button').forEach(x => x.classList.toggle('on', x === b)); };
   $('#cSave').onclick = async e => {
@@ -460,6 +612,7 @@ function courseDialog(c) {
     catch (err) { return toast(err.message); }
     dlg.close(); renderHome(); toast(c ? L('已保存', 'Saved') : L('课程已创建，可以把课件拖进去了', 'Course created. Drop slides onto it to import.'));
   };
+  $('#cPack') && ($('#cPack').onclick = () => { dlg.close(); packDialog({ course: c.id, title: c.name }); });
   $('#cDel') && ($('#cDel').onclick = async () => {
     if (!confirm(L(`删除课程《${c.name}》？里面的课件、题库和生词都会保留，变成“未分类”。`, `Delete the course “${c.name}”? Its decks, quizzes and words are kept and become “Unsorted”.`))) return;
     await api('courses/' + encodeURIComponent(c.id), { method: 'DELETE' }); dlg.close();
@@ -740,15 +893,16 @@ function trackCourseJob(cid, job) {
     if (j.status !== 'running' && j.status !== 'error' && !(j.errors || []).length) setTimeout(() => { if (COURSE_JOBS.get(cid) === t) { COURSE_JOBS.delete(cid); paintCourseJob(cid); } }, 6000);
   }, 1500);
 }
-async function courseGenDialog(c) {
+async function courseGenDialog(c, only) {
   if (!c) return;
+  const sub = only?.length ? `&decks=${encodeURIComponent(only.join(','))}` : '';
   const dlg = $('#dlg');
   let settings = {};
   try { settings = await api('settings'); } catch {}
   const prov = settings.provider || 'web';
   const engine = prov === 'claude-cli' ? 'Claude Code' : prov === 'outline' ? L('离线提纲', 'offline outline') : prov === 'web' ? '' : (settings.model || 'API');
   dlg.innerHTML = `<form method="dialog" class="wiz cgen">
-    <div class="dlg-head"><div><h2>${L('一键生成整门课的讲解', 'Write notes for the whole course')}</h2>
+    <div class="dlg-head"><div><h2>${only?.length ? L(`为选中的 ${only.length} 份课件生成讲解`, `Write notes for ${pl(only.length, 'selected deck')}`) : L('一键生成整门课的讲解', 'Write notes for the whole course')}</h2>
       <p class="sub">${L(`《${esc(c.name)}》的课件会按课程顺序一份一份生成，每页一张讲解卡片：详细讲解、要点、例子、术语和考点。可以关掉这个窗口，进度显示在课程标题下面。`,
         `The decks in “${esc(c.name)}” are done one after another in course order, one note card per slide: explanation, key points, an example, terms and an exam tip. You can close this window; progress shows under the course title.`)}</p></div>
       <button class="ibtn" value="cancel">${icon('x')}</button></div>
@@ -763,7 +917,7 @@ async function courseGenDialog(c) {
   let total = 0;
   const load = async () => {
     try {
-      const r = await api(`courses/${encodeURIComponent(c.id)}/generate?overwrite=${$('#gOver').checked ? 1 : 0}`);
+      const r = await api(`courses/${encodeURIComponent(c.id)}/generate?overwrite=${$('#gOver').checked ? 1 : 0}${sub}`);
       total = r.plan.reduce((s, x) => s + x.pages.length, 0);
       $('#gPlan').innerHTML = total ? `<b>${L(`共 ${r.plan.length} 份课件、${total} 页`, `${pl(r.plan.length, 'deck')}, ${pl(total, 'page')}`)}</b>
         <ol>${r.plan.map(x => `<li>${esc(x.title)} <span class="muted">· ${L(`${x.pages.length} 页`, pl(x.pages.length, 'page'))}</span></li>`).join('')}</ol>
@@ -778,7 +932,7 @@ async function courseGenDialog(c) {
   $('#gGo').onclick = async () => {
     if ($('#gOver').checked && !confirm(L('已有的讲解会被覆盖（手动编辑过的也会）。继续？', 'Existing notes, including ones you edited, will be replaced. Continue?'))) return;
     try {
-      const job = await api(`courses/${encodeURIComponent(c.id)}/generate`, { method: 'POST', json: { overwrite: $('#gOver').checked } });
+      const job = await api(`courses/${encodeURIComponent(c.id)}/generate`, { method: 'POST', json: { overwrite: $('#gOver').checked, decks: only || [] } });
       dlg.close();
       trackCourseJob(c.id, job);
       toast(L(`开始生成：${total} 页`, `Started: ${pl(total, 'page')}`));
@@ -921,7 +1075,8 @@ async function studioDialog(kind, decks, pick, course) {
       <button class="ibtn" value="cancel">${icon('x')}</button></div>
     <div class="dlg-body">
       <div class="st-opts">
-        ${isQuiz ? `<div class="field"><span>${L('出自哪些课件', 'From these decks')}</span><div class="deck-picks">${decks.map(d => `<label class="check"><input type="checkbox" value="${esc(d.id)}" ${sel.has(d.id) ? 'checked' : ''}><span>${esc(d.title)}</span></label>`).join('')}</div></div>`
+        ${isQuiz ? `<div class="field"><span>${L('出自哪些课件', 'From these decks')}</span><div class="deck-picks">${decks.map(d => `<label class="check"><input type="checkbox" value="${esc(d.id)}" ${sel.has(d.id) ? 'checked' : ''}><span>${esc(d.title)}</span></label>`).join('')}</div>
+          ${decks.length > 1 ? `<a class="small" id="sBatch">${L('选中的课件不合成一套，而是每份各出一套题 →', 'Make a separate quiz for each ticked deck instead →')}</a>` : ''}</div>`
           : `<div class="note-box">${esc(decks.find(d => sel.has(d.id))?.title || '')}</div>`}
         <div class="row">
           <label class="field"><span>${isQuiz ? L('题数', 'Questions') : L('最多几个词', 'Up to')}</span><select id="sCount">${(isQuiz ? [5, 10, 15, 20, 30] : [10, 20, 30, 40]).map(n => `<option ${n === (isQuiz ? 10 : 20) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -968,6 +1123,10 @@ async function studioDialog(kind, decks, pick, course) {
     dlg.querySelectorAll('[data-chat]').forEach(x => x.classList.toggle('on', x === a));
   });
   dlg.addEventListener('click', e => { if (e.target.closest('[data-close]')) dlg.close(); });
+  if ($('#sBatch')) $('#sBatch').onclick = () => {
+    const ids = $$('.deck-picks input:checked', dlg).map(x => x.value);
+    dlg.close(); batchQuizDialog(decks.filter(d => ids.includes(d.id)));
+  };
   $('#sCopy').onclick = async () => {
     try {
       const r = await api(`studio/${kind}/prompt`, { method: 'POST', json: body() });
@@ -995,6 +1154,116 @@ async function studioDialog(kind, decks, pick, course) {
     } catch (e) { msg('bad', esc(e.message)); }
   };
   dlg.showModal();
+}
+
+// 批量出题：每份课件各出一套题（标题“课件名 · 自测”）。Claude Code / API 自动一份一份出；网页版逐份复制粘贴
+async function batchQuizDialog(decks) {
+  decks = (decks || []).filter(d => !d.example);
+  if (!decks.length) return toast(L('先选几份课件', 'Pick some decks first'));
+  const dlg = $('#dlg');
+  let settings = {};
+  try { settings = await api('settings'); } catch {}
+  const auto = !!settings.provider && !['web', 'outline'].includes(settings.provider);
+  const engine = settings.provider === 'claude-cli' ? 'Claude Code' : 'API';
+  const suffix = L(' · 自测', ' · self-test');
+  const st = {};          // deck id -> {state: 'wait'|'run'|'ok'|'bad', quiz, count, error}
+  let jobId = null, step = 0, made = 0;
+  dlg.innerHTML = `<form method="dialog" class="wiz studio bquiz">
+    <div class="dlg-head"><div><h2>${L('每份课件各出一套题', 'One quiz for each deck')}</h2>
+      <p class="sub">${L('每份课件单独成一套题，标题是「课件名 · 自测」，自动放进课件所在的课程。做错的题能一键跳回那一页。', 'Each deck gets its own quiz, titled “deck name · self-test”, in the deck’s course. Wrong answers link back to their slide.')}</p></div>
+      <button class="ibtn" value="cancel">${icon('x')}</button></div>
+    <div class="dlg-body">
+      <div class="row">
+        <label class="field"><span>${L('每套题数', 'Questions each')}</span><select id="bqCount">${[5, 8, 10, 15, 20].map(n => `<option ${n === 10 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="field grow"><span>${L('侧重点（可不填）', 'Focus (optional)')}</span><input type="text" id="bqFocus" placeholder="${L('例如：计算题、容易混淆的概念', 'e.g. calculations, easily confused ideas')}"></label>
+      </div>
+      <ol class="bq-list" id="bqList"></ol>
+      ${auto ? '' : `<div class="bq-web" id="bqWeb"></div>`}
+      <div class="test-msg" id="bqMsg"></div>
+    </div>
+    <div class="dlg-foot">${auto ? `<span class="muted">${L('使用', 'Using')} ${esc(engine)}</span>` : `<span class="muted">${L('网页版：一份一份复制粘贴', 'Web AI: copy and paste one deck at a time')}</span>`}<span class="spacer"></span>
+      <button class="btn" value="cancel" id="bqClose">${L('关闭', 'Close')}</button>
+      ${auto ? `<button class="btn primary" type="button" id="bqGo">${icon('spark')}${L(`开始出 ${decks.length} 套题`, `Make ${pl(decks.length, 'quiz', 'quizzes')}`)}</button>` : ''}</div></form>`;
+  const msg = (cls, html) => { const m = $('#bqMsg'); m.className = 'test-msg ' + cls; m.innerHTML = html; };
+  const chosen = new Set(decks.map(d => d.id));
+  const picked = () => decks.map(d => d.id).filter(id => chosen.has(id));
+  const list = () => {
+    const keep = chosen;
+    $('#bqList').innerHTML = decks.map((d, i) => {
+      const s = st[d.id] || {}, cur = !auto && i === step && !s.state;
+      return `<li class="${s.state || ''} ${cur ? 'cur' : ''}">
+        <label class="check"><input type="checkbox" value="${esc(d.id)}" ${keep.has(d.id) ? 'checked' : ''} ${jobId || s.state ? 'disabled' : ''}><span>${esc(d.title)}</span></label>
+        <span class="bq-st">${s.state === 'ok' ? `<a href="#/quiz/${encodeURIComponent(s.quiz)}" data-close>${icon('check')}${L(`${s.count} 题 · 去做题`, `${s.count} questions · start`)}</a>`
+          : s.state === 'bad' ? `<span class="bad" title="${esc(s.error || '')}">${L('没出成', 'Failed')}</span>`
+          : s.state === 'run' ? `<span class="muted">${L('正在出题…', 'Writing…')}</span>` : cur ? `<span class="muted">${L('当前', 'Now')}</span>` : ''}</span></li>`;
+    }).join('');
+  };
+  list();
+  $('#bqList').addEventListener('change', e => {
+    if (e.target.type !== 'checkbox') return;
+    e.target.checked ? chosen.add(e.target.value) : chosen.delete(e.target.value);
+    if (!auto) web();
+  });
+  dlg.addEventListener('click', e => { if (e.target.closest('[data-close]')) dlg.close(); });
+  dlg.addEventListener('close', () => { if (made && $('#home')) renderHome(); }, { once: true });
+
+  if (auto) {
+    $('#bqGo').onclick = async () => {
+      if (jobId) { await api('jobs/' + jobId, { method: 'DELETE' }).catch(() => {}); return; }
+      const ids = picked(); if (!ids.length) return msg('bad', L('至少选一份课件', 'Pick at least one deck'));
+      try {
+        const job = await api('studio/quiz-batch', { method: 'POST', json: { decks: ids, count: +$('#bqCount').value, focus: $('#bqFocus').value } });
+        jobId = job.id;
+        $('#bqGo').innerHTML = icon('x') + L('停止', 'Stop');
+        msg('', L(`${engine} 正在一份一份出题，每份一般 1–3 分钟。可以关掉窗口，题库出好就会出现在课程里。`, `${engine} is writing one quiz at a time, usually 1–3 minutes each. You can close this window; the quizzes appear in the course when ready.`));
+        pollJob(job.id, j => {
+          ids.forEach(id => { if (!st[id]) st[id] = { state: 'wait' }; });
+          (j.result || []).forEach(r => { st[r.deck] = r.id ? { state: 'ok', quiz: r.id, count: r.count } : { state: 'bad', error: r.error }; });
+          const next = ids.find(id => st[id].state === 'wait'); if (next && j.status === 'running') st[next].state = 'run';
+          made = (j.result || []).filter(r => r.id).length;
+          if (!dlg.open) { if (j.status !== 'running') { toast(srvMsg(j.message)); if ($('#home')) renderHome(); } return; }
+          list();
+          if (j.status === 'running') return;
+          jobId = null; $('#bqGo').remove();
+          msg(j.status === 'done' ? 'ok' : 'bad', esc(srvMsg(j.message)));
+        }, 2000);
+      } catch (e) { msg('bad', esc(e.message)); }
+    };
+    dlg.showModal();
+    return;
+  }
+  // 网页版：当前这份 → 复制提示词 → 粘贴回复 → 保存，自动跳到下一份
+  const web = () => {
+    const ids = picked();
+    while (step < decks.length && (st[decks[step].id]?.state || !ids.includes(decks[step].id))) step++;
+    const d = decks[step];
+    list();
+    if (!d) { $('#bqWeb').innerHTML = `<p class="ok">${L(`全部完成：出好 ${made} 套题。`, `All done: ${pl(made, 'quiz', 'quizzes')} saved.`)}</p>`; return; }
+    $('#bqWeb').innerHTML = `<div class="bq-now"><b>${L(`第 ${step + 1} / ${decks.length} 份：`, `Deck ${step + 1} of ${decks.length}: `)}${esc(d.title)}</b>
+      <div class="row"><button class="btn primary" type="button" id="bqCopy">${icon('copy')}${L('复制这份的提示词', 'Copy this deck’s prompt')}</button>
+        <button class="btn ghost" type="button" id="bqSkip">${L('跳过', 'Skip')}</button></div>
+      <textarea id="bqText" rows="5" spellcheck="false" placeholder="${L('把 AI 的完整回复粘贴到这里', 'Paste the full AI reply here')}"></textarea>
+      <div class="row"><span class="spacer"></span><button class="btn primary" type="button" id="bqSave" disabled>${L('保存，下一份', 'Save, next deck')}</button></div></div>`;
+    $('#bqCopy').onclick = async () => {
+      try {
+        const r = await api('studio/quiz/prompt', { method: 'POST', json: { decks: [d.id], count: +$('#bqCount').value, focus: $('#bqFocus').value } });
+        await copyText(r.prompt);
+        msg('ok', L('已复制。去网页版 AI 新开对话粘贴发送，再把回复贴到下面。', 'Copied. Paste it into a new web AI chat, then paste the reply below.'));
+      } catch (e) { msg('bad', esc(e.message)); }
+    };
+    $('#bqSkip').onclick = () => { step++; web(); };
+    $('#bqText').oninput = () => { $('#bqSave').disabled = !$('#bqText').value.trim(); };
+    $('#bqSave').onclick = async () => {
+      try {
+        const r = await api('studio/quiz/save', { method: 'POST', json: { decks: [d.id], text: $('#bqText').value, title: d.title + suffix } });
+        st[d.id] = { state: 'ok', quiz: r.id, count: r.count }; made++;
+        msg('ok', L(`《${esc(r.title)}》已保存，${r.count} 题。`, `Saved “${esc(r.title)}”: ${pl(r.count, 'question')}.`));
+        step++; web();
+      } catch (e) { msg('bad', esc(e.message).replace(/\n/g, '<br>')); }
+    };
+  };
+  dlg.showModal();
+  web();
 }
 
 // 把讲解卡片 / 题目里的关键术语收进单词本（不用 AI）
@@ -1274,11 +1543,11 @@ function renderNotes() {
     <h1 class="zh">${esc(d.t)}</h1>
     ${page.title && page.title !== d.t ? `<p class="en-title">${esc(page.title)}</p>` : '<div style="height:12px"></div>'}
     ${d.s ? `<p class="gist">${esc(d.s)}</p>` : ''}
-    ${d.x ? `<h2>${L('详细讲解', 'Explanation')}</h2><div class="nexplain">${d.x.split(/\n\s*\n|\n/).filter(x => x.trim()).map(x => `<p>${esc(x.trim())}</p>`).join('')}</div>` : ''}
     ${points ? `<h2>${L('要点', 'Key points')}</h2><ol class="points">${points}</ol>` : ''}
+    ${d.x ? `<h2>${L('难点讲解', 'The tricky part')}</h2><div class="nexplain">${d.x.split(/\n\s*\n|\n/).filter(x => x.trim()).map(x => `<p>${esc(x.trim())}</p>`).join('')}</div>` : ''}
     ${d.e ? `<div class="example"><b>${L('举个例子', 'Example')}</b><p>${esc(d.e)}</p></div>` : ''}
-    ${terms ? `<h2>${L('关键术语', 'Key terms')}</h2><table class="terms">${terms}</table>` : ''}
     ${d.tip ? `<div class="tip">${icon('bulb')}<div><b>${L('考点提示', 'Exam tip')} · </b>${esc(d.tip)}</div></div>` : ''}
+    ${terms ? `<h2>${L('关键术语', 'Key terms')}</h2><table class="terms">${terms}</table>` : ''}
     ${d.by ? `<div class="byline">${esc(d.by)}${when ? ' · ' + when : ''}</div>` : ''}` + qaSection();
 }
 
@@ -1406,10 +1675,10 @@ function renderJobBar() {
 
 /* ---------- 追问：课件和论文共用 ---------- */
 // 问答按“对话”保存在 library/<id>/qa.json；课件只显示当前页的对话，论文显示全部（按页排）
-let QA = { kind: '', id: '', threads: [], fold: {}, draft: '', quote: '', quotePage: 0, reply: null, pending: null, busy: null };
+let QA = { kind: '', id: '', threads: [], fold: {}, draft: '', quote: '', quotePage: 0, reply: null, fresh: false, shown: null, pending: null, busy: null };
 const qaHost = () => QA.kind === 'deck' ? R : P;
 async function qaLoad(kind, id) {
-  QA = { kind, id, threads: [], fold: {}, draft: '', quote: '', quotePage: 0, reply: null, pending: null, busy: null };
+  QA = { kind, id, threads: [], fold: {}, draft: '', quote: '', quotePage: 0, reply: null, fresh: false, shown: null, pending: null, busy: null };
   try {
     const r = await api(`qa/${kind}/${encodeURIComponent(id)}`);
     if (QA.kind === kind && QA.id === id) { QA.threads = r.threads || []; qaRefresh(); }
@@ -1418,32 +1687,45 @@ async function qaLoad(kind, id) {
 function qaUpsert(t) {
   const i = QA.threads.findIndex(x => x.id === t.id);
   if (i >= 0) QA.threads[i] = t; else QA.threads.push(t);
-  QA.fold[t.id] = false;
 }
 const qaPageOf = body => body.thread ? (QA.threads.find(t => t.id === body.thread)?.page || 0) : +body.page;
+const qaLastAt = t => t.turns[t.turns.length - 1]?.at || t.at || 0;
+const qaCurPage = () => QA.kind === 'deck' ? R.cur : (P?.cur || 1);
 // 回答里的 “- ” 列表变成 “• ”，其余交给 md()
 const qaMd = s => md(String(s || '').replace(/^[ \t]*[-*][ \t]+/gm, '• '));
 function qaVisible() {
   if (QA.kind === 'deck') return QA.threads.filter(t => t.page === R.cur);
   return [...QA.threads].sort((a, b) => a.page - b.page || a.at - b.at);
 }
-function qaThreadHTML(t, open) {
+// 当前对话：默认接着这一页最近的那段问下去（像聊天一样），点「新对话」才另起一段
+function qaActive() {
+  if (QA.fresh && QA.fresh === qaCurPage()) return null;   // 「新对话」只管点它的那一页
+  const cur = qaCurPage(), qp = QA.quote && QA.quotePage;
+  const ok = t => t && (QA.kind === 'deck' ? t.page === R.cur : (!qp || t.page === qp));
+  const picked = QA.reply && QA.threads.find(x => x.id === QA.reply);
+  if (ok(picked)) return picked;
+  const page = qp || cur;
+  return QA.threads.filter(t => t.page === page).sort((a, b) => qaLastAt(b) - qaLastAt(a))[0] || null;
+}
+function qaThreadHTML(t, open, active) {
   const first = t.turns[0]?.q || '';
   const last = t.turns[t.turns.length - 1];
-  // 第一个问题已经在标题里，展开后不再重复
   const into = QA.kind === 'deck' ? L('并入讲解', 'Add to notes') : L('并入解读', 'Add to guide');
-  const turns = t.turns.map((x, i) => `<div class="qturn">${i ? `<div class="qq">${esc(x.q)}</div>` : ''}<div class="qans md">${qaMd(x.a)}</div>
-    <div class="qmerge">${x.merged ? `<span class="qdone">${icon('check')}${QA.kind === 'deck' ? L('已并入讲解', 'In the notes') : L('已并入解读', 'In the guide')}</span>` : ''}
-      <button class="btn sm ghost" data-qa="merge" data-turn="${i}" title="${L('把这段回答整理进上面的内容，先预览再保存', 'Edit this answer into the notes above; you see a preview first')}">${icon('plus')}${x.merged ? L('再并入一次', 'Add again') : into}</button></div></div>`).join('');
-  return `<div class="qth ${open ? '' : 'fold'}" data-tid="${esc(t.id)}">
-    <button class="qth-head" data-qa="toggle">${QA.kind === 'paper' ? `<span class="qpg">${L(`第 ${t.page} 页`, `p.${t.page}`)}</span>` : ''}
+  const turns = t.turns.map((x, i) => `<div class="qturn">
+    ${x.quote ? `<blockquote class="qquote me">${esc(x.quote)}</blockquote>` : ''}
+    <div class="qmsg me">${esc(x.q)}</div>
+    <div class="qmsg ai"><div class="qans md">${qaMd(x.a)}</div>
+      <div class="qmerge">${x.merged ? `<span class="qdone">${icon('check')}${QA.kind === 'deck' ? L('已并入讲解', 'In the notes') : L('已并入解读', 'In the guide')}</span>` : ''}
+        <button class="btn sm ghost" data-qa="merge" data-turn="${i}" title="${L('把这段回答整理进上面的内容，先预览再保存', 'Edit this answer into the notes above; you see a preview first')}">${icon('plus')}${x.merged ? L('再并入一次', 'Add again') : into}</button></div></div></div>`).join('');
+  return `<div class="qth ${open ? '' : 'fold'} ${active ? 'active' : ''}" data-tid="${esc(t.id)}">
+    <button class="qth-head" data-qa="toggle">${active ? `<span class="qlive">${L('当前对话', 'Current chat')}</span>` : ''}${QA.kind === 'paper' ? `<span class="qpg">${L(`第 ${t.page} 页`, `p.${t.page}`)}</span>` : ''}
       <span class="qtitle">${esc(t.quote ? `“${t.quote.slice(0, 50)}${t.quote.length > 50 ? '…' : ''}” · ${first}` : first)}</span>
       ${t.turns.length > 1 ? `<span class="qcount">${L(`${t.turns.length} 轮`, `${t.turns.length} turns`)}</span>` : ''}<span class="qchev">${icon('right')}</span></button>
     <div class="qth-body">
       ${t.quote ? `<blockquote class="qquote">${esc(t.quote)}</blockquote>` : ''}
       ${turns}
       <div class="qfoot">
-        <button class="btn sm ghost" data-qa="reply">${icon('redo')}${L('继续问', 'Follow up')}</button>
+        ${active ? '' : `<button class="btn sm ghost" data-qa="reply">${icon('redo')}${L('回到这段对话', 'Continue this chat')}</button>`}
         <button class="btn sm ghost" data-qa="copy" title="${L('复制这段问答', 'Copy this Q&A')}">${icon('copy')}</button>
         <button class="btn sm ghost" data-qa="del" title="${L('删除这段对话', 'Delete this thread')}">${icon('trash')}</button>
         <span class="spacer"></span>
@@ -1453,32 +1735,40 @@ function qaThreadHTML(t, open) {
 function qaSection() {
   if (!QA.kind || !qaHost() || qaHost().id !== QA.id) return '';
   if (QA.kind === 'deck' && R.deck.example) return '';
-  const list = qaVisible();
-  // 默认展开最近两段，更早的折叠；手动点过的按手动的来
-  const recent = new Set([...list].sort((a, b) => b.at - a.at).slice(0, 2).map(t => t.id));
+  if (QA.kind === 'deck' && QA.quote && QA.quotePage !== R.cur) { QA.quote = ''; QA.quotePage = 0; }
+  const active = qaActive();
+  QA.shown = active ? active.id : null;
+  // 当前对话放在最下面、紧挨着输入框，一直展开；别的对话折叠在上面
+  const list = qaVisible().filter(t => t !== active);
   const here = body => QA.kind === 'paper' || qaPageOf(body) === R.cur;
   const s = qaHost().settings, web = ['web', 'outline'].includes(s?.provider || 'web');
-  if (QA.kind === 'deck' && QA.quote && QA.quotePage !== R.cur) { QA.quote = ''; QA.quotePage = 0; }
-  const reply = QA.reply && QA.threads.find(t => t.id === QA.reply);
-  const ph = QA.quote && !reply ? L('输入问题，或直接发送让 AI 解释这段', 'Ask about it, or just send to have it explained')
-    : reply ? L('接着问…', 'Ask a follow-up…')
+  const ph = QA.quote ? L('输入问题，或直接发送让 AI 解释这段', 'Ask about it, or just send to have it explained')
+    : active ? L('接着问（AI 记得这段对话）…', 'Ask a follow-up (the AI remembers this chat)…')
     : QA.kind === 'deck' ? L('就这一页提问，例如“这个公式怎么用？”', 'Ask about this slide, e.g. “When would I use this?”')
     : L('就正在看的这一页提问（会带上这页原文和 AI 解读）…', 'Ask about the page you are reading (its text and the guide go along)…');
+  const total = qaVisible().length;
+  const busyHTML = QA.busy && here(QA.busy.body) ? `<div class="qturn qbusy">${QA.busy.body.q ? `<div class="qmsg me">${esc(QA.busy.body.q)}</div>` : ''}
+      <div class="qmsg ai"><div class="skel" style="width:92%"></div><div class="skel" style="width:70%"></div><p class="muted small">${icon('spark')} ${L('AI 正在回答…', 'The AI is answering…')}</p></div></div>` : '';
+  const busyInActive = QA.busy && active && QA.busy.body.thread === active.id;
   return `<section class="qa" id="qa">
-    <h2>${icon('spark')}${L('追问', 'Ask the AI')} ${list.length ? `<small class="muted">${list.length}</small>` : ''}</h2>
-    ${list.map(t => qaThreadHTML(t, QA.fold[t.id] === undefined ? recent.has(t.id) : !QA.fold[t.id])).join('')}
-    ${!list.length && !QA.busy && !QA.pending && !QA.quote && !reply ? `<div class="qchips">${QA_SUGGEST()[QA.kind].map(q => `<button class="chip-btn" data-qa="chip">${esc(q)}</button>`).join('')}</div>` : ''}
-    ${QA.busy && here(QA.busy.body) ? `<div class="qth qbusy"><div class="qth-body">${QA.busy.body.q ? `<div class="qq">${esc(QA.busy.body.q)}</div>` : ''}
-      <div class="skel" style="width:92%"></div><div class="skel" style="width:78%"></div><p class="muted small">${icon('spark')} ${L('AI 正在回答…', 'The AI is answering…')}</p></div></div>` : ''}
+    <h2>${icon('spark')}${L('追问', 'Ask the AI')} ${total ? `<small class="muted">${total}</small>` : ''}</h2>
+    ${list.map(t => qaThreadHTML(t, QA.fold[t.id] === false, false)).join('')}
+    ${active ? qaThreadHTML(active, true, true).replace(/<div class="qfoot">/, (busyInActive ? busyHTML : '') + '<div class="qfoot">') : ''}
+    ${!total && !QA.busy && !QA.pending && !QA.quote ? `<div class="qchips">${QA_SUGGEST()[QA.kind].map(q => `<button class="chip-btn" data-qa="chip">${esc(q)}</button>`).join('')}</div>` : ''}
+    ${busyInActive ? '' : busyHTML}
     ${QA.pending && here(QA.pending.body) ? `<div class="qa-paste">
-      <p>${L('提问已复制（带上了这页的内容）。粘贴到 ChatGPT / Claude，再把回答粘贴到这里：', 'The question is copied with this page’s content. Paste it into ChatGPT or Claude, then paste the answer here:')}</p>
+      <p>${L('提问已复制（带上了这页的内容和这段对话）。粘贴到 ChatGPT / Claude，再把回答粘贴到这里：', 'The question is copied with this page’s content and the chat so far. Paste it into ChatGPT or Claude, then paste the answer here:')}</p>
       ${QA.pending.body.q ? `<div class="qq">${esc(QA.pending.body.q)}</div>` : ''}
       <textarea id="qaPaste" rows="5" placeholder="${L('把 AI 的回答粘贴到这里', 'Paste the AI’s answer here')}">${esc(QA.pending.text || '')}</textarea>
       <div class="row"><button class="btn sm ghost" data-qa="recopy">${icon('copy')}${L('再复制一次提问', 'Copy the question again')}</button><span class="spacer"></span>
         <button class="btn sm" data-qa="cancel">${L('取消', 'Cancel')}</button><button class="btn sm primary" data-qa="savepaste">${L('保存回答', 'Save answer')}</button></div></div>` : ''}
     <div class="qa-ask">
-      ${QA.quote && !reply ? `<div class="qchip"><span>${L('关于', 'About')}：“${esc(QA.quote.slice(0, 80))}${QA.quote.length > 80 ? '…' : ''}”${QA.kind === 'paper' && QA.quotePage ? ` · ${L(`第 ${QA.quotePage} 页`, `p.${QA.quotePage}`)}` : ''}</span><button class="x" data-qa="unquote" title="${L('去掉引用', 'Remove')}">${icon('x')}</button></div>` : ''}
-      ${reply ? `<div class="qchip"><span>${L('继续问', 'Following up')}：${esc((reply.turns[0]?.q || '').slice(0, 50))}</span><button class="x" data-qa="unreply" title="${L('改为新问题', 'Ask a new question instead')}">${icon('x')}</button></div>` : ''}
+      <div class="qa-mode">${active
+        ? `<span class="qchip live"><span>${icon('redo')}${L('继续这段对话', 'Continuing this chat')}${active.turns.length > 1 ? L(` · ${active.turns.length} 轮`, ` · ${active.turns.length} turns`) : ''}</span></span>
+           <button class="btn sm ghost" data-qa="new" title="${L('换个话题：另开一段对话，AI 不带上面的问答', 'Change topic: start a new chat without the questions above')}">${icon('plus')}${L('新对话', 'New chat')}</button>`
+        : (QA.fresh === qaCurPage() && QA.threads.some(t => t.page === qaCurPage())
+          ? `<span class="qchip"><span>${L('新对话', 'New chat')}</span><button class="x" data-qa="unfresh" title="${L('回到刚才的对话', 'Back to the last chat')}">${icon('x')}</button></span>` : '')}</div>
+      ${QA.quote ? `<div class="qchip"><span>${L('关于', 'About')}：“${esc(QA.quote.slice(0, 80))}${QA.quote.length > 80 ? '…' : ''}”${QA.kind === 'paper' && QA.quotePage ? ` · ${L(`第 ${QA.quotePage} 页`, `p.${QA.quotePage}`)}` : ''}</span><button class="x" data-qa="unquote" title="${L('去掉引用', 'Remove')}">${icon('x')}</button></div>` : ''}
       <div class="qa-box"><textarea id="qaIn" rows="2" placeholder="${esc(ph)}">${esc(QA.draft)}</textarea>
         <button class="btn primary sm" data-qa="send" title="${L('发送 (Enter)；换行用 Shift+Enter', 'Send (Enter); Shift+Enter for a new line')}">${icon('spark')}${L('问', 'Ask')}</button></div>
       <div class="qa-hint muted small">${web ? L('复制粘贴模式：点「问」会复制提问，粘贴到网页版 AI，再把回答贴回来。', 'Copy-paste mode: Ask copies the question for ChatGPT / Claude; paste the answer back here.')
@@ -1602,7 +1892,7 @@ function qaAskAbout(text, page) {
   hidePop();
   getSelection()?.removeAllRanges();
   QA.quote = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 3000);
-  QA.quotePage = page; QA.reply = null;
+  QA.quotePage = page;   // 选中的段落跟着当前对话一起发，AI 仍记得前面聊过什么；换话题点「新对话」
   if (QA.kind === 'deck') showTab('notes'); else pShowTab('brief');
   qaRefresh();
   const box = $('#qa .qa-ask');
@@ -1610,14 +1900,15 @@ function qaAskAbout(text, page) {
 }
 async function qaSend() {
   if (QA.busy) return toast(L('上一个问题还在回答中…', 'Still answering the last question…'));
-  const q = QA.draft.trim(), reply = QA.reply && QA.threads.find(t => t.id === QA.reply);
-  const quote = reply ? '' : QA.quote;
+  const q = QA.draft.trim(), quote = QA.quote;
+  // 用界面上显示的那段对话（QA.shown），避免翻页后接到别的对话上
+  const reply = QA.shown ? QA.threads.find(t => t.id === QA.shown) : qaActive();
   if (!q && !quote) { $('#qaIn')?.focus(); return toast(L('先写下你的问题', 'Type your question first')); }
-  const body = reply ? { thread: reply.id, q } : { page: QA.kind === 'deck' ? R.cur : (QA.quotePage || P.cur), q, quote };
+  const body = reply ? { thread: reply.id, q, quote } : { page: QA.kind === 'deck' ? R.cur : (QA.quotePage || P.cur), q, quote };
   const base = `qa/${QA.kind}/${encodeURIComponent(QA.id)}/`, key = QA.id;
   const s = await qaSettings();
-  const saved = { draft: QA.draft, quote: QA.quote, quotePage: QA.quotePage, reply: QA.reply };
-  const clear = () => Object.assign(QA, { draft: '', quote: '', quotePage: 0, reply: null });
+  const saved = { draft: QA.draft, quote: QA.quote, quotePage: QA.quotePage, reply: QA.reply, fresh: QA.fresh };
+  const clear = () => Object.assign(QA, { draft: '', quote: '', quotePage: 0 });
   if (['web', 'outline'].includes(s.provider || 'web')) {
     try {
       const r = await api(base + 'prompt', { method: 'POST', json: body });
@@ -1635,7 +1926,7 @@ async function qaSend() {
     pollJob(job.id, j => {
       if (j.status === 'running' || QA.id !== key) return;
       if (j.status !== 'done') return fail(srvMsg(j.message));
-      QA.busy = null; qaUpsert(j.result); qaRefresh();
+      QA.busy = null; qaUpsert(j.result); Object.assign(QA, { reply: j.result.id, fresh: false }); qaRefresh();
     }, 1500);
   } catch (e) { fail(e.message); }
 }
@@ -1645,7 +1936,7 @@ async function qaSavePaste() {
   if (!text) return toast(L('先把 AI 的回答粘贴进来', 'Paste the AI’s answer first'));
   try {
     const t = await api(`qa/${QA.kind}/${encodeURIComponent(QA.id)}/save`, { method: 'POST', json: { ...p.body, text } });
-    QA.pending = null; qaUpsert(t); qaRefresh(); toast(L('已保存', 'Saved'));
+    QA.pending = null; qaUpsert(t); Object.assign(QA, { reply: t.id, fresh: false }); qaRefresh(); toast(L('已保存', 'Saved'));
   } catch (e) { toast(e.message); }
 }
 document.addEventListener('click', async e => {
@@ -1657,9 +1948,10 @@ document.addEventListener('click', async e => {
     case 'merge': return qaMergeDialog(t, +b.dataset.turn);
     case 'toggle': QA.fold[t.id] = !th.classList.contains('fold'); th.classList.toggle('fold'); return;
     case 'reply':
-      QA.reply = t.id; qaRefresh();
+      Object.assign(QA, { reply: t.id, fresh: false }); qaRefresh();
       $('#qaIn')?.focus(); $('#qa .qa-ask')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return;
-    case 'unreply': QA.reply = null; qaRefresh(); return $('#qaIn')?.focus();
+    case 'new': Object.assign(QA, { reply: null, fresh: qaCurPage() }); qaRefresh(); return $('#qaIn')?.focus();
+    case 'unfresh': QA.fresh = false; qaRefresh(); return $('#qaIn')?.focus();
     case 'unquote': QA.quote = ''; QA.quotePage = 0; qaRefresh(); return $('#qaIn')?.focus();
     case 'copy':
       await copyText((t.quote ? `> ${t.quote}\n\n` : '') + t.turns.map(x => `Q: ${x.q}\n\n${x.a}`).join('\n\n---\n\n'));
@@ -2042,6 +2334,7 @@ async function openQuiz(id, n, f) {
         <div class="qfilters" id="qfilters"></div>
         <div class="qgrid" id="qgrid"></div>
         <div class="qside-foot">
+          <button class="btn sm ghost" id="sumBtn">${icon('check')}${L('成绩单', 'Results')}</button>
           <button class="btn sm ghost" id="redoWrong">${icon('redo')}${L('重做错题', 'Redo wrong')}</button>
           <button class="btn sm ghost danger" id="resetAll">${icon('trash')}${L('清空记录', 'Clear answers')}</button>
         </div>
@@ -2080,11 +2373,13 @@ async function openQuiz(id, n, f) {
     QZ.ans = {}; QZ.filter = 'all'; store.set('quiz.filter', 'all'); gotoQ(0);
   };
   $('#qmain').addEventListener('click', onQuizClick);
+  $('#sumBtn').onclick = () => quizSummary();
 
   const onKey = e => {
     if (e.target.closest('input, textarea, select, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     if (k === 'Escape') return hidePop();
+    if (QZ.view !== 'q') { if (k === 'Enter' && QZ.view === 'intro') { e.preventDefault(); gotoQ(QZ.idx); } return; }
     const q = qs[QZ.idx];
     const pick = /^[1-8]$/.test(k) ? +k - 1 : LET.indexOf(k.toUpperCase());
     if (k.length === 1 && pick >= 0 && pick < q.opts.length && QZ.ans[q.n] == null) { answer(pick); return; }
@@ -2094,7 +2389,8 @@ async function openQuiz(id, n, f) {
   };
   document.addEventListener('keydown', onKey);
   cleanup = () => { document.removeEventListener('keydown', onKey); QZ = null; };
-  gotoQ(QZ.idx, true);
+  if (!n && !Object.keys(QZ.ans).length) { renderSide(); renderIntro(); }
+  else gotoQ(QZ.idx, true);
 }
 
 const everWrong = q => (QZ.prog[q.n]?.wrong || 0) > 0;
@@ -2115,12 +2411,19 @@ function step(d) {
   let pos = vis.indexOf(QZ.idx);
   if (pos < 0) pos = d > 0 ? -1 : vis.length;   // 当前题已被筛掉：从附近继续
   const next = vis[pos + d];
-  if (next == null) return toast(d > 0 ? L('已经是最后一题', 'This is the last question') : L('已经是第一题', 'This is the first question'));
+  if (next == null) {
+    if (d < 0) return toast(L('已经是第一题', 'This is the first question'));
+    const todo = QZ.quiz.questions.findIndex(q => QZ.ans[q.n] == null);
+    if (todo < 0) return quizSummary();
+    return toast(L(`还有 ${quizStats(QZ.quiz.questions, QZ.ans).todo} 题没做`, `${quizStats(QZ.quiz.questions, QZ.ans).todo} questions still to do`),
+      { label: L('去做', 'Go'), fn: () => gotoQ(todo) });
+  }
   gotoQ(next);
 }
 function gotoQ(i, first) {
   if (!QZ) return;
   QZ.idx = Math.max(0, Math.min(QZ.quiz.questions.length - 1, i));
+  QZ.view = 'q';
   const q = QZ.quiz.questions[QZ.idx];
   const h = `#/quiz/${encodeURIComponent(QZ.id)}/${q.n}`;
   if (location.hash !== h) history.replaceState(null, '', h);
@@ -2202,7 +2505,11 @@ function renderQuestion() {
     : `<div class="verdict bad">${icon('x')}<b>${L('回答错误', 'Wrong')}</b><span>${L(`你选了 ${LET[a]}，正确答案是 ${LET[q.ans]}`, `You chose ${LET[a]}; the answer is ${LET[q.ans]}`)}${rec.wrong > 1 ? L(` · 累计错 ${rec.wrong} 次`, ` · wrong ${rec.wrong}× in total`) : ''}</span></div>`;
   const expEn = q.exp_en || q.why;
   const total = quiz.questions.length;
-  el.innerHTML = `<article class="qcard">
+  const lastTodo = done && !quiz.questions.some(x => QZ.ans[x.n] == null);
+  const st = quizStats(quiz.questions, QZ.ans);
+  el.innerHTML = `<article class="qcard ${QZ.just === q.n ? 'just' : 'enter'}">
+    <div class="qtrack" title="${L(`已做 ${st.right + st.wrong} / ${total}`, `${st.right + st.wrong} of ${total} done`)}">${quiz.questions.map((x, i) => {
+      const v = QZ.ans[x.n]; return `<i class="${v == null ? '' : v === x.ans ? 'ok' : 'bad'} ${i === QZ.idx ? 'on' : ''}"></i>`; }).join('')}</div>
     <div class="kicker"><span class="num">${pad2(q.n)}</span><span class="of">/ ${total}</span>
       <span class="qch-tag">Ch.${esc(q.chapter)} · ${esc(ch.title || '')}</span>${rec.wrong ? `<span class="weak-tag" title="${L('做错过的题', 'You got this wrong before')}">${L('曾错', 'Ever wrong')} ${rec.wrong}</span>` : ''}</div>
     <h1 class="qtext">${esc(q.q)}</h1>
@@ -2223,10 +2530,72 @@ function renderQuestion() {
       <button class="btn" data-act="prev">${icon('left')}${L('上一题', 'Previous')}</button>
       ${done ? `<button class="btn ghost sm" data-act="redo">${icon('redo')}${L('重做这题', 'Redo')}</button>` : `${deckLink ? `<button class="btn ghost sm" data-act="deck">${icon('book')}${L('先看课件', 'See the slide first')}</button>` : ''}`}
       <span class="spacer"></span>
-      <button class="btn ${done ? 'primary' : ''}" data-act="next">${L('下一题', 'Next')}${icon('right')}</button>
+      ${lastTodo ? `<button class="btn primary" data-act="summary">${icon('check')}${L('看成绩单', 'See results')}</button>`
+        : `<button class="btn ${done ? 'primary' : ''}" data-act="next">${L('下一题', 'Next')}${icon('right')}</button>`}
     </div>
   </article>`;
   fillTermCells(el);
+  QZ.just = null;
+}
+
+// 开始页：题量、章节、上次的成绩
+function renderIntro() {
+  const el = $('#qmain'); if (!el || !QZ) return;
+  QZ.view = 'intro';
+  const { quiz } = QZ, qs = quiz.questions;
+  const chs = Object.entries(quiz.chapters).map(([k, c]) => `<li><span class="qch-tag">Ch.${esc(k)}</span>${esc(chTitle(c).replace(/^.*?·\s*/, ''))}<em>${L(`${qs.filter(q => q.chapter === k).length} 题`, pl(qs.filter(q => q.chapter === k).length, 'question'))}</em></li>`).join('');
+  const weak = qs.filter(everWrong).length;
+  el.innerHTML = `<article class="qcard qintro enter">
+    <span class="qi-badge">${icon('spark')}</span>
+    <h1>${esc(quiz.title)}</h1>
+    <p class="muted">${L(`${qs.length} 道选择题 · 大约 ${Math.max(1, Math.round(qs.length * 0.6))} 分钟`, `${pl(qs.length, 'question')} · about ${Math.max(1, Math.round(qs.length * 0.6))} min`)}${weak ? L(` · 之前错过 ${weak} 题`, ` · ${weak} got wrong before`) : ''}</p>
+    ${chs ? `<ul class="qi-chs">${chs}</ul>` : ''}
+    <div class="qi-how">
+      <span><kbd>A</kbd>–<kbd>D</kbd> ${L('作答', 'answer')}</span><span><kbd>←</kbd><kbd>→</kbd> ${L('换题', 'move')}</span><span><kbd>Enter</kbd> ${L('下一题', 'next')}</span>
+    </div>
+    <button class="btn primary lg" data-act="start">${L('开始答题', 'Start')}${icon('right')}</button>
+  </article>`;
+}
+
+// 成绩单：总分、每章、错题回顾
+function quizSummary() {
+  const el = $('#qmain'); if (!el || !QZ) return;
+  QZ.view = 'sum';
+  hidePop();
+  const { quiz, ans } = QZ, qs = quiz.questions, s = quizStats(qs, ans), done = s.right + s.wrong;
+  const pct = done ? Math.round(s.right / done * 100) : 0;
+  const R0 = 52, C = 2 * Math.PI * R0;
+  const say = !done ? L('还没开始做题', 'No answers yet') : pct >= 90 ? L('非常扎实！', 'Excellent!') : pct >= 75 ? L('掌握得不错', 'Good work') : pct >= 60 ? L('及格了，再看看错题', 'A pass. Review the ones you missed') : L('先回课件把错题对应的页再读一遍', 'Go back to the slides for the ones you missed');
+  const wrong = qs.map((q, i) => [q, i]).filter(([q]) => ans[q.n] != null && ans[q.n] !== q.ans);
+  const chRows = Object.entries(quiz.chapters).map(([k, c]) => {
+    const cs = quizStats(qs.filter(q => q.chapter === k), ans), w = x => (cs.total ? x / cs.total * 100 : 0) + '%';
+    return `<div class="qch"><span>Ch.${esc(k)} ${esc(chTitle(c).replace(/^.*?·\s*/, ''))}</span><span class="stack"><i class="ok" style="width:${w(cs.right)}"></i><i class="bad" style="width:${w(cs.wrong)}"></i></span><em>${cs.right}/${cs.total}</em></div>`;
+  }).join('');
+  el.innerHTML = `<article class="qcard qsum enter">
+    <div class="qs-top">
+      <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="${R0}" class="bg"/><circle cx="60" cy="60" r="${R0}" class="fg ${pct >= 60 ? 'ok' : 'bad'}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct / 100)}"/>
+        <text x="60" y="58" text-anchor="middle" class="pct">${done ? pct + '%' : '—'}</text><text x="60" y="78" text-anchor="middle" class="lbl">${L('正确率', 'accuracy')}</text></svg>
+      <div><h1>${say}</h1>
+        <p class="qs-nums"><b class="ok">${s.right}</b> ${L('对', 'right')} · <b class="bad">${s.wrong}</b> ${L('错', 'wrong')}${s.todo ? ` · <b>${s.todo}</b> ${L('未做', 'to do')}` : ''} · ${L(`共 ${s.total} 题`, `${s.total} in total`)}</p>
+        <div class="row wrap">
+          ${wrong.length ? `<button class="btn primary" data-act="redowrong">${icon('redo')}${L(`重做 ${wrong.length} 道错题`, `Redo ${wrong.length} wrong`)}</button>` : ''}
+          ${s.todo ? `<button class="btn ${wrong.length ? '' : 'primary'}" data-act="todo">${L('继续做没做的题', 'Finish the rest')}${icon('right')}</button>` : ''}
+          <button class="btn ghost" data-act="again">${icon('redo')}${L('全部重来', 'Start over')}</button>
+          <a class="btn ghost" href="#/quizzes">${L('返回题库', 'All quizzes')}</a>
+        </div></div>
+    </div>
+    ${chRows ? `<h2>${L('各章节', 'By chapter')}</h2><div class="qs-chs">${chRows}</div>` : ''}
+    ${wrong.length ? `<h2>${L('错题回顾', 'Review what you missed')}</h2><ol class="qs-wrong">${wrong.map(([q, i]) => {
+      const zh = LANG === 'zh';
+      const exp = zh ? (q.exp_zh || q.exp_en || q.why) : (q.exp_en || q.why || q.exp_zh);
+      return `<li><button class="qs-q" data-act="goto" data-qi="${i}"><span class="num">${pad2(q.n)}</span>${esc(zh && q.q_zh ? q.q_zh : q.q)}</button>
+        <div class="qs-ans"><span class="bad">${icon('x')}${LET[ans[q.n]]}. ${esc((zh && q.opts_zh?.[ans[q.n]]) || q.opts[ans[q.n]])}</span>
+          <span class="ok">${icon('check')}${LET[q.ans]}. ${esc((zh && q.opts_zh?.[q.ans]) || q.opts[q.ans])}</span></div>
+        ${exp ? `<p class="muted">${esc(exp)}</p>` : ''}</li>`;
+    }).join('')}</ol>` : done ? `<p class="qs-clean">${icon('check')}${L('没有错题。', 'Nothing wrong.')}</p>` : ''}
+  </article>`;
+  el.scrollTop = 0;
+  $$('#qgrid [data-qi]').forEach(b => b.classList.remove('on'));
 }
 
 function slideNoteHTML(n, page) {
@@ -2246,6 +2615,7 @@ function answer(i) {
   const rec = QZ.prog[q.n] = QZ.prog[q.n] || { tries: 0, wrong: 0 };
   rec.tries++; if (i !== q.ans) rec.wrong++;
   saveAnswer(q.n, i);
+  QZ.just = q.n;
   renderSide(); renderQuestion();
   $('.explain')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
@@ -2279,6 +2649,12 @@ async function onQuizClick(e) {
   switch (b.dataset.act) {
     case 'prev': return step(-1);
     case 'next': return step(1);
+    case 'start': return gotoQ(QZ.idx);
+    case 'summary': return quizSummary();
+    case 'goto': return gotoQ(+b.dataset.qi);
+    case 'redowrong': return $('#redoWrong').click();
+    case 'again': return $('#resetAll').click();
+    case 'todo': { const i = QZ.quiz.questions.findIndex(x => QZ.ans[x.n] == null); return gotoQ(i < 0 ? 0 : i); }
     case 'redo': delete QZ.ans[q.n]; saveAnswer(q.n, null); renderSide(); return renderQuestion();
     case 'deck': {
       const ch = QZ.quiz.chapters[q.chapter];
@@ -2390,7 +2766,7 @@ function srcEntry(w) {
 }
 
 /* ================================================================ 单词本：数据 */
-let VOCAB = null, vocabLoading = null;
+let VOCAB = null, vocabLoading = null, VLOG = {};
 const vkey = w => String(w || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const findWord = w => (VOCAB || []).find(v => vkey(v.w) === vkey(w));
 const inVocab = w => !!findWord(w);
@@ -2413,17 +2789,17 @@ async function loadVocab(force) {
   if (!vocabLoading) vocabLoading = (async () => {
     await migrateVocab();
     const r = await api('vocab');
-    VOCAB = r.words; VSTAT = r.stats;
+    VOCAB = r.words; VSTAT = r.stats; VLOG = r.log || {};
     return VOCAB;
   })().finally(() => { vocabLoading = null; });
   return vocabLoading;
 }
 function localStats() {
-  const now = Date.now() / 1000, st = { total: VOCAB.length, due: 0, new: 0, learning: 0, mastered: 0 };
+  const st = { ...(VSTAT || {}), total: VOCAB.length, due: 0, new: 0, learning: 0, mastered: 0 };
   for (const v of VOCAB) {
-    const s = v.srs || {};
-    if ((s.due || 0) <= now) st.due++;
-    if (!s.reps) st.new++; else if ((s.level || 0) >= 5) st.mastered++; else st.learning++;
+    const k = statusOf(v);
+    st[k]++;
+    if (k !== 'new' && isDue(v)) st.due++;
   }
   return (VSTAT = st);
 }
@@ -2463,31 +2839,55 @@ async function patchWord(w, patch) {
   putLocal(v); return v;
 }
 
-const srsOf = v => v.srs || { level: 0, due: 0, reps: 0, lapses: 0 };
-const isDue = v => (srsOf(v).due || 0) <= Date.now() / 1000;
+const srsOf = v => v.srs || { state: 'new', level: 0, due: 0, reps: 0, lapses: 0 };
+const isNew = v => (srsOf(v).state || (srsOf(v).reps ? 'review' : 'new')) === 'new';
+const isDue = v => !isNew(v) && (srsOf(v).due || 0) <= Date.now() / 1000;
 function statusOf(v) {
   const s = srsOf(v);
-  if (!s.reps) return 'new';
-  return s.level >= 5 ? 'mastered' : 'learning';
+  if (isNew(v)) return 'new';
+  return s.state === 'review' && (s.level || 0) >= 5 ? 'mastered' : 'learning';
 }
 function fmtDays(d) {
   if (d < 1 / 24) return Math.max(1, Math.round(d * 1440)) + L(' 分钟', ' min');
   if (d < 1) return Math.round(d * 24) + L(' 小时', ' h');
   if (d < 30) { const n = Math.round(d); return n + L(' 天', n === 1 ? ' day' : ' days'); }
-  const n = Math.round(d / 30); return n + L(' 个月', n === 1 ? ' month' : ' months');
+  if (d < 365) { const n = Math.round(d / 30); return n + L(' 个月', n === 1 ? ' month' : ' months'); }
+  const n = +(d / 365).toFixed(1); return n + L(' 年', n === 1 ? ' year' : ' years');
 }
 function dueText(v) {
   const s = srsOf(v), d = ((s.due || 0) - Date.now() / 1000) / DAY;
-  if (!s.reps) return L('新词', 'New');
+  if (isNew(v)) return L('新词', 'New');
   if (d <= 0) return L('今天复习', 'Due today');
   return L(fmtDays(d) + '后', 'in ' + fmtDays(d));
 }
-// 与 userdata.review_word 保持一致
+// 四个评分的下次间隔（天）：服务器用 FSRS 算好放在 v.next 里（秒）
 function nextInterval(v, grade) {
-  const lvl = srsOf(v).level || 0;
-  if (grade === 'again') return 10 / 1440;
-  if (grade === 'hard') return Math.max(0.5, SRS_DAYS[Math.max(1, lvl)] / 2);
-  return SRS_DAYS[Math.min(SRS_DAYS.length - 1, lvl + (grade === 'good' ? 1 : 2))];
+  if (v.next?.[grade] != null) return v.next[grade] / DAY;
+  return { again: 1 / 1440, hard: 6 / 1440, good: 10 / 1440, easy: 7 }[grade];
+}
+// 每天的新词上限和复习目标（存在浏览器里）
+const vbNewPerDay = () => +store.get('vb.newPerDay', 15);
+const vbGoal = () => +store.get('vb.goal', 30);
+const dayKey = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const todayLog = () => VLOG[dayKey()] || { n: 0, new: 0, again: 0 };
+function vbStreak() {
+  let n = 0, t = Date.now();
+  if (!VLOG[dayKey(t)]?.n) t -= DAY * 1000;
+  while (VLOG[dayKey(t)]?.n) { n++; t -= DAY * 1000; }
+  return n;
+}
+// 今天的学习队列：到期的复习 + 今天还能学的新词（老的先学），新词穿插在复习里
+function studyQueue(pool) {
+  const due = pool.filter(isDue).sort((a, b) => (srsOf(a).due || 0) - (srsOf(b).due || 0));
+  const room = Math.max(0, vbNewPerDay() - todayLog().new);
+  const fresh = pool.filter(isNew).sort((a, b) => (a.added || 0) - (b.added || 0)).slice(0, room);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < due.length || j < fresh.length) {
+    for (let k = 0; k < 3 && i < due.length; k++) out.push(due[i++]);
+    if (j < fresh.length) out.push(fresh[j++]);
+  }
+  return out;
 }
 function levelDots(v) {
   const l = srsOf(v).level || 0;
@@ -2529,19 +2929,19 @@ async function showVocab(course) {
   document.body.classList.remove('reading');
   document.title = L('单词本', 'Word book') + ' · ' + APP();
   const qs = new URLSearchParams(location.hash.split('?')[1] || '');
-  VB = { course: course || '', q: qs.get('q') || '', st: store.get('vb.st', 'all'), sort: store.get('vb.sort', 'new') };
+  VB = { course: course || '', q: qs.get('q') || '', st: store.get('vb.st', 'all'), sort: store.get('vb.sort', 'new'), sel: null };
   $('#app').innerHTML = pageBar('vocab') + `
     <main class="lib vb">
       <div class="lib-head">
-        <div><h1>${L('单词本', 'Word book')}</h1><p>${L('读课件、做题时收藏的词都在这里，记着出处。按遗忘曲线安排复习：忘了的词很快再见，记住的词间隔越来越长。', 'Every word you saved from slides and quizzes, with where it came from. Reviews follow a forgetting curve: forgotten words come back soon, known words less and less often.')}</p></div>
-        <div class="row"><button class="btn" id="vFill" style="display:none"></button><button class="btn" id="vExport">${icon('copy')}${L('复制给 AI', 'Copy for AI')}</button><button class="btn" id="vCsv">${L('导出 CSV', 'Export CSV')}</button></div>
+        <div><h1>${L('单词本', 'Word book')}</h1><p>${L('读课件、做题时收藏的词都在这里，记着出处。用 FSRS 记忆模型安排复习：没记牢的词很快再见，记牢的词间隔越来越长；可以用闪卡、拼写、选择三种方式练。', 'Every word you saved from slides and quizzes, with where it came from. Reviews are scheduled with the FSRS memory model: shaky words come back soon, solid ones less and less often. Practise with flashcards, spelling or multiple choice.')}</p></div>
+        <div class="row"><button class="btn" id="vFill" style="display:none"></button><button class="btn" id="vSel">${icon('check')}${L('批量管理', 'Select')}</button><button class="btn" id="vExport">${icon('copy')}${L('复制给 AI', 'Copy for AI')}</button><button class="btn" id="vCsv">${L('导出 CSV', 'Export CSV')}</button></div>
       </div>
       <div class="vb-hero" id="vHero"></div>
       <div class="vb-tools">
         <input type="search" id="vQ" placeholder="${L('搜索单词、释义、备注、标签…', 'Search words, definitions, notes, tags…')}" value="${esc(VB.q)}">
         <select id="vCourse"></select>
         <div class="seg" id="vSt"></div>
-        <select id="vSort">${[['new', L('最近加入', 'Recently added')], ['az', L('字母顺序', 'A–Z')], ['lapse', L('最常忘记', 'Most forgotten')], ['due', L('下次复习', 'Next review')]].map(([k, l]) => `<option value="${k}" ${VB.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select id="vSort">${[['new', L('最近加入', 'Recently added')], ['az', L('字母顺序', 'A–Z')], ['lapse', L('最常忘记', 'Most forgotten')], ['hard', L('最难', 'Hardest')], ['due', L('下次复习', 'Next review')]].map(([k, l]) => `<option value="${k}" ${VB.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       </div>
       <div id="vList"><div class="skel h"></div></div>
     </main>`;
@@ -2556,7 +2956,13 @@ async function showVocab(course) {
   $('#vExport').onclick = () => copyExport('vocab/export', L('单词本', 'the word book'));
   $('#vCsv').onclick = exportCsv;
   $('#vFill').onclick = fillMissing;
+  $('#vSel').onclick = () => { VB.sel = VB.sel ? null : new Set(); $('#vSel').classList.toggle('on', !!VB.sel); renderVocabList(); };
+  $('#vHero').addEventListener('change', e => {
+    if (e.target.id === 'vNew') { store.set('vb.newPerDay', +e.target.value); renderVocabPage(); }
+    if (e.target.id === 'vGoal') { store.set('vb.goal', +e.target.value); renderVocabPage(); }
+  });
   $('#vList').addEventListener('click', onVocabClick);
+  $('#vList').addEventListener('change', e => { if (e.target.id === 'vbMove' && e.target.value !== '__') { const c = e.target.value || null; e.target.value = '__'; vbBulk('move', c); } });
   renderVocabPage();
   refreshNav('vocab');
   api('vocab/where').then(w => { if (VB) { VB.where = w; renderVocabList(); } }).catch(() => {});
@@ -2587,19 +2993,46 @@ function renderVocabPage() {
   const cnt = k => words.filter(v => statusOf(v) === k).length;
   const lapse = words.filter(v => (srsOf(v).lapses || 0) >= 2).length;
   const cq = VB.course ? `course=${encodeURIComponent(VB.course)}&` : '';
+  const queue = studyQueue(words), newToday = queue.filter(isNew).length;
+  const t = todayLog(), goal = vbGoal(), streak = vbStreak();
   $('#vHero').innerHTML = `
-    <div class="vb-due"><b>${due}</b><span>${L('今天要复习', 'due today')}</span></div>
-    <div class="qnums sm"><div><b>${words.length}</b><span>${L('总数', 'Total')}</span></div><div><b>${cnt('new')}</b><span>${L('新词', 'New')}</span></div>
-      <div><b>${cnt('learning')}</b><span>${L('学习中', 'Learning')}</span></div><div><b class="ok">${cnt('mastered')}</b><span>${L('已掌握', 'Mastered')}</span></div></div>
-    <span class="spacer"></span>
-    <div class="row">${due ? `<a class="btn primary" href="#/vocab/review?${cq}">${icon('cards')}${L(`开始复习 ${due} 个`, `Review ${due} now`)}</a>` : `<span class="muted">${L('今天的复习做完了 ✓', 'All done for today ✓')}</span>`}
-      ${words.length ? `<a class="btn" href="#/vocab/review?${cq}all=1" title="${L('不管有没有到期，全部过一遍（考前突击）', 'Go through every word, due or not (exam cramming)')}">${L('全部过一遍', 'Review all')}</a>` : ''}</div>`;
+    <div class="vb-today">
+      <div class="vb-due"><b>${queue.length}</b><span>${L('今天要学', 'to study today')}</span>
+        <small>${L(`复习 ${due} · 新词 ${newToday}`, `${due} reviews · ${newToday} new`)}</small></div>
+      <div class="vb-goal">
+        <div class="row"><span>${L(`今天已复习 ${t.n} 次`, `${t.n} reviews today`)}</span><span class="spacer"></span>${streak ? `<span class="streak" title="${L('连续每天都复习的天数', 'Days in a row with reviews')}">🔥 ${L(`连续 ${streak} 天`, `${streak}-day streak`)}</span>` : ''}</div>
+        <span class="meter"><i style="width:${Math.min(100, t.n / goal * 100)}%"></i></span>
+        <div class="vb-set"><label>${L('每天新词', 'New per day')} <select id="vNew">${[5, 10, 15, 20, 30, 50].map(n => `<option ${n === vbNewPerDay() ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label>${L('每天目标', 'Daily goal')} <select id="vGoal">${[10, 20, 30, 50, 100].map(n => `<option ${n === goal ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      </div>
+      <div class="row vb-go">${queue.length ? `<a class="btn primary" href="#/vocab/review?${cq}">${icon('cards')}${L(`开始学习 ${queue.length} 个`, `Study ${queue.length} now`)}</a>` : `<span class="muted">${L('今天的任务完成了 ✓', 'All done for today ✓')}</span>`}
+        ${words.length ? `<a class="btn" href="#/vocab/review?${cq}all=1" title="${L('不管有没有到期，全部过一遍（考前突击）', 'Go through every word, due or not (exam cramming)')}">${L('全部过一遍', 'Review all')}</a>` : ''}</div>
+    </div>
+    <div class="vb-side">
+      <div class="qnums sm"><div><b>${words.length}</b><span>${L('总数', 'Total')}</span></div><div><b>${cnt('new')}</b><span>${L('新词', 'New')}</span></div>
+        <div><b>${cnt('learning')}</b><span>${L('学习中', 'Learning')}</span></div><div><b class="ok">${cnt('mastered')}</b><span>${L('已掌握', 'Mastered')}</span></div></div>
+      ${heatmapHTML()}
+    </div>`;
   const sb = (k, l, c) => `<button data-st="${k}" class="${VB.st === k ? 'on' : ''}">${l}<span>${c}</span></button>`;
   $('#vSt').innerHTML = sb('all', L('全部', 'All'), words.length) + sb('due', L('待复习', 'Due'), due) + sb('new', L('新词', 'New'), cnt('new')) + sb('learning', L('学习中', 'Learning'), cnt('learning')) + sb('mastered', L('已掌握', 'Mastered'), cnt('mastered')) + sb('lapse', L('易忘', 'Often forgotten'), lapse);
   // 有词缺当前语言的释义：给一个一键补全
   const miss = missingWords().length, fb = $('#vFill');
   if (fb) { fb.style.display = miss ? '' : 'none'; fb.innerHTML = `${icon('spark')}${L(`补全中文释义 ${miss}`, `Add English definitions (${miss})`)}`; }
   renderVocabList();
+}
+// 最近 18 周每天复习了多少次（像 GitHub 的贡献图）
+function heatmapHTML() {
+  const weeks = 18, today = new Date(); today.setHours(12, 0, 0, 0);
+  const start = new Date(today); start.setDate(start.getDate() - (weeks * 7 - 1));
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));     // 从周一开始
+  const cells = [];
+  for (let d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) {
+    const k = dayKey(d.getTime()), n = VLOG[k]?.n || 0;
+    const lv = !n ? 0 : n < 10 ? 1 : n < 25 ? 2 : n < 50 ? 3 : 4;
+    cells.push(`<i class="h${lv}" title="${k}${n ? L(` · 复习 ${n} 次`, ` · ${n} reviews`) : ''}"></i>`);
+  }
+  const total = Object.values(VLOG).reduce((a, x) => a + (x.n || 0), 0);
+  return `<div class="heat"><div class="heat-grid">${cells.join('')}</div><small class="muted">${L(`累计复习 ${total} 次`, `${total} reviews in total`)}</small></div>`;
 }
 const missingWords = () => (VOCAB || []).filter(v => LANG === 'en' ? !v.d : !v.m);
 async function fillMissing() {
@@ -2630,6 +3063,7 @@ function filteredWords() {
     new: (a, b) => (b.added || 0) - (a.added || 0),
     az: (a, b) => a.w.localeCompare(b.w, 'en', { sensitivity: 'base' }),
     lapse: (a, b) => (srsOf(b).lapses || 0) - (srsOf(a).lapses || 0) || (srsOf(a).level || 0) - (srsOf(b).level || 0),
+    hard: (a, b) => (srsOf(b).difficulty || 0) - (srsOf(a).difficulty || 0) || (srsOf(b).lapses || 0) - (srsOf(a).lapses || 0),
     due: (a, b) => (srsOf(a).due || 0) - (srsOf(b).due || 0),
   }[VB.sort];
   return list.sort(by);
@@ -2643,10 +3077,17 @@ function renderVocabList() {
   }
   if (!list.length) { el.innerHTML = `<p class="muted center">${L('没有符合条件的单词。', 'No words match.')}</p>`; return; }
   const cname = id => NAMES.courses.find(c => c.id === id);
-  el.innerHTML = list.map(v => {
+  const sel = VB.sel;
+  el.classList.toggle('selecting', !!sel);
+  el.innerHTML = (sel ? `<div class="vb-bulk"><label class="check"><input type="checkbox" id="vAll" ${list.length && list.every(v => sel.has(v.w)) ? 'checked' : ''}><span>${L(`全选（${list.length}）`, `All (${list.length})`)}</span></label>
+      <b>${L(`已选 ${sel.size} 个`, `${sel.size} selected`)}</b><span class="spacer"></span>
+      <select id="vbMove" ${sel.size ? '' : 'disabled'}><option value="__">${L('移到课程…', 'Move to…')}</option>${courseOptions(NAMES.courses, '__none__')}</select>
+      <button class="btn sm" id="vbReset" ${sel.size ? '' : 'disabled'}>${icon('redo')}${L('重新学', 'Relearn')}</button>
+      <button class="btn sm danger ghost" id="vbDel" ${sel.size ? '' : 'disabled'}>${icon('trash')}${L('删除', 'Delete')}</button></div>` : '') + list.map(v => {
     const s = srsOf(v), c = cname(v.course);
     const ctx = (v.src || []).find(x => x.ctx)?.ctx;
-    return `<article class="vcard ${isDue(v) ? 'due' : ''}" data-w="${esc(v.w)}">
+    return `<article class="vcard ${isDue(v) ? 'due' : ''} ${sel?.has(v.w) ? 'picked' : ''}" data-w="${esc(v.w)}">
+      ${sel ? `<input type="checkbox" class="vpick" ${sel.has(v.w) ? 'checked' : ''}>` : ''}
       <div class="vc-main">
         <div class="vc-w"><b>${esc(v.w)}</b>${v.uk ? `<span class="ph">/${esc(v.uk)}/</span>` : ''}
           <button class="ibtn" data-v="say" title="${L('英式发音', 'British pronunciation')}">${icon('speak')}</button></div>
@@ -2658,13 +3099,33 @@ function renderVocabList() {
       <div class="vc-side">
         ${levelDots(v)}
         <small class="${isDue(v) ? 'duet' : 'muted'}">${dueText(v)}${s.lapses ? L(` · 忘过 ${s.lapses} 次`, ` · forgotten ${s.lapses}×`) : ''}</small>
+        ${s.stability && !isNew(v) ? `<small class="muted" title="${L('FSRS 记忆稳定性：大约这么久后还有 90% 把握记得', 'FSRS stability: after about this long you still have a 90% chance of remembering')}">${L('记忆', 'Memory')} ${fmtDays(s.stability)} · ${L('难度', 'difficulty')} ${(+s.difficulty || 0).toFixed(1)}</small>` : ''}
         <div class="row"><button class="btn sm ghost" data-v="edit">${icon('edit')}${L('编辑', 'Edit')}</button><button class="ibtn" data-v="del" title="${L('删除', 'Delete')}">${icon('trash')}</button></div>
       </div></article>`;
   }).join('');
 }
+async function vbBulk(action, course) {
+  const words = [...VB.sel];
+  if (action === 'delete' && !confirm(L(`删除选中的 ${words.length} 个词？复习记录也会一起删除。`, `Delete ${words.length} words? Their review history goes too.`))) return;
+  if (action === 'reset' && !confirm(L(`把 ${words.length} 个词当成新词重新学？之前的复习记录会清空。`, `Relearn ${words.length} words from scratch? Their review history is cleared.`))) return;
+  try {
+    const r = await api('vocab/bulk', { method: 'POST', json: { action, words, course } });
+    VB.sel = new Set();
+    await loadVocab(true); updateCount(); renderVocabPage();
+    toast(L(`已处理 ${r.done} 个词`, `${r.done} words updated`));
+  } catch (e) { toast(e.message); }
+}
 async function onVocabClick(e) {
   const a = e.target.closest('a[data-back]');
   if (a) { setBack(L('回到单词本', 'Back to words')); return; }
+  if (VB.sel) {
+    if (e.target.id === 'vAll') { const list = filteredWords(); e.target.checked ? list.forEach(v => VB.sel.add(v.w)) : VB.sel.clear(); return renderVocabList(); }
+    if (e.target.id === 'vbReset') return vbBulk('reset');
+    if (e.target.id === 'vbDel') return vbBulk('delete');
+    if (e.target.closest('.vb-bulk')) return;
+    const card = e.target.closest('[data-w]');
+    if (card && !e.target.closest('[data-v], a')) { const w = card.dataset.w; VB.sel.has(w) ? VB.sel.delete(w) : VB.sel.add(w); return renderVocabList(); }
+  }
   const b = e.target.closest('[data-v]'); if (!b) return;
   const w = b.closest('[data-w]').dataset.w, v = findWord(w);
   if (b.dataset.v === 'say') return speak(w);
@@ -2730,8 +3191,12 @@ function exportCsv() {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/* ================================================================ 复习（闪卡） */
+/* ================================================================ 复习：闪卡 / 拼写 / 选择 */
+// 排期用 FSRS（服务器算）。三种练法都落到同一个评分：忘了 / 模糊 / 认识 / 太简单
 let RV = null;
+const RV_MODES = () => [['flash', L('闪卡', 'Flashcards'), L('看词回想意思，自己打分', 'See the word, recall it, grade yourself')],
+  ['spell', L('拼写', 'Spelling'), L('看释义、听发音，拼出单词', 'Read the meaning, hear it, type the word')],
+  ['choice', L('选择', 'Choice'), L('四选一选出正确释义', 'Pick the right meaning of four')]];
 async function openReview(course, all) {
   document.body.classList.remove('reading');
   document.title = L('复习单词', 'Review') + ' · ' + APP();
@@ -2739,52 +3204,130 @@ async function openReview(course, all) {
   wireBar();
   try { await Promise.all([loadVocab(true), loadNames()]); } catch (e) { toast(e.message); return; }
   const pool = VOCAB.filter(v => !course || (course === '-' ? !v.course : v.course === course));
-  let queue = all ? pool.slice().sort(() => Math.random() - .5) : pool.filter(isDue).sort((a, b) => (srsOf(a).due || 0) - (srsOf(b).due || 0));
+  const queue = all ? pool.slice().sort(() => Math.random() - .5) : studyQueue(pool);
   RV = { queue: queue.map(v => v.w), done: 0, total: queue.length, again: new Set(), grades: { again: 0, hard: 0, good: 0, easy: 0 },
-         shown: false, rev: store.get('rv.rev', false), course, all, back: `#/vocab${course ? '?course=' + encodeURIComponent(course) : ''}` };
+         shown: false, rev: store.get('rv.rev', false), mode: store.get('rv.mode', 'flash'), course, all, pool,
+         back: `#/vocab${course ? '?course=' + encodeURIComponent(course) : ''}`, startToday: todayLog().n };
   const onKey = e => {
-    if (e.target.closest('input, textarea, select, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!RV || !RV.queue.length) return;
-    if ((e.key === ' ' || e.key === 'Enter') && !RV.shown) { e.preventDefault(); reveal(); }
-    else if (RV.shown && /^[1-4]$/.test(e.key)) grade(['again', 'hard', 'good', 'easy'][+e.key - 1]);
-    else if (e.key === 'Escape') location.hash = RV.back;
-    else if (e.key.toLowerCase() === 'p') speak(RV.queue[0]);
+    if (e.target.id === 'rvIn') {                                   // 拼写框里：Enter 检查 / 提交
+      if (e.key === 'Enter') { e.preventDefault(); RV.shown ? grade(RV.suggest || 'good') : checkSpell(); }
+      return;
+    }
+    if (e.target.closest('input, textarea, select, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    if (k === 'Escape') { location.hash = RV.back; return; }
+    if (k.toLowerCase() === 'p') return speak(RV.queue[0]);
+    if (!RV.shown) {
+      if (RV.mode === 'choice' && RV.opts && /^[1-4]$/.test(k)) return pickChoice(+k - 1);
+      if ((k === ' ' || k === 'Enter') && RV.mode !== 'spell') { e.preventDefault(); reveal(); }
+      return;
+    }
+    if (/^[1-4]$/.test(k)) grade(['again', 'hard', 'good', 'easy'][+k - 1]);
+    else if ((k === 'Enter' || k === ' ') && RV.suggest) { e.preventDefault(); grade(RV.suggest); }
   };
   document.addEventListener('keydown', onKey);
   cleanup = () => { document.removeEventListener('keydown', onKey); RV = null; };
   $('#rv').addEventListener('click', onReviewClick);
   renderCard();
 }
+// 选择题的干扰项：同课程里别的词的释义
+function choiceOptions(v) {
+  const mean = meaningOf(v); if (!mean) return null;
+  const others = [...new Set((RV.pool.length >= 8 ? RV.pool : VOCAB).filter(x => vkey(x.w) !== vkey(v.w)).map(meaningOf).filter(m => m && m !== mean))];
+  if (others.length < 3) return null;
+  const pick = others.sort(() => Math.random() - .5).slice(0, 3);
+  const opts = [...pick, mean].sort(() => Math.random() - .5);
+  return { opts, ans: opts.indexOf(mean) };
+}
+const blankWord = (ctx, w) => esc(ctx).replace(new RegExp(esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig'), '<span class="blank">＿＿＿</span>');
 function renderCard() {
   const el = $('#rv'); if (!el || !RV) return;
   if (!RV.queue.length) return renderSummary();
   const v = findWord(RV.queue[0]);
   if (!v) { RV.queue.shift(); return renderCard(); }
+  let mode = RV.mode;
+  if (mode === 'choice' && !RV.shown && !RV.opts) { RV.opts = choiceOptions(v); if (!RV.opts) mode = 'flash'; }
+  if (mode === 'choice' && !RV.opts) mode = 'flash';
+  if (mode === 'spell' && !meaningOf(v) && !(v.src || []).some(s => s.ctx)) mode = 'flash';   // 没有释义也没有原句，拼不了
   const pct = RV.total ? Math.round(RV.done / RV.total * 100) : 0;
   const ctxs = (v.src || []).filter(s => s.ctx).slice(0, 2);
-  const mean = meaningOf(v);
-  const front = RV.rev
-    ? `<div class="fc-m big">${esc(mean) || `<span class="muted">${L('（没有释义）', '(no definition)')}</span>`}</div><p class="muted">${L('想一想英文怎么说', 'Which word is this?')}</p>`
-    : `<div class="fc-w">${esc(v.w)}</div>${v.uk ? `<div class="ph">/${esc(v.uk)}/</div>` : ''}`;
+  const mean = meaningOf(v), fresh = isNew(v);
+  const wordHTML = `<div class="fc-w">${esc(v.w)}</div>${v.uk ? `<div class="ph">/${esc(v.uk)}/</div>` : ''}`;
+  let front;
+  if (mode === 'spell') {
+    front = `<div class="fc-m big">${esc(mean) || ''}</div>${ctxs[0] ? `<div class="vc-ctx">${blankWord(ctxs[0].ctx, v.w)}</div>` : ''}
+      <div class="spell ${RV.shown ? (RV.suggest === 'again' ? 'bad' : 'ok') : ''}">
+        <input id="rvIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${L('拼出这个词，回车检查', 'Type the word, press Enter')}" value="${esc(RV.typed || '')}" ${RV.shown ? 'readonly' : ''}>
+        ${RV.shown ? '' : `<button class="btn sm ghost" data-r="hint" title="${L('提示一个字母（会记为“模糊”）', 'Reveal a letter (counts as “hard”)')}">${L('提示', 'Hint')}${RV.hint ? ` ${RV.hint}` : ''}</button>`}
+      </div>
+      ${RV.hint && !RV.shown ? `<div class="hintw">${esc(v.w.slice(0, RV.hint))}${'·'.repeat(Math.max(0, v.w.length - RV.hint))}</div>` : ''}`;
+  } else if (mode === 'choice') {
+    const o = RV.opts;
+    front = `${wordHTML}<div class="choices">${o.opts.map((m, i) => {
+      const cls = !RV.shown ? '' : i === o.ans ? 'right' : i === RV.picked ? 'wrong' : 'other';
+      return `<button class="opt ${cls}" data-c="${i}" ${RV.shown ? 'disabled' : ''}><span class="key">${i + 1}</span><span class="txt">${esc(m)}</span></button>`;
+    }).join('')}</div>`;
+  } else {
+    front = RV.rev
+      ? `<div class="fc-m big">${esc(mean) || `<span class="muted">${L('（没有释义）', '(no definition)')}</span>`}</div><p class="muted">${L('想一想英文怎么说', 'Which word is this?')}</p>`
+      : wordHTML;
+  }
   const back = `
-    ${RV.rev ? `<div class="fc-w">${esc(v.w)}</div>${v.uk ? `<div class="ph">/${esc(v.uk)}/</div>` : ''}` : `<div class="fc-m">${esc(mean) || `<span class="muted">${L('（没有释义，复习完可以在单词本里补上）', '(No definition yet. Add one in the word book after reviewing.)')}</span>`}</div>`}
+    ${mode === 'spell' || (mode === 'flash' && RV.rev) ? wordHTML : ''}
+    ${mode === 'spell' && RV.typed && RV.suggest === 'again' ? `<div class="spell-diff">${L('你拼的', 'You typed')}：<s>${esc(RV.typed)}</s></div>` : ''}
+    ${mode === 'flash' && !RV.rev ? `<div class="fc-m">${esc(mean) || `<span class="muted">${L('（没有释义，复习完可以在单词本里补上）', '(No definition yet. Add one in the word book after reviewing.)')}</span>`}</div>` : ''}
+    ${mode === 'choice' ? '' : ''}
     ${v.note ? `<div class="vc-note">${icon('edit')}${esc(v.note)}</div>` : ''}
     ${ctxs.map(s => `<div class="vc-ctx">${markWord(s.ctx, v.w)}</div>`).join('')}
     <div class="vc-src">${(v.src || []).map(srcChip).join('')}</div>`;
-  const g = (k, l, n) => `<button class="grade g-${k}" data-g="${k}"><b>${l}</b><small>${fmtDays(nextInterval(v, k))}</small><kbd>${n}</kbd></button>`;
+  const g = (k, l, n) => `<button class="grade g-${k} ${RV.suggest === k ? 'sug' : ''}" data-g="${k}"><b>${l}</b><small>${fmtDays(nextInterval(v, k))}</small><kbd>${n}</kbd></button>`;
+  const modeBtns = RV_MODES().map(([k, l, t]) => `<button data-mode="${k}" class="${RV.mode === k ? 'on' : ''}" title="${t}">${l}</button>`).join('');
   el.innerHTML = `
     <div class="rv-top"><a class="btn ghost sm" href="${RV.back}">${icon('left')}${L('结束', 'Finish')}</a>
       <span class="meter"><i style="width:${pct}%"></i></span><span class="muted">${RV.done} / ${RV.total}${RV.again.size ? L(` · 再来 ${RV.again.size}`, ` · again ${RV.again.size}`) : ''}</span>
-      <button class="chip-btn" id="rvRev" aria-pressed="${RV.rev}" title="${L('先看中文，回想英文', 'See the definition first, recall the word')}">${L('中→英', 'Definition → word')}</button></div>
-    <article class="flash ${RV.shown ? 'shown' : ''}">
+      <div class="seg rv-modes">${modeBtns}</div>
+      ${mode === 'flash' ? `<button class="chip-btn" id="rvRev" aria-pressed="${RV.rev}" title="${L('先看中文，回想英文', 'See the definition first, recall the word')}">${L('中→英', 'Def → word')}</button>` : ''}</div>
+    <article class="flash ${RV.shown ? 'shown' : ''} m-${mode}">
+      ${fresh ? `<span class="new-badge">${L('新词', 'New')}</span>` : ''}
       <div class="fc-front">${front}<button class="ibtn" data-r="say" title="${L('发音', 'Pronounce')} (P)">${icon('speak')}</button>${levelDots(v)}</div>
-      ${RV.shown ? `<div class="fc-back">${back}</div>` : `<button class="btn primary reveal" data-r="show">${L('显示答案', 'Show answer')} <kbd>${L('空格', 'Space')}</kbd></button>`}
+      ${RV.shown ? `<div class="fc-back">${back}</div>`
+        : mode === 'flash' ? `<button class="btn primary reveal" data-r="show">${L('显示答案', 'Show answer')} <kbd>${L('空格', 'Space')}</kbd></button>`
+        : mode === 'spell' ? `<button class="btn primary reveal" data-r="check">${L('检查', 'Check')} <kbd>Enter</kbd></button>`
+        : `<button class="btn ghost reveal" data-r="show">${L('不知道，看答案', 'I don’t know, show me')}</button>`}
     </article>
-    ${RV.shown ? `<div class="grades">${g('again', L('忘了', 'Forgot'), 1)}${g('hard', L('模糊', 'Hard'), 2)}${g('good', L('认识', 'Good'), 3)}${g('easy', L('太简单', 'Easy'), 4)}</div>` : ''}`;
-  if (!RV.shown && !RV.rev && autoSpeak) speak(v.w);
-  $('#rvRev').onclick = () => { RV.rev = !RV.rev; store.set('rv.rev', RV.rev); renderCard(); };
+    ${RV.shown ? `<div class="grades">${g('again', L('忘了', 'Forgot'), 1)}${g('hard', L('模糊', 'Hard'), 2)}${g('good', L('认识', 'Good'), 3)}${g('easy', L('太简单', 'Easy'), 4)}</div>
+      ${RV.suggest ? `<p class="muted center small">${L('按 Enter 采用高亮的评分，也可以自己改', 'Enter takes the highlighted grade; you can pick another')}</p>` : ''}` : ''}`;
+  RV.cur = mode;
+  if (!RV.shown && autoSpeak && (mode === 'spell' || (mode !== 'flash' || !RV.rev))) speak(v.w);
+  $('#rvRev') && ($('#rvRev').onclick = () => { RV.rev = !RV.rev; store.set('rv.rev', RV.rev); renderCard(); });
+  if (mode === 'spell' && !RV.shown) $('#rvIn')?.focus();
 }
-function reveal() { RV.shown = true; renderCard(); if (RV.rev && autoSpeak) speak(RV.queue[0]); }
+function reveal() {
+  RV.shown = true;
+  if (RV.cur === 'choice') RV.suggest = 'again';
+  if (RV.cur === 'spell') { RV.typed = $('#rvIn')?.value || ''; RV.suggest = 'again'; }
+  renderCard();
+  if (RV.rev && autoSpeak) speak(RV.queue[0]);
+}
+const normW = s => String(s || '').trim().toLowerCase().replace(/[\s\-‐–]+/g, ' ').replace(/[’']/g, "'");
+function checkSpell() {
+  const v = findWord(RV.queue[0]); if (!v) return;
+  RV.typed = $('#rvIn')?.value || '';
+  if (!RV.typed.trim()) return $('#rvIn')?.focus();
+  const ok = normW(RV.typed) === normW(v.w);
+  RV.suggest = !ok ? 'again' : RV.hint ? 'hard' : 'good';
+  RV.shown = true;
+  renderCard();
+  speak(v.w);
+}
+function pickChoice(i) {
+  if (RV.shown || !RV.opts) return;
+  RV.picked = i;
+  RV.suggest = i === RV.opts.ans ? 'good' : 'again';
+  RV.shown = true;
+  renderCard();
+}
 async function grade(g) {
   const w = RV.queue[0];
   let v;
@@ -2792,32 +3335,56 @@ async function grade(g) {
   catch (e) { return toast(e.message); }
   if (!RV) return;
   putLocal(v);
+  const day = (VLOG[dayKey()] = VLOG[dayKey()] || { n: 0, new: 0, again: 0 });
+  day.n++; if (g === 'again') day.again++;
+  if (srsOf(v).reps === 1) day.new++;
   RV.grades[g]++;
   RV.queue.shift();
-  if (g === 'again') { RV.again.add(w); RV.queue.splice(Math.min(3, RV.queue.length), 0, w); }
-  else { RV.done++; RV.again.delete(w); }
-  RV.shown = false;
+  // 还在“刚学 / 重学”的短间隔里：过几张卡再出现一次
+  const wait = (srsOf(v).due || 0) - Date.now() / 1000;
+  if (wait < 20 * 60 && ['learning', 'relearning'].includes(srsOf(v).state)) {
+    RV.again.add(w);
+    RV.queue.splice(Math.min(g === 'again' ? 3 : 6, RV.queue.length), 0, w);
+  } else { RV.done++; RV.again.delete(w); }
+  Object.assign(RV, { shown: false, suggest: null, opts: null, picked: null, typed: '', hint: 0 });
   renderCard();
 }
 function onReviewClick(e) {
   if (e.target.closest('a[data-back]')) return setBack(L('回到复习', 'Back to review'));
+  const m = e.target.closest('[data-mode]');
+  if (m) { RV.mode = m.dataset.mode; store.set('rv.mode', RV.mode); Object.assign(RV, { shown: false, suggest: null, opts: null, picked: null, typed: '', hint: 0 }); return renderCard(); }
+  const c = e.target.closest('[data-c]');
+  if (c && !c.disabled) return pickChoice(+c.dataset.c);
   const b = e.target.closest('[data-r], [data-g]'); if (!b) return;
   if (b.dataset.g) return grade(b.dataset.g);
   if (b.dataset.r === 'say') return speak(RV.queue[0]);
   if (b.dataset.r === 'show') return reveal();
+  if (b.dataset.r === 'check') return checkSpell();
+  if (b.dataset.r === 'hint') {
+    const v = findWord(RV.queue[0]);
+    RV.typed = $('#rvIn')?.value || '';
+    RV.hint = Math.min((RV.hint || 0) + 1, v.w.length - 1);
+    renderCard();
+  }
 }
 function renderSummary() {
   const el = $('#rv'), G = RV.grades;
   const nav = $('.topnav'); if (nav) nav.outerHTML = navHTML('vocab');
-  const left = VOCAB.filter(v => (!RV.course || (RV.course === '-' ? !v.course : v.course === RV.course)) && isDue(v)).length;
+  const pool = VOCAB.filter(v => !RV.course || (RV.course === '-' ? !v.course : v.course === RV.course));
+  const left = studyQueue(pool).length;
+  const t = todayLog(), goal = vbGoal(), streak = vbStreak();
+  const ok = RV.total ? Math.round((G.good + G.easy + G.hard) / Math.max(1, G.again + G.hard + G.good + G.easy) * 100) : 0;
   el.innerHTML = `<div class="rv-done">
     <div class="art">${icon('check')}</div>
-    <h2>${RV.total ? L(`复习完成：${RV.total} 个词`, `Review done: ${RV.total} words`) : L('现在没有要复习的词', 'Nothing to review right now')}</h2>
+    <h2>${RV.total ? L(`这一轮完成：${RV.total} 个词`, `Session done: ${RV.total} words`) : L('现在没有要复习的词', 'Nothing to review right now')}</h2>
     ${RV.total ? `<div class="qnums sm"><div><b class="bad">${G.again}</b><span>${L('忘了', 'Forgot')}</span></div><div><b>${G.hard}</b><span>${L('模糊', 'Hard')}</span></div>
-      <div><b class="ok">${G.good}</b><span>${L('认识', 'Good')}</span></div><div><b class="ok">${G.easy}</b><span>${L('太简单', 'Easy')}</span></div></div>
-      <p class="muted">${L('忘了的词 10 分钟后会再出现；认识的词按 1 → 2 → 4 → 7 → 15 → 30 → 60 天的间隔复习。', 'Forgotten words come back in 10 minutes; known words are reviewed after 1 → 2 → 4 → 7 → 15 → 30 → 60 days.')}</p>` :
-      `<p class="muted">${L('收藏的词会在到期那天出现在这里。也可以点“全部过一遍”考前突击。', 'Saved words appear here on the day they are due. Use “Review all” to cram before an exam.')}</p>`}
-    <div class="row center">${left ? `<a class="btn primary" href="#/vocab/review?${RV.course ? 'course=' + encodeURIComponent(RV.course) + '&' : ''}t=${Date.now()}">${L(`再复习 ${left} 个`, `Review ${left} more`)}</a>` : ''}
+      <div><b class="ok">${G.good}</b><span>${L('认识', 'Good')}</span></div><div><b class="ok">${G.easy}</b><span>${L('太简单', 'Easy')}</span></div><div><b>${ok}%</b><span>${L('记得', 'Recalled')}</span></div></div>` : ''}
+    <div class="rv-today"><span>${icon('cards')}${L(`今天复习了 ${t.n} 次 / 目标 ${goal}`, `${t.n} reviews today / goal ${goal}`)}</span>
+      <span class="meter"><i style="width:${Math.min(100, t.n / goal * 100)}%"></i></span>
+      ${streak ? `<span class="streak">🔥 ${L(`连续 ${streak} 天`, `${streak}-day streak`)}</span>` : ''}</div>
+    <p class="muted">${RV.total ? L('排期用 FSRS 记忆模型：记得牢的词间隔拉长，常忘的词更快再见。', 'Scheduling uses the FSRS memory model: solid words come back later, shaky ones sooner.')
+      : L('收藏的词会在到期那天出现在这里；新词每天按上限放进来。也可以点“全部过一遍”考前突击。', 'Saved words appear on the day they are due, and new words come in up to your daily limit. Use “Review all” to cram before an exam.')}</p>
+    <div class="row center">${left ? `<a class="btn primary" href="#/vocab/review?${RV.course ? 'course=' + encodeURIComponent(RV.course) + '&' : ''}t=${Date.now()}">${L(`继续 ${left} 个`, `${left} more`)}</a>` : ''}
       <a class="btn" href="${RV.back}">${L('回单词本', 'Back to words')}</a></div></div>`;
 }
 

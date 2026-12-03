@@ -18,7 +18,8 @@ from . import config, library, papers
 
 KINDS = ("deck", "paper")
 MAX_Q, MAX_QUOTE, MAX_A = 2000, 3000, 20000
-HISTORY = 6          # 追问时带上这段对话最近几轮
+HISTORY = 10         # 追问时带上这段对话最近几轮
+NEIGHBOURS = 3       # 新开对话时，也带上这一页上最近几段别的对话（各取最后一轮）
 EXPLAIN = {"zh": "解释这段话", "en": "Explain this passage"}
 
 
@@ -108,20 +109,32 @@ def build_prompt(kind: str, item_id: str, page, question: str, quote: str = "", 
                  language: str | None = None) -> str:
     """一次提问的完整提示词。thread 给出时是追问：页码和引用沿用这段对话的。"""
     language = language or config.load_settings().get("language", "zh")
-    history = []
+    history, first_quote, others = [], "", []
+    question, quote = _clean(question, MAX_Q), _clean(quote, MAX_QUOTE)
     if thread:
         t = get_thread(kind, item_id, thread)
-        page, quote, history = t["page"], t.get("quote", ""), t["turns"][-HISTORY:]
+        page, first_quote, history = t["page"], t.get("quote", ""), t["turns"][-HISTORY:]
     n = _check_page(kind, item_id, page)
-    question, quote = _clean(question, MAX_Q), _clean(quote, MAX_QUOTE)
     if not question and not quote:
         raise ValueError("问题是空的")
+    if not thread:   # 新开对话：这一页上别的对话也带上，免得 AI 重复或答非所问
+        near = sorted((x for x in load(kind, item_id) if x.get("page") == n and x.get("turns")),
+                      key=lambda x: x["turns"][-1].get("at", 0))[-NEIGHBOURS:]
+        others = [{**x["turns"][-1], "quote": x.get("quote", "")} for x in near]
     parts = _deck_context(item_id, n) if kind == "deck" else _paper_context(item_id, n)
-    if quote:
-        parts.append(f"The passage I selected:\n\"\"\"{quote}\"\"\"")
+    if others:
+        parts.append("Earlier questions I asked about this page (for context; do not repeat these answers):\n" +
+                     "\n\n".join(f"Q: {x['q']}" + (f" (about: \"{x['quote'][:200]}\")" if x["quote"] else "") +
+                                 f"\nA: {x['a'][:800]}" for x in others))
+    if first_quote:
+        parts.append(f"The passage this conversation is about:\n\"\"\"{first_quote}\"\"\"")
     if history:
-        parts.append("Our conversation so far:\n" + "\n\n".join(
-            f"Q: {x['q']}\nA: {x['a'][:1500]}" for x in history))
+        parts.append("Our conversation so far (oldest first). My next question continues it: words like "
+                     "\"it\", \"this\", \"that\", \"why\" refer to what we just discussed.\n\n" + "\n\n".join(
+                         f"[{i}] Q: {x['q']}" + (f" (about the passage: \"{x['quote'][:300]}\")" if x.get("quote") else "")
+                         + f"\nA: {x['a'][:2500]}" for i, x in enumerate(history, 1)))
+    if quote and quote != first_quote:
+        parts.append(f"The passage I {'just ' if history else ''}selected:\n\"\"\"{quote}\"\"\"")
     if not question:   # 只选了一段话、没写问题：解释这段话
         question = ("Explain the selected passage: translate it accurately, then say in simple words what it means here, "
                     "and explain any technical terms in it.") if language == "zh" else \
@@ -129,11 +142,15 @@ def build_prompt(kind: str, item_id: str, page, question: str, quote: str = "", 
     parts.append(f"My {'follow-up ' if history else ''}question:\n{question}")
     if language == "zh":
         parts.append("Answer in Simplified Chinese and keep English technical terms in brackets, e.g. 会话 (session). "
-                     "Answer the question directly, as a good tutor would. Usually under 250 Chinese characters; "
+                     "Answer the question directly, as a good tutor would: the first sentence is the answer itself, "
+                     "then only the reasoning or example needed to understand it. Do not restate the question, "
+                     "do not repeat what you already said earlier in this conversation, no filler such as "
+                     "“这是一个好问题” or “总之”. Usually under 250 Chinese characters; "
                      "go longer only when the question really needs it.")
     else:
-        parts.append("Answer in plain English, directly, as a good tutor would. Usually under 150 words; "
-                     "go longer only when the question really needs it.")
+        parts.append("Answer in plain English, directly, as a good tutor would: the first sentence is the answer itself, "
+                     "then only the reasoning or example needed. Do not restate the question or repeat earlier answers; "
+                     "no filler. Usually under 150 words; go longer only when the question really needs it.")
     parts.append("Use the material above first. If the answer goes beyond it, you may use general knowledge, "
                  "and say so briefly. If the material looks wrong, say so. "
                  "Format: short paragraphs; **bold** for key words; lines starting with \"- \" for lists. "
@@ -162,6 +179,8 @@ def add(kind: str, item_id: str, page, question: str, answer: str, by: str = "",
         question = EXPLAIN.get(language or config.load_settings().get("language", "zh"), EXPLAIN["en"])
     now = time.time()
     turn = {"q": question, "a": answer, "by": _clean(by, 80), "at": now}
+    if thread and quote:
+        turn["quote"] = quote
     with library._lock:
         data = library._read(d / "qa.json", {})
         threads = data.setdefault("threads", [])

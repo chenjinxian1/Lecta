@@ -171,6 +171,8 @@ class TestRicherNotes(unittest.TestCase):
         sp = ai.system_prompt("zh")
         self.assertIn("explain", sp)
         self.assertIn("price elasticity of demand（需求价格弹性）", sp)     # 中英双语：术语用英文
+        self.assertIn("禁止空话", sp)                                      # 讲重点、不说废话
+        self.assertIn("3–6 条", sp)
         self.assertIn("write everything in clear, simple English", ai.system_prompt("en"))
         self.assertIn("explain", ai.SCHEMA["required"])
         self.assertIn("example", ai.SCHEMA["required"])

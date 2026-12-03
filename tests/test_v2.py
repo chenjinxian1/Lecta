@@ -89,27 +89,31 @@ class VocabTest(unittest.TestCase):
         self.assertIn("n. a symbolic leader", manifest.export_vocab())
 
     def test_review_schedule(self):
+        """FSRS：新词先在几分钟内确认一次，毕业后按天复习；忘了进重学。"""
         userdata.add_word({"w": "monitor"})
         now = time.time()
         v = userdata.review_word("monitor", "good")
-        self.assertEqual(v["srs"]["level"], 1)
-        self.assertAlmostEqual(v["srs"]["due"] - now, userdata.SRS_DAYS[1] * 86400, delta=5)
-        v = userdata.review_word("MONITOR", "easy")
-        self.assertEqual(v["srs"]["level"], 3)
+        self.assertEqual(v["srs"]["state"], "learning")
+        self.assertAlmostEqual(v["srs"]["due"] - now, 600, delta=5)
+        self.assertEqual(set(v["next"]), {"again", "hard", "good", "easy"})
+        v = userdata.review_word("MONITOR", "good")
+        self.assertEqual(v["srs"]["state"], "review")
+        self.assertGreaterEqual(v["srs"]["due"] - time.time(), 86400 - 5)
         v = userdata.review_word("monitor", "again")
-        self.assertEqual((v["srs"]["level"], v["srs"]["lapses"], v["srs"]["reps"]), (0, 1, 3))
-        self.assertLess(v["srs"]["due"] - time.time(), 11 * 60)
-        v = userdata.review_word("monitor", "hard")
-        self.assertEqual(v["srs"]["level"], 1)
+        self.assertEqual((v["srs"]["state"], v["srs"]["lapses"], v["srs"]["reps"]), ("relearning", 1, 3))
+        self.assertLess(v["srs"]["due"] - time.time(), 2 * 60)
         with self.assertRaises(ValueError):
             userdata.review_word("monitor", "meh")
         with self.assertRaises(KeyError):
             userdata.review_word("nope", "good")
+        st = userdata.vocab_stats()
+        self.assertGreaterEqual(st["today"], 3)
+        self.assertGreaterEqual(st["streak"], 1)
 
     def test_stats_and_update(self):
         userdata.add_word({"w": "spokesperson"})
         st = userdata.vocab_stats()
-        self.assertGreaterEqual(st["due"], 1)
+        self.assertGreaterEqual(st["new"], 1)              # 新词不算“待复习”，按每天的新词上限放进复习
         self.assertEqual(st["total"], st["new"] + st["learning"] + st["mastered"])
         v = userdata.update_word("spokesperson", {"note": "发言人", "tags": ["Mintzberg", " ", "考点"]})
         self.assertEqual(v["tags"], ["Mintzberg", "考点"])
@@ -237,7 +241,8 @@ class HttpTest(unittest.TestCase):
                                             "src": [{"kind": "deck", "id": self.deck_id, "page": 1}]})
         self.assertEqual(v["srs"]["level"], 0)
         st, v = self.call("vocab/disseminator/review", "POST", {"grade": "good"})
-        self.assertEqual(v["srs"]["level"], 1)
+        self.assertEqual(v["srs"]["state"], "learning")
+        self.assertIn("good", v["next"])
         self.assertEqual(self.call("vocab/disseminator/review", "POST", {"grade": "bad"})[0], 400)
         st, data = self.call("vocab")
         self.assertIn("stats", data)

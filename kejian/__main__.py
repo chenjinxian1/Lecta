@@ -29,7 +29,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, ai, config, importer, jobs, library, manifest, manual, papers, planner, qa, quiz, server, studio, userdata
+from . import __version__, ai, config, importer, jobs, library, manifest, manual, package, papers, planner, qa, quiz, server, studio, userdata
 
 
 def _bar(done, total, msg):
@@ -180,6 +180,17 @@ def main(argv=None):
     pg = psub.add_parser("figures", help="重新识别论文里的图和表")
     pg.add_argument("paper")
 
+    pk = sub.add_parser("pack", help="把一门课（或几份课件 / 题库）打包成 .zip 发给同学")
+    pk.add_argument("course", nargs="?", help="课程 ID（整门课）")
+    pk.add_argument("--decks", nargs="*", default=[], help="另外加上的课件 ID")
+    pk.add_argument("--quizzes", nargs="*", default=[], help="另外加上的题库 ID")
+    pk.add_argument("--out", help="输出文件，默认是“课程名.lecta.zip”")
+    pk.add_argument("--marks", action="store_true", help="带上我的标注")
+    pk.add_argument("--pdf", action="store_true", help="带上原始 PDF")
+    pk.add_argument("--no-qa", action="store_true", help="不带追问记录")
+    up = sub.add_parser("unpack", help="导入别人打包的 .lecta.zip（课件、讲解、题库）")
+    up.add_argument("file")
+    up.add_argument("--course", help="导入到哪门课（默认按包里的课程名，没有就新建）")
     sub.add_parser("doctor", help="检查运行环境")
     cf = sub.add_parser("config", help="查看 / 修改设置（API Key 不在这里显示）")
     cf.add_argument("key", nargs="?")
@@ -225,6 +236,28 @@ def main(argv=None):
         print(f"\n单词本：{v['total']} 个，待复习 {v['due']}")
     elif cmd == "manifest":
         print(json.dumps(manifest.manifest(), ensure_ascii=False, indent=2))
+    elif cmd == "pack":
+        try:
+            info = package.plan(a.course, a.decks, a.quizzes)
+            out = Path(a.out) if a.out else Path(package.default_name(info))
+            man = package.build(out, **info, marks=a.marks, pdf=a.pdf, qa=not a.no_qa)
+        except (package.PackageError, KeyError) as e:
+            print(f"打包失败：{e}", file=sys.stderr)
+            return 1
+        print(f"已打包：{out}（{out.stat().st_size / 1e6:.1f} MB）")
+        print(f"  {len(man['decks'])} 份课件，{len(man['quizzes'])} 套题")
+        print("  课件通常有版权：只发给同一门课的同学，不要公开发布。")
+    elif cmd == "unpack":
+        try:
+            r = package.install(Path(a.file), _course_arg(ap, a.course) if a.course else None)
+        except (package.PackageError, FileNotFoundError, KeyError) as e:
+            print(f"导入失败：{e}", file=sys.stderr)
+            return 1
+        print(f"已导入到课程：{r['course'] or '（未分类）'}")
+        print(f"  新课件 {len(r['decks'])} 份：{', '.join(r['decks']) or '无'}")
+        print(f"  新题库 {len(r['quizzes'])} 套：{', '.join(r['quizzes']) or '无'}")
+        for x in r["skipped"]:
+            print(f"  跳过 {x.get('title') or x['id']}：{x['why']}")
     elif cmd == "export":
         if a.item == "vocab":
             text = manifest.export_vocab()

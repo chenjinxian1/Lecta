@@ -63,9 +63,9 @@ python -m kejian save notes <deck-id> --file tmp-notes.json
 
 Repeat for the next pages (`--pages missing` gives the slides that still have no notes). Delete your temp files when done.
 
-Each note has a title, a one-line gist, a detailed `explain` (2–4 paragraphs: what, why, how, and how it links to the slides around it), 4–8 key points, a concrete `example`, key terms and an exam tip. In `zh` the explanation is in Chinese and subject terms stay in English, glossed in Chinese the first time.
+Notes are short and to the point. Each has a title, a `gist` that states the conclusion itself (not "this slide introduces…"), 3–6 key points of at most ~40 characters each, an `explain` that covers only the hard part in 1–2 short paragraphs (empty if the slide is obvious), an `example` only when it helps, 0–6 key terms and an exam tip. About 350 Chinese characters in total; no filler such as "非常重要" or "总之". In `zh` the text is in Chinese and subject terms stay in English, glossed in Chinese the first time.
 
-With Claude Code or an API key set up in the app, `python -m kejian course generate <course-id>` writes notes for every deck in a course in course order (`--overwrite` redoes existing notes).
+With Claude Code or an API key set up in the app, `python -m kejian course generate <course-id>` writes notes for every deck in a course in course order (`--overwrite` redoes existing notes). In the app the user can also select some decks and choose **Write notes**.
 
 ## 4. Make a quiz from one or more decks
 
@@ -76,6 +76,8 @@ python -m kejian save quiz <deck-id> [<deck-id> …] --file tmp-quiz.json
 ```
 
 Pass the same deck ids to `prompt` and `save`. Lecta links each question's `chapter` and `page` to the right deck, so a wrong answer can jump straight back to its slide. The quiz goes into the decks' course automatically.
+
+To make **one quiz per deck**, run `prompt quiz` / `save quiz` once for each deck id. In the app the same thing is a bulk action (a background job with Claude Code or an API key: `POST /api/studio/quiz-batch {"decks": [...], "count": 10}`); each quiz is titled "<deck> · 自测" (or "· self-test").
 
 ## 5. Build the word list
 
@@ -130,9 +132,10 @@ python -m kejian save ask <deck-or-paper-id> --page 19 --q "How is a session dif
 python -m kejian save ask <id> --thread <thread-id> --q "And when does it expire?" --file tmp-answer2.md   # continue a thread
 ```
 
+- Follow-ups are a real conversation: with `--thread`, the prompt carries the earlier turns of that thread (numbered `[1] Q: … A: …`), so "why?" refers to them. A new thread also sees the last questions asked on the same page, so don't repeat those answers.
 - `--quote "text"` attaches a passage; `--quote` without `--q` means "explain this passage".
 - `export <id>` lists the Q&A with each thread id. `prompt quiz` adds the questions the user asked, so the quiz checks what they found unclear.
-- Answer in the study language: short paragraphs, `**bold**` for key words, `- ` lines for lists, no headings or JSON.
+- Answer in the study language. The first sentence is the answer; no restating the question, no repeating earlier turns, no filler. Short paragraphs, `**bold**` for key words, `- ` lines for lists, no headings or JSON.
 
 ## 8. Help the user study
 
@@ -142,6 +145,7 @@ python -m kejian save ask <id> --thread <thread-id> --q "And when does it expire
 | "Explain this lecture" | `python -m kejian export <deck-id>`: slide text, notes and the user's own stars, notes and highlights |
 | "Quiz me on what I got wrong" | Read the wrong questions, then `prompt quiz` with `--focus` on those concepts |
 | "Make a revision sheet" | Use the starred pages and highlights from `export <deck-id>`; write Markdown for the user, not into `library/` |
+| "Pack this course for a classmate" | `python -m kejian pack <course-id> --out <name>.zip` (add `--marks`, `--pdf`, `--no-qa`, or `--decks a,b --quizzes q1`); they run `python -m kejian unpack <name>.zip --course <their-course>` or use **Import package** in the app |
 | "Send this quiz to my friend" | `python -m kejian export <quiz-id> --share --out <name>.lecta-quiz.json` (questions, answers, explanations, slide notes); the friend runs `python -m kejian quiz <file>` or uses Import quiz in the app |
 
 `python -m kejian manifest` prints the whole library as JSON, including `"language"`. Write in that language: see the table in AI_GUIDE.md §1.
@@ -149,7 +153,8 @@ python -m kejian save ask <id> --thread <thread-id> --q "And when does it expire
 ## 9. Rules
 
 - Use the commands. If you must edit JSON in `library/` by hand, read [AI_GUIDE.md](AI_GUIDE.md) first, keep UTF-8, and run `python -m kejian check` afterwards.
-- Never delete the user's review history (`_vocab.json` `srs`, `_progress/`), marks or notes unless they ask.
+- Never delete the user's review history (`_vocab.json` `srs`, `_vocab_log.json`, `_progress/`), marks or notes unless they ask.
+- Packs contain slides: only share them where the course material allows it.
 - Keep notes and questions faithful to the slides. Say so when a slide looks wrong instead of inventing facts.
 - The example deck (`examples/`) is read-only.
 

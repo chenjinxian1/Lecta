@@ -8,16 +8,18 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import socket
 import socketserver
 import subprocess
 import tempfile
 import threading
+import time
 import urllib.parse
 import webbrowser
 from pathlib import Path
 
-from . import ai, config, dictionary, jobs, library, manifest, manual, papers, planner, qa, quiz, studio, userdata
+from . import ai, config, dictionary, jobs, library, manifest, manual, package, papers, planner, qa, quiz, studio, userdata
 
 MAX_UPLOAD = 400 * 1024 * 1024
 mimetypes.add_type("application/javascript", ".js")
@@ -226,6 +228,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     raise ApiError(400, str(e)) from e
                 return self._json(jobs.public(job))
 
+        if parts == ["studio", "quiz-batch"] and method == "POST":   # 每份课件各出一套题
+            b = self._body_json()
+            decks = [str(x) for x in b.get("decks") or []]
+            for d in decks:
+                library.deck_dir(d)
+            try:
+                return self._json(jobs.public(jobs.start_quiz_batch(decks, max(3, min(60, int(b.get("count") or 10))),
+                                                                    str(b.get("focus") or ""))))
+            except ValueError as e:
+                raise ApiError(400, str(e)) from e
+
+        if parts == ["package"] and method == "GET":         # 课程资源包 .zip（整门课，或选中的课件 / 题库）
+            return self._package(qs)
+        if parts == ["package", "import"] and method == "POST":
+            return self._package_import()
+
+        if parts == ["bulk"] and method == "POST":           # 批量：移动到课程 / 删除课件和题库
+            return self._json(self._bulk(self._body_json()))
+
         if parts == ["manifest"] and method == "GET":
             m = manifest.manifest()
             for c in m["courses"]:
@@ -332,11 +353,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         # ---- 单词本
         if parts == ["vocab"]:
             if method == "POST":
-                return self._json(userdata.add_word(self._body_json()))
+                return self._json(userdata.with_preview(userdata.add_word(self._body_json())))
             words = userdata.load_vocab()
-            return self._json({"words": words, "stats": userdata.vocab_stats(words)})
+            now = time.time()
+            return self._json({"words": [userdata.with_preview(v, now) for v in words], "stats": userdata.vocab_stats(words),
+                               "log": userdata.load_log()})
         if parts == ["vocab", "export"] and method == "GET":
             return self._text(manifest.export_vocab())
+        if parts == ["vocab", "bulk"] and method == "POST":
+            b = self._body_json()
+            try:
+                n = userdata.bulk_words(str(b.get("action") or ""), [str(x) for x in b.get("words") or []], b.get("course"))
+            except ValueError as e:
+                raise ApiError(400, str(e)) from e
+            return self._json({"done": n})
         if parts == ["vocab", "migrate"] and method == "POST":
             n = 0
             for v in self._body_json().get("words") or []:
@@ -349,7 +379,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if len(parts) == 3 and parts[2] == "review" and method == "POST":
                 return self._json(userdata.review_word(w, str(self._body_json().get("grade", ""))))
             if len(parts) == 2 and method == "PUT":
-                return self._json(userdata.update_word(w, self._body_json()))
+                return self._json(userdata.with_preview(userdata.update_word(w, self._body_json())))
             if len(parts) == 2 and method == "DELETE":
                 userdata.delete_word(w)
                 return self._json({"ok": True})
@@ -438,9 +468,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if rest == ["generate"]:
                 if method == "GET":         # 预估：每份课件还差几页、正在跑的任务
                     ow = (qs.get("overwrite") or [""])[0] == "1"
-                    return self._json({"plan": jobs.course_plan(cid, ow), "job": jobs.active_course(cid)})
+                    only = [x for x in (qs.get("decks") or [""])[0].split(",") if x] or None   # 批量选中的几份
+                    return self._json({"plan": jobs.course_plan(cid, ow, only), "job": jobs.active_course(cid)})
                 if method == "POST":
-                    return self._json(jobs.public(jobs.start_course_generate(cid, bool(self._body_json().get("overwrite")))))
+                    b = self._body_json()
+                    only = [str(x) for x in b.get("decks") or []] or None
+                    return self._json(jobs.public(jobs.start_course_generate(cid, bool(b.get("overwrite")), only)))
         except planner.PlannerError as e:
             raise ApiError(400, str(e)) from e
         except ValueError as e:
@@ -572,6 +605,87 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(jobs.public(jobs.start_task("ask", prompt, save, label="AI 正在回答…", timeout=300)))
         except ValueError as e:
             raise ApiError(400, str(e)) from e
+
+    def _package(self, qs):
+        """GET /api/package?course=&decks=a,b&quizzes=x&marks=1&pdf=1&qa=0 → 下载 .lecta.zip"""
+        arg = lambda k: (qs.get(k) or [""])[0]
+        ids = lambda k: [urllib.parse.unquote(x) for x in arg(k).split(",") if x]
+        fd, tmp = tempfile.mkstemp(suffix=".zip", prefix="lecta-pack-")
+        os.close(fd)
+        try:
+            try:
+                man = package.build(tmp, course=arg("course") or None, decks=ids("decks"), quizzes=ids("quizzes"),
+                                    marks=arg("marks") == "1", pdf=arg("pdf") == "1", qa=arg("qa") != "0")
+            except package.PackageError as e:
+                raise ApiError(400, str(e)) from e
+            size = os.path.getsize(tmp)
+            name = package.file_name(man)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Content-Disposition", f"attachment; filename=\"lecta.zip\"; filename*=UTF-8''{urllib.parse.quote(name)}")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with open(tmp, "rb") as f:
+                shutil.copyfileobj(f, self.wfile, 1 << 20)
+        finally:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+    def _package_import(self):
+        """POST /api/package/import，body 是 .zip；X-Course 指定导入到哪门课（不给就按包里的课程名）。"""
+        course = urllib.parse.unquote(self.headers.get("X-Course") or "") or None
+        n = int(self.headers.get("Content-Length") or 0)
+        if not 0 < n <= MAX_UPLOAD * 5:
+            raise ApiError(413, "文件为空或超过 2 GB")
+        fd, tmp = tempfile.mkstemp(suffix=".zip", prefix="lecta-unpack-")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                left = n
+                while left:
+                    chunk = self.rfile.read(min(left, 1 << 20))
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    left -= len(chunk)
+            try:
+                return self._json(package.install(tmp, course))
+            except package.PackageError as e:
+                raise ApiError(400, str(e)) from e
+        finally:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+    @staticmethod
+    def _bulk(b):
+        """POST /api/bulk {"action": "move" | "delete", "decks": [...], "quizzes": [...], "course": 课程ID或null}
+        一项失败不影响别的；返回 {"done": 成功数, "failed": [{"id", "error"}]}。"""
+        action = b.get("action")
+        decks = [str(x) for x in b.get("decks") or []]
+        quizzes = [str(x) for x in b.get("quizzes") or []]
+        if action not in ("move", "delete"):
+            raise ApiError(400, "不支持的批量操作")
+        if not decks and not quizzes:
+            raise ApiError(400, "没有选中任何课件或题库")
+        course = userdata.check_course(b.get("course")) if action == "move" else None
+        done, failed = 0, []
+        for kind, ids in (("deck", decks), ("quiz", quizzes)):
+            for i in ids:
+                try:
+                    if kind == "deck":
+                        library.deck_dir(i)
+                        library.set_course(i, course) if action == "move" else library.delete(i)
+                    else:
+                        quiz.quiz_path(i)
+                        quiz.update_meta(i, course=course) if action == "move" else quiz.delete_quiz(i)
+                    done += 1
+                except (KeyError, ValueError, PermissionError, OSError) as e:
+                    failed.append({"id": i, "error": str(e) or type(e).__name__})
+        return {"done": done, "failed": failed}
 
     def _studio(self, kind, action, b):
         """POST /api/studio/<quiz|words>/<prompt|save|run>"""
