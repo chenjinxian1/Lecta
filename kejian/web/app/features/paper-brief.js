@@ -1,6 +1,7 @@
 /* 论文 AI 导读面板 */
 import { api, ask, pollJob, srvMsg, toast } from '../core/api.js';
 import { L } from '../core/i18n.js';
+import { replay } from '../core/motion.js';
 import { $, $$, esc, icon, store } from '../core/util.js';
 import { TEX_SYM, md, tex } from '../components/text.js';
 import { copyText } from './ai-tasks.js';
@@ -15,6 +16,7 @@ function pShowTab(t) {
   P.tab = t; store.set('paper.tab', t);
   $$('.tabs [data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
   ['brief', 'pmarks', 'figs'].forEach(k => { $('#' + k).hidden = k !== t; });
+  replay($('#' + t), 'tab-in');
   if (t === 'brief') renderBrief();
   if (t === 'pmarks') renderPMarks();
   if (t === 'figs') renderFigs();

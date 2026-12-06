@@ -1,6 +1,7 @@
 /* 导航与路由：侧栏、顶栏、按地址打开页面；每个页面离开时的清理函数 */
 import { api } from './core/api.js';
 import { L, langBtnHTML, switchLang } from './core/i18n.js';
+import { markNav } from './core/motion.js';
 import { brandHTML, toggleTheme } from './core/prefs.js';
 import { $, esc, icon, store } from './core/util.js';
 import { hidePop } from './features/lookup.js';
@@ -82,6 +83,7 @@ let cleanup = () => {};
 function route() {
   cleanup(); cleanup = () => {};
   hidePop();
+  markNav();
   document.body.classList.remove('shell', 'side-open');
   const h = location.hash;
   const qs = new URLSearchParams(h.split('?')[1] || '');

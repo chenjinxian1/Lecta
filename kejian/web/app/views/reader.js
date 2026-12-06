@@ -2,6 +2,7 @@
 import { api, ask, pollJob, toast } from '../core/api.js';
 import { L, LANG, hasCJK, langBtnHTML, pl, switchLang } from '../core/i18n.js';
 import { APP, brandHTML, toggleTheme } from '../core/prefs.js';
+import { replay } from '../core/motion.js';
 import { setupAutoSpeak } from '../core/speech.js';
 import { $, $$, esc, icon, pad2, pad3, store } from '../core/util.js';
 import { openWebWizard } from '../features/ai-tasks.js';
@@ -81,8 +82,6 @@ async function openReader(id, page) {
       </nav>
     </main>`;
 
-  const p0 = deck.pages[0];
-  $('#slide').style.aspectRatio = `${p0.w} / ${p0.h}`;
   $('#strip').innerHTML = deck.pages.map(p => `<button data-n="${p.n}" title="${esc(p.title)}"><img loading="lazy" src="${deck.base}thumbs/${pad3(p.n)}.jpg" alt="" style="aspect-ratio:${p.w}/${p.h}"><em>${p.n}</em><i class="st">${icon('star')}</i></button>`).join('');
   $('#strip').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.n); };
   $('#prev').onclick = () => go(R.cur - 1);
@@ -127,10 +126,13 @@ async function openReader(id, page) {
 function go(n, first) {
   if (!R) return;
   n = Math.max(1, Math.min(R.N, n));
-  const changed = n !== R.cur || first;
+  const changed = n !== R.cur || first, dir = n - R.cur;
   if (changed) flushNote();
   R.cur = n; R.editing = false;
   const { deck } = R;
+  const pg = deck.pages[n - 1] || deck.pages[0];          // 每页按自己的宽高比显示（混合横竖页也不变形）
+  $('#slide').style.aspectRatio = `${pg.w} / ${pg.h}`;
+  $('#slide').style.setProperty('--ar', (pg.w / pg.h).toFixed(5));
   $('#slideImg').src = `${deck.base}pages/${pad3(n)}.jpg`;
   buildTextLayer(n);
   renderHl();
@@ -141,6 +143,8 @@ function go(n, first) {
   $('#prev').disabled = $('#mPrev').disabled = n === 1; $('#next').disabled = $('#mNext').disabled = n === R.N;
   $('#mNum').textContent = `${n} / ${R.N}`;
   if (changed && !first) {
+    replay($('#slide'), dir > 0 ? 'turn-next' : 'turn-prev');   // 往翻页方向滑入
+    replay($('#notes'), 'swap');
     $('#notes').scrollTop = 0;                         // 新的一页从讲解开头读
     const top = $('#slide').getBoundingClientRect().top;  // 手机上讲解读到一半翻页：回到幻灯片
     if (matchMedia('(max-width: 900px)').matches && top < 0) $('#slide').scrollIntoView({ block: 'start', behavior: 'smooth' });

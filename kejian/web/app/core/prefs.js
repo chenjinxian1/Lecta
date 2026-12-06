@@ -1,5 +1,6 @@
 /* 外观偏好：主题色、深浅色、字号 */
 import { L, LANG } from './i18n.js';
+import { themeSwitch } from './motion.js';
 import { $$, store } from './util.js';
 
 /* ================================================================ 外观偏好（主题、主题色、字号、动画） */
@@ -17,11 +18,13 @@ function applyPrefs() {
   r.classList.toggle('calm', !!store.get('calm', false));
 }
 applyPrefs();
-function toggleTheme() {
+function toggleTheme(e) {
   const dark = getComputedStyle(document.documentElement).colorScheme === 'dark';
-  store.set('theme', dark ? 'light' : 'dark');
-  applyPrefs();
-  $$('[data-pref="theme"] button').forEach(b => b.classList.toggle('on', b.dataset.v === store.get('theme', 'auto')));
+  themeSwitch(e, () => {                       // 从点的位置圆形扩散成新主题
+    store.set('theme', dark ? 'light' : 'dark');
+    applyPrefs();
+    $$('[data-pref="theme"] button').forEach(b => b.classList.toggle('on', b.dataset.v === store.get('theme', 'auto')));
+  });
 }
 const APP = () => L('Lecta · 课读', 'Lecta');
 const brandHTML = () => `<a class="brand" href="#/"><span class="logo"><i></i></span><b>Lecta</b>${LANG === 'zh' ? '<small>课读</small>' : ''}</a>`;

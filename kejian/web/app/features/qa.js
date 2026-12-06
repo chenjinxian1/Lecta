@@ -1,6 +1,7 @@
 /* 追问：针对一页课件或论文继续问 AI */
 import { api, ask, pollJob, srvMsg, toast } from '../core/api.js';
 import { L } from '../core/i18n.js';
+import { replay } from '../core/motion.js';
 import { $, $$, esc, icon, pad2, store } from '../core/util.js';
 import { copyText } from './ai-tasks.js';
 import { hidePop, placePop, pop } from './lookup.js';
@@ -323,6 +324,7 @@ function showTab(t) {
   R.tab = t; store.set('reader.tab', t);
   $$('.tabs [data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
   ['notes', 'marks', 'vocab'].forEach(k => { $('#' + k).hidden = k !== t; });
+  replay($('#' + t), 'tab-in');
   if (t === 'vocab') renderVocab();
   if (t === 'marks') renderMarks();
 }
@@ -351,6 +353,7 @@ function toggleStar() {
   m.star = !m.star;
   saveMarks(R.cur);
   updateStrip();
+  if (m.star) replay($('#starBtn'), 'star-pop');
   if (R.tab === 'marks') renderMarks();
   toast(m.star ? L(`第 ${R.cur} 页已标为重点 ★`, `Page ${R.cur} marked as key ★`) : L('已取消重点', 'Key mark removed'));
 }

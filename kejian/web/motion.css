@@ -1,0 +1,138 @@
+/* Lecta 动效（设计说明见仓库外的“Lecta-动效设计.md”）
+   原则：快（反馈 ≤160ms、弹出 ≤220ms、页面 ≤320ms）、有方向、只动 transform / opacity、可以关。
+   系统“减少动态效果”和设置里的“减少动画”（.calm）都会把这里的动效关掉。 */
+
+/* ---------- 参数 ---------- */
+:root {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in: cubic-bezier(.55, 0, 1, .45);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 300ms;
+  --dur-4: 450ms;
+}
+
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes item-in { from { opacity: 0; transform: translateY(12px) scale(.985); } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(6px); } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes turn-next { from { opacity: .35; transform: translateX(16px); } }
+@keyframes turn-prev { from { opacity: .35; transform: translateX(-16px); } }
+@keyframes star-pop { 0% { transform: scale(.6); } 55% { transform: scale(1.28); } 100% { transform: scale(1); } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
+@keyframes ring-draw { from { stroke-dashoffset: var(--c); } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* ---------- 页面切换：只有路由切换后的第一次渲染播放（core/motion.js 的 markNav） ---------- */
+.nav-enter #app > main,
+.nav-enter #app > .reader { animation: page-in var(--dur-3) var(--ease-out) backwards; }
+.nav-enter #app > .reader { animation-name: fade-up; }
+
+/* 列表依次入场：每个晚 35ms，第 8 个以后一起 */
+.nav-enter :is(.cgrid, .grid, .quiz-cards, .recent, .cp-stats, .vrows, #plist, .set-body) > * {
+  animation: item-in var(--dur-3) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 8) * 35ms);
+}
+.nav-enter :is(.cgrid, .grid, .quiz-cards, .recent, .cp-stats, .vrows, #plist, .set-body) > :nth-child(1) { --i: 1; }
+.nav-enter :is(.cgrid, .grid, .quiz-cards, .recent, .cp-stats, .vrows, #plist, .set-body) > :nth-child(2) { --i: 2; }
+.nav-enter :is(.cgrid, .grid, .quiz-cards, .recent, .cp-stats, .vrows, #plist, .set-body) > :nth-child(3) { --i: 3; }
+.nav-enter :is(.cgrid, .grid, .quiz-cards, .recent, .cp-stats, .vrows, #plist, .set-body) > :nth-child(4) { --i: 4; }
+.nav-enter :is(.cgrid, .grid, .quiz-cards, .recent, .cp-stats, .vrows, #plist, .set-body) > :nth-child(5) { --i: 5; }
+.nav-enter :is(.cgrid, .grid, .quiz-cards, .recent, .cp-stats, .vrows, #plist, .set-body) > :nth-child(6) { --i: 6; }
+.nav-enter :is(.cgrid, .grid, .quiz-cards, .recent, .cp-stats, .vrows, #plist, .set-body) > :nth-child(7) { --i: 7; }
+
+/* 进度条从 0 长到实际值 */
+.nav-enter :is(.meter i, .stack i) { transform-origin: left center; animation: grow-x var(--dur-4) var(--ease-out) backwards; animation-delay: 120ms; }
+.progress i { transition: width var(--dur-3) var(--ease-out); }
+
+/* ---------- 按钮与卡片 ---------- */
+.btn, .chip-btn, .ibtn, .seg button, .tabs button, .side-nav a, .side-courses a, .side-set {
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease, color var(--dur-1) ease,
+              box-shadow var(--dur-2) ease, transform var(--dur-1) var(--ease-out);
+}
+:is(.btn, .chip-btn, .ibtn):active:not(:disabled) { transform: scale(.96); transition-duration: 60ms; }
+.btn.primary:hover { box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 28%, transparent); }
+
+.ccard, .quiz-card, .prow, .rcard { transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) ease, border-color var(--dur-1) ease; }
+:is(.ccard:not(.add), .quiz-card, .prow, .rcard):hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+:is(.ccard:not(.add), .quiz-card, .prow, .rcard):active { transform: translateY(0) scale(.99); transition-duration: 80ms; }
+.ccard .cc-cover img { transition: transform var(--dur-3) var(--ease-out); }
+.ccard:hover .cc-cover img:nth-child(1) { transform: translateY(-5px) rotate(-3deg); }
+.ccard:hover .cc-cover img:nth-child(2) { transform: translateY(4px); }
+.ccard:hover .cc-cover img:nth-child(3) { transform: translateY(9px) rotate(3deg); }
+
+/* 侧栏当前项 */
+.side-nav a .icon, .side-set .icon { transition: transform var(--dur-2) var(--ease-spring), color var(--dur-1) ease; }
+.side-nav a:hover .icon, .side-set:hover .icon { transform: scale(1.08); }
+
+/* ---------- 标签页：下划线从中间展开，内容淡入 ---------- */
+.tabs button { position: relative; }
+.tabs button.on { border-bottom-color: transparent; }
+.tabs button::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--ink); transform: scaleX(0); transition: transform var(--dur-2) var(--ease-out); }
+.tabs button.on::after { transform: scaleX(1); }
+.tab-in { animation: fade-up var(--dur-2) var(--ease-out); }
+.seg button.on { transition: background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) ease, color var(--dur-1) ease; }
+
+/* ---------- 阅读器：翻页方向、讲解切换、星标 ---------- */
+.slide.turn-next { animation: turn-next var(--dur-3) var(--ease-out); }
+.slide.turn-prev { animation: turn-prev var(--dur-3) var(--ease-out); }
+#notes.swap { animation: fade-up var(--dur-2) var(--ease-out); }
+#starBtn.star-pop .icon { animation: star-pop .45s var(--ease-spring); }
+.nav { transition: opacity var(--dur-2) ease, transform var(--dur-1) var(--ease-out), background-color var(--dur-1) ease; }
+.nav:hover { transform: scale(1.06); }
+.nav:active { transform: scale(.94); }
+.strip button { transition: opacity var(--dur-2) ease, border-color var(--dur-2) ease, transform var(--dur-2) var(--ease-out); }
+.strip button:hover { transform: translateY(-2px); }
+
+/* ---------- 弹出层 ---------- */
+/* 对话框：打开时放大淡入，关闭时淡出（纯 CSS，不用改打开 / 关闭的代码） */
+dialog {
+  opacity: 0; transform: translateY(8px) scale(.97);
+  transition: opacity var(--dur-2) var(--ease-in), transform var(--dur-2) var(--ease-in),
+              overlay var(--dur-2) allow-discrete, display var(--dur-2) allow-discrete;
+}
+dialog[open] { opacity: 1; transform: none; transition-timing-function: var(--ease-out); transition-duration: var(--dur-3); }
+@starting-style { dialog[open] { opacity: 0; transform: translateY(8px) scale(.97); } }
+dialog::backdrop { opacity: 0; transition: opacity var(--dur-3) ease, overlay var(--dur-3) allow-discrete, display var(--dur-3) allow-discrete; }
+dialog[open]::backdrop { opacity: 1; }
+@starting-style { dialog[open]::backdrop { opacity: 0; } }
+
+/* 单词弹窗、高亮批注 */
+.pop { animation: pop-in var(--dur-2) var(--ease-out); transform-origin: top center; }
+
+/* Toast：从底部升起，带一点回弹；消失时下沉 */
+.toast { transform: translateY(14px) scale(.98); transition: opacity var(--dur-2) ease, transform var(--dur-2) var(--ease-in); }
+.toast.show { transform: none; transition: opacity var(--dur-2) ease, transform var(--dur-3) var(--ease-spring); }
+
+/* 展开 / 收起的 <details> */
+details[open] > :not(summary) { animation: fade-up var(--dur-2) var(--ease-out); }
+summary .icon { transition: transform var(--dur-2) var(--ease-out); }
+
+/* ---------- 侧栏收起 / 展开、手机抽屉 ---------- */
+@property --side-w { syntax: "<length>"; inherits: true; initial-value: 236px; }
+body.shell { transition: --side-w var(--dur-3) var(--ease-out); }
+@media (max-width: 860px) {
+  .side { transition: transform var(--dur-3) var(--ease-out); }
+  body.side-open .side-scrim { opacity: 1; transition: opacity var(--dur-3) ease; }
+  @starting-style { body.side-open .side-scrim { opacity: 0; } }
+}
+
+/* ---------- 测验 ---------- */
+.qcard.enter { animation: fade-up var(--dur-3) var(--ease-out); }
+.qcard.just .opt.right { animation: qPop .4s var(--ease-spring); }
+.qsum .ring .fg { animation: ring-draw .9s var(--ease-out) backwards; animation-delay: 120ms; }
+.opt { transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease, transform var(--dur-1) var(--ease-out); }
+.opt:not(:disabled):active { transform: scale(.99); }
+
+/* ---------- 加载中：骨架屏扫光 ---------- */
+.skel { background: linear-gradient(90deg, var(--line) 30%, color-mix(in srgb, var(--line) 35%, var(--card)) 50%, var(--line) 70%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
+
+/* ---------- 深浅色切换：圆形扩散（core/motion.js 的 themeSwitch 驱动） ---------- */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* ---------- 可以关 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+.calm dialog, .calm dialog::backdrop, .calm .toast { transition: none !important; }

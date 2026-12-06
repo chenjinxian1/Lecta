@@ -321,7 +321,7 @@ function quizSummary() {
   }).join('');
   el.innerHTML = `<article class="qcard qsum enter">
     <div class="qs-top">
-      <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="${R0}" class="bg"/><circle cx="60" cy="60" r="${R0}" class="fg ${pct >= 60 ? 'ok' : 'bad'}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct / 100)}"/>
+      <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="${R0}" class="bg"/><circle cx="60" cy="60" r="${R0}" class="fg ${pct >= 60 ? 'ok' : 'bad'}" style="--c:${C}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct / 100)}"/>
         <text x="60" y="58" text-anchor="middle" class="pct">${done ? pct + '%' : '—'}</text><text x="60" y="78" text-anchor="middle" class="lbl">${L('正确率', 'accuracy')}</text></svg>
       <div><h1>${say}</h1>
         <p class="qs-nums"><b class="ok">${s.right}</b> ${L('对', 'right')} · <b class="bad">${s.wrong}</b> ${L('错', 'wrong')}${s.todo ? ` · <b>${s.todo}</b> ${L('未做', 'to do')}` : ''} · ${L(`共 ${s.total} 题`, `${s.total} in total`)}</p>

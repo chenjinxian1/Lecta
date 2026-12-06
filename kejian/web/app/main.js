@@ -1,6 +1,7 @@
 /* 入口：按顺序加载所有模块，读取语言设置后打开当前页面 */
 import './core/api.js';
 import './core/i18n.js';
+import './core/motion.js';
 import './core/prefs.js';
 import './core/speech.js';
 import './core/util.js';
