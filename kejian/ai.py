@@ -460,8 +460,16 @@ def complete_text(settings: dict, prompt: str, timeout: int = 900, images: list 
             # 题库可能很长，用流式避免长请求超时
             content = [{"type": "image", "source": {"type": "base64", "media_type": mt, "data": b}} for mt, b in blocks]
             content.append({"type": "text", "text": prompt})
-            with client.messages.stream(model=settings.get("model") or "claude-opus-5-5", max_tokens=32000,
-                                        messages=[{"role": "user", "content": content if blocks else prompt}]) as stream:
+            model = settings.get("model") or "claude-opus-5-5"
+            kwargs = dict(model=model, max_tokens=32000,
+                          messages=[{"role": "user", "content": content if blocks else prompt}])
+            if settings.get("effort"):
+                kwargs["output_config"] = {"effort": settings["effort"]}
+            if model in _FALLBACK_MODELS and not settings.get("base_url"):
+                stream_ctx = client.beta.messages.stream(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
+            else:
+                stream_ctx = client.messages.stream(**kwargs)
+            with stream_ctx as stream:
                 msg = stream.get_final_message()
         except anthropic.AuthenticationError as e:
             raise AIError("API Key 无效，请在“设置”里检查") from e

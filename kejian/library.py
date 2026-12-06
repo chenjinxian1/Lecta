@@ -56,6 +56,14 @@ def deck_dir(deck_id: str) -> Path:
     raise KeyError(deck_id)
 
 
+def paper_dir(pid: str) -> Path:
+    """论文也是 library/<id>/ 目录，deck.json 里 type=paper。"""
+    d = deck_dir(pid)
+    if _read(d / "deck.json", {}).get("type") != "paper":
+        raise KeyError(pid)
+    return d
+
+
 def is_readonly(d: Path) -> bool:
     return EXAMPLES in d.parents
 
@@ -64,40 +72,134 @@ def url_base(d: Path) -> str:
     return ("/examples/" if is_readonly(d) else "/library/") + d.name + "/"
 
 
-def summary(d: Path) -> dict:
+# ---------------------------------------------------------------- 最近打开
+# “最近打开”的时间单独存在 _recent.json，打开课件时不用重写整个 deck.json
+def _recent_path() -> Path:
+    return LIBRARY / "_recent.json"
+
+
+def recent() -> dict:
+    return _read(_recent_path(), {})
+
+
+def touch_opened(item_id: str):
+    with _lock:
+        r = recent()
+        r[item_id] = round(time.time(), 3)
+        _write(_recent_path(), r)
+
+
+# ---------------------------------------------------------------- 摘要与索引缓存
+# 摘要缓存在 _index.json 里，按 deck.json / notes.json / marks.json 的修改时间和大小判断是否过期：
+# 课件列表冷启动时只需要 stat 文件，不用解析带全部页面文字的 deck.json。
+_INDEX_FILES = ("deck.json", "notes.json", "marks.json")
+_index: dict | None = None
+
+
+def _sig(d: Path) -> list | None:
+    out = []
+    for name in _INDEX_FILES:
+        try:
+            st = (d / name).stat()
+            out += [st.st_mtime_ns, st.st_size]
+        except OSError:
+            if name == "deck.json":
+                return None
+            out += [0, 0]
+    return out
+
+
+def _load_index() -> dict:
+    global _index
+    if _index is None:
+        data = _read(LIBRARY / "_index.json", {})
+        _index = data.get("items", {}) if data.get("v") == 1 else {}
+    return _index
+
+
+def _compute(d: Path) -> dict:
     deck = _read(d / "deck.json", {})
-    notes = _read(d / "notes.json", {})
-    n = len(deck.get("pages", []))
-    return {
+    pages = deck.get("pages", [])
+    n = len(pages)
+    kind = deck.get("type") or "deck"
+    s = {
         "id": d.name,
         "title": deck.get("title", d.name),
         "source": deck.get("source", ""),
         "created": deck.get("created", 0),
-        "opened": deck.get("opened", 0),
+        "opened": deck.get("opened", 0),       # 旧版本写在 deck.json 里的时间，_recent.json 里没有时用它
         "pages": n,
-        "noted": sum(1 for k in notes if notes[k]),
-        "aspect": deck["pages"][0]["w"] / deck["pages"][0]["h"] if n else 4 / 3,
-        "base": url_base(d),
-        "example": is_readonly(d),
-        "course": deck.get("course") or None,
-        "order": deck.get("order"),            # 按课程计划排好的顺序（planner.py）
-        "unit": deck.get("unit") or "",
+        "aspect": pages[0]["w"] / pages[0]["h"] if n else 4 / 3,
+        "type": kind,
         "marks": len(_read(d / "marks.json", {})),
-        "type": deck.get("type") or "deck",
     }
+    if kind != "paper":                         # 论文没有课程、讲解进度和课程顺序（见 papers.py）
+        notes = _read(d / "notes.json", {})
+        s.update(noted=sum(1 for k in notes if notes[k]), course=deck.get("course") or None,
+                 order=deck.get("order"), unit=deck.get("unit") or "")
+    return s
+
+
+def summary(d: Path, rec: dict | None = None) -> dict:
+    idx = _load_index()
+    key = str(d)
+    sig = _sig(d)
+    hit = idx.get(key)
+    if hit and hit.get("sig") == sig:
+        s = dict(hit["s"])
+    else:
+        s = _compute(d)
+        with _lock:
+            idx[key] = {"sig": sig, "s": s}
+            _save_index_soon()
+        s = dict(s)
+    rec = recent() if rec is None else rec
+    s["opened"] = rec.get(d.name) or s.get("opened", 0)
+    s["base"] = url_base(d)
+    s["example"] = is_readonly(d)
+    return s
+
+
+_dirty = False
+
+
+def _save_index_soon():
+    global _dirty
+    _dirty = True
+
+
+def _flush_index():
+    global _dirty
+    if _dirty and _index is not None:
+        with _lock:
+            live = {k: v for k, v in _index.items() if Path(k).is_dir()}
+            try:
+                _write(LIBRARY / "_index.json", {"v": 1, "items": live})
+            except OSError:
+                pass
+            _dirty = False
+
+
+def list_items(kind: str = "deck") -> list[dict]:
+    """课件（kind="deck"）或论文（kind="paper"）的摘要列表。两者都是 library/<id>/ 目录，靠 deck.json 的 type 区分。"""
+    out = []
+    rec = recent()
+    for root, _ in roots():
+        for d in root.iterdir():
+            if d.name.startswith(("_", ".")) or not d.is_dir():
+                continue
+            if (d / "deck.json").is_file():
+                s = summary(d, rec)
+                if (s["type"] == "paper") == (kind == "paper"):
+                    out.append(s)
+    _flush_index()
+    out.sort(key=lambda x: (x["example"], -max(x["opened"], x["created"])))
+    return out
 
 
 def list_decks(papers: bool = False) -> list[dict]:
-    """课件列表。论文（deck.json 里 type=paper）也用同样的目录结构，但默认不算课件。"""
-    out = []
-    for root, _ in roots():
-        for d in root.iterdir():
-            if (d / "deck.json").is_file():
-                s = summary(d)
-                if (s["type"] == "paper") == papers:
-                    out.append(s)
-    out.sort(key=lambda x: (x["example"], -max(x["opened"], x["created"])))
-    return out
+    """课件列表（papers=True 时是论文列表）。"""
+    return list_items("paper" if papers else "deck")
 
 
 def get_deck(deck_id: str) -> dict:
@@ -105,13 +207,11 @@ def get_deck(deck_id: str) -> dict:
     deck = _read(d / "deck.json", {})
     s = summary(d)
     s.pop("pages")          # 保留 deck["pages"] 列表，不要被页数覆盖
+    _flush_index()
     deck.update(s)
     deck["notes"] = _read(d / "notes.json", {})
     if not is_readonly(d):
-        with _lock:
-            raw = _read(d / "deck.json", {})
-            raw["opened"] = time.time()
-            _write(d / "deck.json", raw)
+        touch_opened(deck_id)
     return deck
 
 

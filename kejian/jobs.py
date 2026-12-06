@@ -5,7 +5,7 @@ import traceback
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from . import ai, config, importer, library, papers
+from . import ai, config, importer, library, papers, studio
 
 JOBS: dict[str, dict] = {}
 _lock = threading.Lock()
@@ -19,6 +19,25 @@ def _new(kind: str, **extra) -> dict:
         # 只保留最近 50 个任务
         for old in sorted(JOBS.values(), key=lambda j: j["started"])[:-50]:
             JOBS.pop(old["id"], None)
+            _threads.pop(old["id"], None)
+    return job
+
+
+_threads: dict[str, threading.Thread] = {}
+
+
+def _spawn(job: dict, run):
+    t = threading.Thread(target=run, daemon=True, name=f"lecta-job-{job['id']}")
+    _threads[job["id"]] = t
+    t.start()
+
+
+def wait(job: dict | str, timeout: float = 30) -> dict:
+    """等后台任务跑完（测试和命令行用），返回任务。超时也返回，status 仍是 running。"""
+    job = JOBS.get(job) if isinstance(job, str) else job
+    t = _threads.get(job["id"])
+    if t:
+        t.join(timeout)
     return job
 
 
@@ -61,7 +80,7 @@ def start_import(path, original_name: str, title: str | None = None, cleanup=Tru
                 except OSError:
                     pass
 
-    threading.Thread(target=run, daemon=True).start()
+    _spawn(job, run)
     return job
 
 
@@ -129,7 +148,7 @@ def start_generate(deck_id: str, pages: list[int], overwrite: bool = False, pare
     if parent:
         run()
     else:
-        threading.Thread(target=run, daemon=True).start()
+        _spawn(job, run)
     return job
 
 
@@ -187,7 +206,7 @@ def start_course_generate(course: str, overwrite: bool = False, only: list[str] 
             job.update(status="error", message=f"{type(e).__name__}: {e}")
 
     if plan:
-        threading.Thread(target=run, daemon=True).start()
+        _spawn(job, run)
     else:
         job["status"] = "done"
     return job
@@ -228,7 +247,7 @@ def start_paper(path=None, original_name: str = "", url: str = "", folder: str |
                 except OSError:
                     pass
 
-    threading.Thread(target=run, daemon=True).start()
+    _spawn(job, run)
     return job
 
 
@@ -249,7 +268,7 @@ def start_task(kind: str, prompt: str, save, label: str = "", images: list | Non
             traceback.print_exc()
             job.update(status="error", message=f"{type(e).__name__}: {e}")
 
-    threading.Thread(target=run, daemon=True).start()
+    _spawn(job, run)
     return job
 
 
@@ -259,7 +278,6 @@ QUIZ_SUFFIX = {"zh": " · 自测", "en": " · self-test"}
 def start_quiz_batch(deck_ids: list[str], count: int = 10, focus: str = "") -> dict:
     """批量出题：每份课件各出一套题（标题“课件名 · 自测”），一份一份来。
     result 是 [{"deck", "title", "id", "count"} | {"deck", "title", "error"}]。"""
-    from . import studio   # studio 导入了 qa / quiz，放这里避免循环导入
     settings = config.load_settings()
     if ai.engine_of(settings) in ("web", "outline"):
         raise ValueError("当前是网页版模式，请用“复制提示词 → 粘贴回复”的方式")
@@ -293,5 +311,5 @@ def start_quiz_batch(deck_ids: list[str], count: int = 10, focus: str = "") -> d
         else:
             job.update(status="done", message=f"完成：{ok} 套题" + (f"，{len(job['errors'])} 份失败" if job["errors"] else ""))
 
-    threading.Thread(target=run, daemon=True).start()
+    _spawn(job, run)
     return job

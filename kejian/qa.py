@@ -14,7 +14,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import config, library, papers
+from . import config, library
 
 KINDS = ("deck", "paper")
 MAX_Q, MAX_QUOTE, MAX_A = 2000, 3000, 20000
@@ -25,7 +25,7 @@ EXPLAIN = {"zh": "解释这段话", "en": "Explain this passage"}
 
 def _dir(kind: str, item_id: str, write: bool = False) -> Path:
     if kind == "paper":
-        return papers.paper_dir(item_id)
+        return library.paper_dir(item_id)
     if kind != "deck":
         raise KeyError(kind)
     d = library.deck_dir(item_id)

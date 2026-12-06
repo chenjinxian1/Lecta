@@ -354,6 +354,18 @@ def where(words: list[str], course: str | None = None) -> dict:
     return out
 
 
+def where_by_course(course: str | None = None) -> dict:
+    """单词本里每个词出现在哪些课件页和题目里。每个词只在它自己那门课里找（没分课程的词在全部里找）。"""
+    groups = {}
+    for v in userdata.load_vocab():
+        if not course or v.get("course") == course:
+            groups.setdefault(v.get("course") or None, []).append(v["w"])
+    out = {}
+    for c, ws in groups.items():
+        out.update(where(ws, c))
+    return out
+
+
 def deck_words(deck_id: str) -> list[dict]:
     """单词本里所有出现在这份课件里的词（不管是在哪里收藏的）：[{w, pages}]。"""
     pages = _deck(deck_id).get("pages", [])

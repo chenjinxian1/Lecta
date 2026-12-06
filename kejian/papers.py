@@ -23,7 +23,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from . import config, importer, library, manual, userdata
+from . import config, importer, library, manual, qa
 
 PAGE_WIDTH_PX = 2000          # 论文是竖版小字，页面图比课件清晰一些
 FIG_ZOOM = 2.5
@@ -105,11 +105,7 @@ def delete_folder(fid: str):
 
 
 # ================================================================ 论文
-def paper_dir(pid: str) -> Path:
-    d = library.deck_dir(pid)
-    if library._read(d / "deck.json", {}).get("type") != "paper":
-        raise KeyError(pid)
-    return d
+paper_dir = library.paper_dir
 
 
 def _summary(d: Path) -> dict:
@@ -828,7 +824,6 @@ def export_paper(pid: str) -> str:
                 lines.append(f"- 第 {n} 页 便签：{p['text']}")
             if m.get("note", "").strip():
                 lines.append(f"- 第 {n} 页 笔记：{m['note'].strip()}")
-    from . import qa   # qa 也导入了 papers，这里晚一点导入
     asked = qa.export_lines("paper", pid)
     if asked:
         lines += ["", "## 我的追问", ""] + asked

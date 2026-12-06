@@ -5,20 +5,15 @@ python -m unittest discover -s tests -v
 import http.client
 import io
 import json
-import os
 import shutil
-import sys
-import tempfile
 import threading
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-os.environ.setdefault("KEJIAN_LIBRARY", tempfile.mkdtemp(prefix="kejian-test-"))   # 必须在导入 kejian 之前
-os.environ.setdefault("KEJIAN_CONFIG", str(Path(os.environ["KEJIAN_LIBRARY"]) / "config.json"))
-sys.path.insert(0, str(ROOT))
 
+import _env  # noqa: F401,E402  —— 必须在导入 kejian 之前（共用临时课件库）
 from kejian import __main__ as cli, library, manifest, papers, qa, server, studio  # noqa: E402
 
 DECK, PAPER = "qa-test-deck", "qa-test-paper"

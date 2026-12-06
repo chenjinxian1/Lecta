@@ -4,25 +4,18 @@ python -m unittest discover -s tests -v
 """
 import io
 import json
-import os
-import sys
-import tempfile
-import time
 import unittest
 import zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-os.environ.setdefault("KEJIAN_LIBRARY", tempfile.mkdtemp(prefix="kejian-test-"))   # 必须在导入 kejian 之前
-os.environ.setdefault("KEJIAN_CONFIG", str(Path(os.environ["KEJIAN_LIBRARY"]) / "config.json"))
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts"))
 
+import _env  # noqa: F401,E402  —— 必须在导入 kejian 之前（共用临时课件库）
 from kejian import __main__ as cli, ai, config, importer, jobs, library, manual, planner, userdata  # noqa: E402
 import make_demo_pdf  # noqa: E402
 
-TMP = Path(os.environ["KEJIAN_LIBRARY"])
+TMP = _env.TMP
 PLAN = """ECON101 Course Planner
 Week 1 | Lecture 1 | Introduction to Economics
 Week 2 | Lecture 2 | Supply and Demand
@@ -145,10 +138,7 @@ class TestCourseGenerate(unittest.TestCase):
         config.save_settings({"provider": "outline"})
         try:
             job = jobs.start_course_generate(cid)
-            for _ in range(200):
-                if job["status"] != "running":
-                    break
-                time.sleep(0.05)
+            jobs.wait(job, timeout=10)
         finally:
             config.save_settings({"provider": "web"})
         self.assertEqual(job["status"], "done", job)

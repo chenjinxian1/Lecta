@@ -54,6 +54,9 @@ library/
   _vocab_log.json               背单词的每日记录 {"days": {"YYYY-MM-DD": {n 复习次数, new 新学, again 忘了}}}（打卡、热力图用）
   _quizzes/<题库ID>.json         题库
   _progress/<题库ID>.json        做题记录
+  _trash/<毫秒>-<deck|paper|quiz>-<ID>/   回收站：meta.json + item/（课件、论文）或 quiz.json + progress.json；30 天后自动清除
+  _backups/lecta-YYYY-MM-DD.zip  每天自动备份（讲解、标注、题库、进度、单词本、课程；不含课件图片和 words.json），保留最近 14 份
+  _index.json  _recent.json     列表缓存、最近打开（程序自己维护，删掉也没关系）
   <课件ID>/
     deck.json                   每页 title / text / notes（演讲者备注），以及 "course"；按课程计划排过序的还有
                                 "order"（课程里的顺序）、"unit"（第几周）、"orig_title"（改名前的标题）
@@ -163,6 +166,13 @@ zip 格式 `lecta-course` v1：`lecta-package.json`（格式、版本、课程�
 ```bash
 python -m kejian doctor               # 检查环境：Python、PyMuPDF、PPT 转 PDF、Claude Code、课件库
 python -m kejian config               # 查看设置；python -m kejian config language en 切换学习语言
+python -m kejian config remote_pin 1234   # 远程访问口令：用 --host tailscale 从别的设备打开时要输入（本机不用）；设成空字符串就关掉
+
+# 删错了、改坏了
+python -m kejian trash                # 回收站里的东西（网页里删除的课件、论文、题库放 30 天）
+python -m kejian trash restore <key>  # 恢复一项；trash empty 清空
+python -m kejian backup               # 立刻备份一次；backup --list 列出所有备份
+python -m kejian restore <zip>        # 用备份恢复（会先把当前状态再备份一份）
 ```
 
 ## 5. 加入题库（推荐：AI 直接写 JSON）
@@ -311,6 +321,8 @@ python -m kejian save ask <ID> --thread t3f9a1c2b7d --q "那过期时间呢？" 
 - 所有 JSON 用 UTF-8；改之前先读，改完运行 `python -m kejian check`。
 - 不要改 `pages/`、`thumbs/`、`words.json`（由导入程序生成）。
 - `_progress/` 和 `_vocab.json` 里的复习记录是用户自己的学习历史，除非用户要求，不要清空。
+- 用户说“删错了 / 东西没了”，先看 `python -m kejian trash` 和 `backup --list`。
+- 网页的删除接口（`DELETE /api/decks|papers|quizzes/<id>`）只是移进回收站，返回的 `key` 可以 `POST /api/trash/<key>/restore` 恢复；`GET /api/trash`、`GET|POST /api/backups`。
 - 网页打开时也可以通过 HTTP 接口修改（同源请求）：
   - `POST /api/courses`、`PUT /api/decks/<id>` `{"course": "econ101"}`、`PUT /api/quizzes/<id>` `{"course": …}`
   - `POST /api/vocab` `{"w", "m", "d", "src": [...]}`

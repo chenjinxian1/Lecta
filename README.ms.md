@@ -307,7 +307,8 @@ Simpan perpustakaan anda pada satu komputer dan buka Lecta dari komputer anda ya
 - **Hanya peranti anda boleh menyambung.** Dalam mod ini Lecta hanya menerima sambungan daripada komputer ini dan alamat Tailscale (`100.64.0.0/10`). Orang lain di Wi-Fi yang sama, LAN atau Internet ditolak, begitu juga permintaan daripada laman web lain atau dengan nama hos yang tidak dikenali.
 - **Komputer yang menyimpan perpustakaan mesti terus hidup**, dengan Lecta berjalan.
 - Kali pertama, Windows mungkin bertanya sama ada Python dibenarkan menggunakan rangkaian. Benarkan.
-- Lecta tiada log masuk sendiri, jadi jangan sekali-kali membukanya kepada rangkaian yang tidak dipercayai dengan `--host 0.0.0.0`.
+- **Tetapkan kod akses.** Dalam **Tetapan → Data → Kod akses jauh** (hanya pada komputer pustaka), atau `python -m kejian config remote_pin <kod>`. Peranti lain akan memintanya sekali (diingat 30 hari); komputer ini tidak pernah. Selepas 5 cubaan salah, alamat itu dikunci 10 minit.
+- Walaupun ada kod, jangan sekali-kali membuka Lecta kepada rangkaian yang tidak dipercayai dengan `--host 0.0.0.0`.
 
 ## Untuk pembantu AI
 
@@ -394,27 +395,38 @@ kejian/
   package.py     pakej sumber: bungkus kursus dalam .zip dan pasang dengan selamat
   srs.py         penjadual ulang kaji berjarak FSRS untuk buku perkataan
   planner.py     perancang kursus: baca fail, susun, nombor dan namakan dek
-  server.py      pelayan HTTP tempatan dan API JSON
+  server.py      lapisan HTTP: semakan keselamatan, kod akses, fail statik (ETag, gzip, Range)
+  api.py         API JSON: satu jadual laluan (@route), satu fungsi bagi setiap titik akhir
+  progress.py    jawapan kuiz dan satu peraturan untuk betul / salah / belum dijawab
+  trash.py       tong sampah: dek, kertas dan kuiz yang dipadam disimpan 30 hari
+  backup.py      sandaran automatik harian untuk nota, tanda, kuiz dan perkataan (zip, 14 terakhir disimpan)
   library.py     baca/tulis pustaka
   userdata.py    kursus, buku perkataan, log ulang kaji, tanda, kemajuan kuiz
   quiz.py        kuiz: import PPT / JSON, pengesahan, eksport
   manifest.py    gambaran keseluruhan untuk AI, eksport Markdown, semakan kendiri
   dictionary.py  proksi kamus (pelayar tidak dapat memanggilnya terus kerana CORS)
-  web/           frontend: JavaScript biasa, tiada langkah build
+  web/           frontend: modul ES JavaScript biasa, tiada langkah build
+    app/main.js      memuatkan setiap modul mengikut urutan: core → features → views → router
+    app/core/        api(), kotak pengesahan ask(), toast buat asal, bahasa, keutamaan, sebutan
+    app/components/  fungsi tulen (teks Markdown / LaTeX, pautan sembang web), boleh diuji dalam node
+    app/features/    kamus, data perkataan, tugas AI, soalan susulan, panduan kertas, tanda
+    app/views/       satu modul setiap halaman: utama, pembaca, kertas, kuiz, perkataan, tetapan
 examples/        dek contoh
 scripts/         skrip yang membina dek contoh
-tests/           ujian unit
+tests/           ujian unit, API dan asap pelayar (Python); tests/js: ujian unit frontend (node)
 docs/images/     imej README
 ```
 
 ## Pembangunan
 
 ```bash
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -v     # semua ujian berkongsi satu pustaka sementara (tests/_env.py)
+node --test tests/js/*.test.mjs             # ujian unit frontend
+pip install playwright && python -m playwright install chromium   # pilihan: ujian asap pelayar
 KEJIAN_DEBUG=1 python -m kejian serve --no-browser    # log permintaan
 ```
 
-Backend ialah pustaka standard Python serta PyMuPDF; frontend ialah JavaScript biasa dalam `kejian/web/`. Sunting dan muat semula, tiada build diperlukan. Ejen pengekodan AI patut membaca [`AGENTS.md`](AGENTS.md) dahulu.
+Backend ialah pustaka standard Python serta PyMuPDF; frontend ialah modul ES JavaScript biasa dalam `kejian/web/app/`. GitHub Actions menjalankan kedua-dua set ujian pada setiap push. Sunting dan muat semula, tiada build diperlukan. Ejen pengekodan AI patut membaca [`AGENTS.md`](AGENTS.md) dahulu.
 
 Isu dan *pull request* dialu-alukan.
 

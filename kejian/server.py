@@ -1,148 +1,233 @@
-"""本地 Web 服务：静态页面 + JSON API。
+"""本地 Web 服务：静态页面 + JSON API（接口定义在 api.py）。
 
-默认只监听 127.0.0.1；`--host tailscale` 只对自己的 Tailscale 私有网络开放（给另一台电脑用）。
+默认只监听 127.0.0.1；`--host tailscale` 只对自己的 Tailscale 私有网络开放（给另一台电脑用），
+设置了远程访问口令（remote_pin）时，其它设备要先输入口令。
+
+这里只管 HTTP：
+- 安全：Host 检查（防 DNS 重绑定）、写请求的来源检查（防跨站）、来源 IP 白名单、远程口令
+- 静态文件：ETag / 304、文本 gzip、Range 分段、分块发送
+- 错误：ApiError / KeyError / ValueError / PermissionError 转成对应状态码，其它异常返回 500
 """
+import gzip
+import hashlib
+import hmac
 import http.server
 import ipaddress
 import json
 import mimetypes
 import os
-import re
-import shutil
 import socket
 import socketserver
 import subprocess
-import tempfile
 import threading
 import time
+import traceback
 import urllib.parse
 import webbrowser
 from pathlib import Path
 
-from . import ai, config, dictionary, jobs, library, manifest, manual, package, papers, planner, qa, quiz, studio, userdata
+from . import api, backup, config, library, trash
+from .api import MAX_UPLOAD, ApiError  # noqa: F401  (旧代码和测试从这里导入)
 
-MAX_UPLOAD = 400 * 1024 * 1024
+_parse_pages = api.parse_pages           # __main__.py 用
 mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("application/javascript", ".mjs")
 mimetypes.add_type("text/css", ".css")
 
+SPA_PREFIXES = ("/deck/", "/quiz/", "/vocab", "/quizzes", "/course/", "/paper", "/settings")
+GZIP_TYPES = ("text/", "application/javascript", "application/json", "image/svg+xml")
+CHUNK = 256 * 1024
+_gz_cache: dict[tuple, bytes] = {}
+_gz_lock = threading.Lock()
 
-class ApiError(Exception):
-    def __init__(self, status, message):
-        super().__init__(message)
-        self.status = status
+AUTH_COOKIE = "lecta_auth"
+_fails: dict[str, list[float]] = {}       # 远程口令输错的记录（按 IP），防止暴力尝试
 
 
-def _parse_pages(spec, total: int) -> list[int]:
-    if spec in (None, "all", "missing"):
-        return list(range(1, total + 1))
-    if isinstance(spec, list):
-        return sorted({int(x) for x in spec if 1 <= int(x) <= total})
-    out = set()
-    for part in str(spec).split(","):
-        part = part.strip()
-        if "-" in part:
-            a, b = part.split("-", 1)
-            out.update(range(int(a), int(b) + 1))
-        elif part:
-            out.add(int(part))
-    return sorted(n for n in out if 1 <= n <= total)
+def _is_loopback(ip: str) -> bool:
+    try:
+        a = ipaddress.ip_address(ip.split("%")[0])
+    except ValueError:
+        return False
+    if getattr(a, "ipv4_mapped", None):
+        a = a.ipv4_mapped
+    return a.is_loopback
+
+
+def _auth_token(pin: str) -> str:
+    return hmac.new(config.secret().encode(), ("lecta:" + pin).encode(), hashlib.sha256).hexdigest()[:40]
+
+
+LOGIN_PAGE = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Lecta · 课读</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#f6f3ec;color:#2b2a27;display:grid;place-items:center;min-height:100vh;margin:0}
+form{background:#fff;padding:28px 32px;border-radius:16px;box-shadow:0 8px 30px #0001;width:min(340px,90vw)}
+h1{font-size:20px;margin:0 0 6px}p{margin:0 0 16px;color:#6b665c;font-size:14px}
+input{width:100%;box-sizing:border-box;font-size:18px;padding:10px 12px;border:1.5px solid #d9d3c5;border-radius:10px;letter-spacing:.2em}
+input:focus-visible{outline:2px solid #0e5d6f;outline-offset:1px}
+button{margin-top:14px;width:100%;padding:10px;border:0;border-radius:10px;background:#0e5d6f;color:#fff;font-size:16px;cursor:pointer}
+#err{color:#a63d2f;min-height:1.5em;margin:8px 0 0;font-size:14px}
+@media (prefers-color-scheme:dark){body{background:#1d1c1a;color:#ece7dc}form{background:#2a2926}input{background:#1d1c1a;color:#ece7dc;border-color:#4a463e}}</style>
+</head><body><form id="f"><h1>Lecta · 课读</h1><p>这台电脑设置了远程访问口令。<br>Enter the access code set on the host computer.</p>
+<label for="pin" style="position:absolute;left:-9999px">口令 / Access code</label>
+<input id="pin" type="password" autocomplete="current-password" autofocus required>
+<button>进入 / Enter</button><p id="err" role="alert"></p></form>
+<script>document.getElementById('f').onsubmit=async e=>{e.preventDefault();
+const r=await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:document.getElementById('pin').value})});
+if(r.ok)location.reload();else document.getElementById('err').textContent=(await r.json().catch(()=>({}))).error||'口令不对 / Wrong code';};</script>
+</body></html>"""
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
-    server_version = "KejianReader"
+    server_version = "Lecta"
 
     def log_message(self, fmt, *args):
         if os.environ.get("KEJIAN_DEBUG"):
             super().log_message(fmt, *args)
 
-    # ------------------------------------------------------------ helpers
-    def _json(self, data, status=200):
-        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+    # ------------------------------------------------------------ 输出
+    def _send(self, status: int, body: bytes, ctype: str, headers: dict | None = None):
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
-    def _text(self, text: str, ctype="text/markdown"):
-        body = text.encode("utf-8")
-        self.send_response(200)
-        self.send_header("Content-Type", ctype + "; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+    def _json(self, data, status=200, headers=None):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self._send(status, body, "application/json; charset=utf-8", {"Cache-Control": "no-store", **(headers or {})})
 
-    def _body_json(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > 2_000_000:
-            raise ApiError(413, "请求太大")
-        try:
-            return json.loads(self.rfile.read(n) or b"{}")
-        except ValueError:
-            raise ApiError(400, "请求格式错误")
+    def _result(self, r):
+        """把 api 处理函数的返回值发出去。"""
+        if isinstance(r, api.Text):
+            return self._send(200, r.text.encode("utf-8"), r.ctype + "; charset=utf-8", {"Cache-Control": "no-store"})
+        if isinstance(r, api.Download):
+            try:
+                size = os.path.getsize(r.path)
+                self.send_response(200)
+                self.send_header("Content-Type", r.ctype)
+                self.send_header("Content-Length", str(size))
+                self.send_header("Content-Disposition",
+                                 f"attachment; filename=\"lecta.zip\"; filename*=UTF-8''{urllib.parse.quote(r.name)}")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                with open(r.path, "rb") as f:
+                    while chunk := f.read(CHUNK):
+                        self.wfile.write(chunk)
+            finally:
+                try:
+                    os.unlink(r.path)
+                except OSError:
+                    pass
+            return
+        if isinstance(r, tuple):
+            return self._json(r[0], r[1])
+        return self._json(r)
 
-    def _same_origin(self):
-        """拒绝其它网站发来的写请求（防 CSRF）：Origin 必须是本机，或就是本服务自己的地址。"""
+    # ------------------------------------------------------------ 安全
+    def _client_local(self) -> bool:
+        return _is_loopback(self.client_address[0])
+
+    def _check_write_origin(self):
+        """拒绝其它网站（包括本机其它端口上的网页）发来的写请求（防 CSRF）。
+        浏览器发的请求带 Sec-Fetch-Site / Origin，必须是同源；命令行工具（curl、脚本）不带这两个头，放行。"""
+        site = self.headers.get("Sec-Fetch-Site")
+        if site and site not in ("same-origin", "none"):
+            raise ApiError(403, "forbidden: cross-site request")
         origin = self.headers.get("Origin")
-        if not origin:
+        if origin is None:
             return
         o = urllib.parse.urlparse(origin)
-        if o.hostname in ("127.0.0.1", "localhost"):
-            return
-        if o.netloc and o.netloc.lower() == (self.headers.get("Host") or "").lower():
-            return
-        raise ApiError(403, "forbidden")
+        if not o.netloc or o.netloc.lower() != (self.headers.get("Host") or "").lower():
+            raise ApiError(403, "forbidden: cross-origin request")
 
-    def _static(self, root: Path, rel: str):
-        rel = urllib.parse.unquote(rel)
-        target = (root / rel).resolve()
-        if root.resolve() not in target.parents and target != root.resolve() or not target.is_file():
-            return self._json({"error": "not found"}, 404)
-        ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
-        data = target.read_bytes()
-        self.send_response(200)
-        self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith(("text/", "application/javascript", "application/json")) else ""))
-        self.send_header("Content-Length", str(len(data)))
-        # 课件图片内容不变，允许缓存；页面与数据不缓存
-        cacheable = target.suffix in (".jpg", ".png", ".woff2")
-        self.send_header("Cache-Control", "max-age=86400" if cacheable else "no-cache")
-        self.end_headers()
-        self.wfile.write(data)
+    def _authorized(self) -> bool:
+        if self._client_local():
+            return True
+        pin = config.load_settings().get("remote_pin") or ""
+        if not pin:
+            return True
+        cookies = {}
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            cookies[k] = v
+        return hmac.compare_digest(cookies.get(AUTH_COOKIE, ""), _auth_token(pin))
 
+    def _login(self):
+        """POST /api/auth {"pin": "…"}：口令对了发 Cookie。同一 IP 10 分钟内错 5 次就暂时锁住。"""
+        ip = self.client_address[0]
+        now = time.time()
+        recent = [t for t in _fails.get(ip, []) if now - t < 600]
+        if len(recent) >= 5:
+            raise ApiError(429, "输错太多次了，请 10 分钟后再试")
+        n = api.Req(self, "POST", {}).length(10_000, allow_empty=True)
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            body = {}
+        pin = config.load_settings().get("remote_pin") or ""
+        if pin and hmac.compare_digest(str(body.get("pin") or ""), pin):
+            _fails.pop(ip, None)
+            cookie = f"{AUTH_COOKIE}={_auth_token(pin)}; Path=/; HttpOnly; SameSite=Strict; Max-Age={30 * 86400}"
+            return self._json({"ok": True}, headers={"Set-Cookie": cookie})
+        _fails[ip] = recent + [now]
+        time.sleep(0.5)
+        raise ApiError(401, "口令不对")
+
+    # ------------------------------------------------------------ 分发
     def _dispatch(self, method):
         url = urllib.parse.urlparse(self.path)
         path, qs = url.path, urllib.parse.parse_qs(url.query)
         try:
             if not host_allowed(self.headers.get("Host")):
                 raise ApiError(403, "forbidden host")
-            if method != "GET":
-                self._same_origin()
+            if method not in ("GET", "HEAD"):
+                self._check_write_origin()
+            if path == "/api/auth" and method == "POST":
+                return self._login()
+            if not self._authorized():
+                if path.startswith("/api/"):
+                    raise ApiError(401, "需要先输入远程访问口令")
+                return self._send(401, LOGIN_PAGE.encode("utf-8"), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
             if path.startswith("/api/"):
-                return self._api(method, path[5:], qs)
-            if method != "GET":
+                req = api.Req(self, "GET" if method == "HEAD" else method, qs, local=self._client_local())
+                return self._result(api.dispatch(req, path[5:]))
+            if method not in ("GET", "HEAD"):
                 raise ApiError(405, "method not allowed")
             if path.startswith("/library/"):
                 return self._static(config.LIBRARY, path[len("/library/"):])
             if path.startswith("/examples/"):
                 return self._static(config.EXAMPLES, path[len("/examples/"):])
-            if path in ("/", "/index.html") or path.startswith(("/deck/", "/quiz/", "/vocab", "/quizzes", "/course/", "/paper")):
+            if path in ("/", "/index.html") or path.startswith(SPA_PREFIXES):
                 return self._static(config.WEB_DIR, "index.html")
             return self._static(config.WEB_DIR, path.lstrip("/"))
         except ApiError as e:
             self._json({"error": str(e)}, e.status)
         except KeyError as e:
             self._json({"error": f"找不到：{e.args[0] if e.args else ''}"}, 404)
+        except FileNotFoundError as e:
+            self._json({"error": f"找不到文件：{Path(str(e.filename or '')).name}"}, 404)
+        except PermissionError as e:
+            self._json({"error": str(e) or "没有权限"}, 403)
         except ValueError as e:
             self._json({"error": str(e)}, 400)
-        except PermissionError as e:
-            self._json({"error": str(e)}, 403)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+        except Exception as e:  # noqa: BLE001 —— 兜底：一定给前端一个能看懂的回答，而不是直接断开
+            traceback.print_exc()
+            try:
+                self._json({"error": f"服务器内部错误（{type(e).__name__}）：{e}"}, 500)
+            except OSError:
+                self.close_connection = True
 
     def do_GET(self):
         self._dispatch("GET")
+
+    def do_HEAD(self):
+        self._dispatch("HEAD")
 
     def do_POST(self):
         self._dispatch("POST")
@@ -153,633 +238,99 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_DELETE(self):
         self._dispatch("DELETE")
 
-    # ------------------------------------------------------------ API
-    def _api(self, method, route, qs):
-        parts = [p for p in route.split("/") if p]
-
-        if parts == ["decks"] and method == "GET":
-            return self._json({"decks": library.list_decks()})
-
-        if parts == ["import"] and method == "POST":
-            return self._import()
-
-        if len(parts) >= 3 and parts[0] == "qa" and parts[1] in qa.KINDS:
-            return self._qa(method, parts[1], urllib.parse.unquote(parts[2]), parts[3:])
-
-        if len(parts) >= 2 and parts[0] == "decks":
-            deck_id = urllib.parse.unquote(parts[1])
-            rest = parts[2:]
-            if not rest and method == "GET":
-                deck = library.get_deck(deck_id)
-                deck["jobs"] = jobs.active_for(deck_id)
-                deck["has_pdf"] = (library.deck_dir(deck_id) / "source.pdf").is_file()
-                return self._json(deck)
-            if not rest and method == "PUT":
-                body = self._body_json()
-                if body.get("title"):
-                    library.rename(deck_id, str(body["title"]))
-                if "course" in body:
-                    library.set_course(deck_id, userdata.check_course(body["course"]))
-                return self._json({"ok": True})
-            if rest == ["marks"] and method == "GET":
-                return self._json(userdata.load_marks(deck_id))
-            if len(rest) == 2 and rest[0] == "marks" and method in ("PUT", "DELETE"):
-                userdata.save_page_marks(deck_id, int(rest[1]), self._body_json() if method == "PUT" else None)
-                return self._json({"ok": True})
-            if rest == ["export"] and method == "GET":
-                return self._text(manifest.export_deck(deck_id))
-            if not rest and method == "DELETE":
-                library.delete(deck_id)
-                return self._json({"ok": True})
-            if rest == ["notes"] and method == "GET":
-                return self._json(library.load_notes(library.deck_dir(deck_id)))
-            if len(rest) == 2 and rest[0] == "notes" and method in ("PUT", "DELETE"):
-                n = int(rest[1])
-                note = None
-                if method == "PUT":
-                    note = self._body_json()
-                    note = {k: note.get(k) for k in ("t", "s", "x", "p", "e", "k", "tip", "by", "at") if k in note}
-                library.save_note(deck_id, n, note)
-                return self._json({"ok": True})
-            if rest == ["prompt"] and method == "POST":          # 网页版模式：生成提示词
-                body = self._body_json()
-                deck = library.get_deck(deck_id)
-                pages = _parse_pages(body.get("pages", "all"), len(deck["pages"]))
-                if not pages:
-                    raise ApiError(400, "没有选中页面")
-                lang = config.load_settings().get("language", "zh")
-                return self._json({"pages": pages, "prompt": manual.build_prompt(deck, pages, lang, bool(body.get("with_pdf")))})
-            if rest == ["paste"] and method == "POST":           # 网页版模式：解析粘贴回来的回复
-                body = self._body_json()
-                exp = body.get("pages")
-                try:
-                    r = manual.save_reply(deck_id, str(body.get("text", "")), exp if isinstance(exp, list) else None,
-                                          overwrite=body.get("overwrite", True) is not False)
-                except ValueError as e:
-                    raise ApiError(400, str(e)) from e
-                return self._json(r)
-            if rest == ["generate"] and method == "POST":
-                body = self._body_json()
-                total = len(library.get_deck(deck_id)["pages"])
-                pages = _parse_pages(body.get("pages", "missing"), total)
-                try:
-                    job = jobs.start_generate(deck_id, pages, overwrite=bool(body.get("overwrite")))
-                except ValueError as e:
-                    raise ApiError(400, str(e)) from e
-                return self._json(jobs.public(job))
-
-        if parts == ["studio", "quiz-batch"] and method == "POST":   # 每份课件各出一套题
-            b = self._body_json()
-            decks = [str(x) for x in b.get("decks") or []]
-            for d in decks:
-                library.deck_dir(d)
-            try:
-                return self._json(jobs.public(jobs.start_quiz_batch(decks, max(3, min(60, int(b.get("count") or 10))),
-                                                                    str(b.get("focus") or ""))))
-            except ValueError as e:
-                raise ApiError(400, str(e)) from e
-
-        if parts == ["package"] and method == "GET":         # 课程资源包 .zip（整门课，或选中的课件 / 题库）
-            return self._package(qs)
-        if parts == ["package", "import"] and method == "POST":
-            return self._package_import()
-
-        if parts == ["bulk"] and method == "POST":           # 批量：移动到课程 / 删除课件和题库
-            return self._json(self._bulk(self._body_json()))
-
-        if parts == ["manifest"] and method == "GET":
-            m = manifest.manifest()
-            for c in m["courses"]:
-                c["job"] = jobs.active_course(c["id"])     # 正在跑的“整门课一键生成”
-            return self._json(m)
-
-        # ---- 论文库（papers.py）
-        if parts and parts[0] in ("papers", "folders"):
-            return self._papers(method, parts, qs)
-        if parts == ["translate"] and method == "POST":
-            q = str(self._body_json().get("q") or "")
-            if not q.strip():
-                raise ApiError(400, "empty")
-            try:
-                return self._json(dictionary.translate(q))
-            except Exception as e:  # noqa: BLE001
-                return self._json({"error": str(e)}, 502)
-
-        # ---- 讲解 → 题库 → 单词本（studio.py）
-        if len(parts) == 3 and parts[0] == "studio" and parts[1] in ("quiz", "words") and method == "POST":
-            return self._studio(parts[1], parts[2], self._body_json())
-        if parts == ["vocab", "collect"] and method == "POST":
-            b = self._body_json()
-            try:
-                r = studio.collect_from_notes(str(b["deck"])) if b.get("deck") else studio.collect_from_quiz(str(b.get("quiz", "")))
-            except ValueError as e:
-                raise ApiError(400, str(e)) from e
-            return self._json(r)
-        if parts == ["vocab", "where"] and method == "GET":
-            # 每个词只在它自己那门课的课件和题库里找（没分课程的词在全部里找）
-            want = (qs.get("course") or [""])[0] or None
-            groups = {}
-            for v in userdata.load_vocab():
-                if not want or v.get("course") == want:
-                    groups.setdefault(v.get("course") or None, []).append(v["w"])
-            out = {}
-            for c, ws in groups.items():
-                out.update(studio.where(ws, c))
-            return self._json(out)
-        if len(parts) == 3 and parts[0] == "decks" and parts[2] == "vocab" and method == "GET":
-            return self._json({"words": studio.deck_words(urllib.parse.unquote(parts[1]))})
-
-        # ---- 课程
-        if parts == ["courses"]:
-            if method == "POST":
-                b = self._body_json()
-                return self._json(userdata.add_course(str(b.get("name", "")), str(b.get("code", "")),
-                                                      str(b.get("color", "")), str(b.get("desc", ""))))
-            return self._json({"courses": userdata.list_courses()})
-        if len(parts) >= 3 and parts[0] == "courses":
-            return self._course_extra(method, urllib.parse.unquote(parts[1]), parts[2:], qs)
-        if len(parts) == 2 and parts[0] == "courses":
-            cid = urllib.parse.unquote(parts[1])
-            if method == "PUT":
-                return self._json(userdata.update_course(cid, self._body_json()))
-            if method == "DELETE":
-                userdata.get_course(cid)
-                userdata.delete_course(cid)
-                return self._json({"ok": True})
-
-        # ---- 题库
-        if parts == ["quizzes"] and method == "GET":
-            return self._json({"quizzes": quiz.list_quizzes()})
-        if parts == ["quizzes", "import"] and method == "POST":
-            return self._import_quiz()
-        if len(parts) >= 2 and parts[0] == "quizzes":
-            qid = urllib.parse.unquote(parts[1])
-            rest = parts[2:]
-            if not rest and method == "GET":
-                return self._json(quiz.get_quiz(qid))
-            if not rest and method == "PUT":
-                b = self._body_json()
-                quiz.quiz_path(qid)
-                quiz.update_meta(qid, title=b.get("title"),
-                                 course=userdata.check_course(b["course"]) if "course" in b else "__keep__")
-                return self._json({"ok": True})
-            if not rest and method == "DELETE":
-                quiz.delete_quiz(qid)
-                return self._json({"ok": True})
-            if rest == ["package"] and method == "GET":
-                return self._json(quiz.export_package(qid))
-            if rest == ["answer"] and method == "POST":
-                b = self._body_json()
-                q = quiz.get_quiz(qid)
-                item = next((x for x in q["questions"] if x["n"] == int(b["n"])), None)
-                if not item:
-                    raise ApiError(404, "题目不存在")
-                a = b.get("a")
-                userdata.record_answer(qid, item["n"], None if a is None else int(a),
-                                       None if a is None else int(a) == item["ans"])
-                return self._json({"ok": True})
-            if rest == ["reset"] and method == "POST":
-                b = self._body_json()
-                quiz.quiz_path(qid)
-                userdata.reset_progress(qid, [int(x) for x in b["only"]] if isinstance(b.get("only"), list) else None)
-                return self._json({"ok": True})
-            if rest == ["migrate"] and method == "POST":
-                q = quiz.get_quiz(qid)
-                userdata.import_progress(qid, self._body_json().get("answers") or {}, q["questions"])
-                return self._json({"ok": True})
-            if rest == ["export"] and method == "GET":
-                return self._text(quiz.export_markdown(qid))
-
-        # ---- 单词本
-        if parts == ["vocab"]:
-            if method == "POST":
-                return self._json(userdata.with_preview(userdata.add_word(self._body_json())))
-            words = userdata.load_vocab()
-            now = time.time()
-            return self._json({"words": [userdata.with_preview(v, now) for v in words], "stats": userdata.vocab_stats(words),
-                               "log": userdata.load_log()})
-        if parts == ["vocab", "export"] and method == "GET":
-            return self._text(manifest.export_vocab())
-        if parts == ["vocab", "bulk"] and method == "POST":
-            b = self._body_json()
-            try:
-                n = userdata.bulk_words(str(b.get("action") or ""), [str(x) for x in b.get("words") or []], b.get("course"))
-            except ValueError as e:
-                raise ApiError(400, str(e)) from e
-            return self._json({"done": n})
-        if parts == ["vocab", "migrate"] and method == "POST":
-            n = 0
-            for v in self._body_json().get("words") or []:
-                if isinstance(v, dict) and v.get("w"):
-                    userdata.add_word({"w": v["w"], "m": v.get("m"), "uk": v.get("uk"), "src": v.get("src") or []})
-                    n += 1
-            return self._json({"ok": True, "imported": n})
-        if len(parts) >= 2 and parts[0] == "vocab":
-            w = urllib.parse.unquote(parts[1])
-            if len(parts) == 3 and parts[2] == "review" and method == "POST":
-                return self._json(userdata.review_word(w, str(self._body_json().get("grade", ""))))
-            if len(parts) == 2 and method == "PUT":
-                return self._json(userdata.with_preview(userdata.update_word(w, self._body_json())))
-            if len(parts) == 2 and method == "DELETE":
-                userdata.delete_word(w)
-                return self._json({"ok": True})
-
-        if len(parts) == 2 and parts[0] == "jobs":
-            job = jobs.get(parts[1])
-            if not job:
-                raise ApiError(404, "任务不存在")
-            if method == "DELETE":
-                jobs.cancel(parts[1])
-            return self._json(jobs.public(job))
-
-        if parts == ["settings"]:
-            if method == "PUT":
-                body = self._body_json()
-                patch = {k: v for k, v in body.items() if k in config.DEFAULTS and k != "api_key"}
-                if body.get("api_key"):
-                    patch["api_key"] = str(body["api_key"]).strip()
-                if body.get("clear_key"):
-                    patch["api_key"] = ""
-                return self._json(self._settings(config.save_settings(patch)))
-            return self._json(self._settings())
-
-        if parts == ["settings", "test"] and method == "POST":
-            try:
-                return self._json({"ok": True, "message": ai.test_connection(config.load_settings())})
-            except ai.AIError as e:
-                return self._json({"ok": False, "message": str(e)})
-
-        if parts == ["dict"] and method == "GET":
-            q = (qs.get("q") or [""])[0]
-            if not q.strip():
-                raise ApiError(400, "empty")
-            try:
-                return self._json(dictionary.lookup(q))
-            except Exception as e:  # noqa: BLE001
-                return self._json({"error": str(e)}, 502)
-
-        raise ApiError(404, "not found")
-
-    def _course_extra(self, method, cid, rest, qs):
-        """课程计划（排序、编号、命名）和整门课一键生成讲解。"""
-        userdata.get_course(cid)
-        try:
-            if rest == ["planner"]:
-                if method == "GET":
-                    return self._json(planner.info(cid))
-                if method == "DELETE":
-                    planner.remove(cid)
-                    return self._json({"ok": True})
-                if method == "POST":
-                    if (self.headers.get("Content-Type") or "").startswith("application/json"):
-                        b = self._body_json()
-                        return self._json(planner.save(cid, str(b.get("text", "")), str(b.get("name", ""))))
-                    name = Path(urllib.parse.unquote(self.headers.get("X-Filename") or "planner.txt")).name
-                    ext = Path(name).suffix.lower()
-                    if ext not in planner.EXTS:
-                        raise ApiError(400, "课程计划支持 PDF、Word（.docx）、Excel（.xlsx）或文本文件")
-                    n = int(self.headers.get("Content-Length") or 0)
-                    if not 0 < n <= 50 * 1024 * 1024:
-                        raise ApiError(413, "文件为空或太大")
-                    fd, tmp = tempfile.mkstemp(suffix=ext, prefix="lecta-planner-")
-                    try:
-                        with os.fdopen(fd, "wb") as f:
-                            f.write(self.rfile.read(n))
-                        text = planner.extract_text(Path(tmp), name)
-                    finally:
-                        try:
-                            os.unlink(tmp)
-                        except OSError:
-                            pass
-                    return self._json(planner.save(cid, text, name))
-            if rest == ["planner", "prompt"] and method == "POST":
-                return self._json({"prompt": planner.build_prompt(cid, config.load_settings().get("language", "zh"))})
-            if rest == ["planner", "parse"] and method == "POST":
-                return self._json(planner.parse_reply(cid, str(self._body_json().get("text", ""))))
-            if rest == ["planner", "run"] and method == "POST":
-                prompt = planner.build_prompt(cid, config.load_settings().get("language", "zh"))
-                job = jobs.start_task("planner", prompt, lambda reply: planner.parse_reply(cid, reply),
-                                      label="AI 正在读课程计划…", timeout=600)
-                return self._json(jobs.public(job))
-            if rest == ["planner", "apply"] and method == "POST":
-                return self._json(planner.apply(cid, self._body_json().get("items") or []))
-            if rest == ["planner", "reset"] and method == "POST":
-                return self._json(planner.reset(cid))
-            if rest == ["generate"]:
-                if method == "GET":         # 预估：每份课件还差几页、正在跑的任务
-                    ow = (qs.get("overwrite") or [""])[0] == "1"
-                    only = [x for x in (qs.get("decks") or [""])[0].split(",") if x] or None   # 批量选中的几份
-                    return self._json({"plan": jobs.course_plan(cid, ow, only), "job": jobs.active_course(cid)})
-                if method == "POST":
-                    b = self._body_json()
-                    only = [str(x) for x in b.get("decks") or []] or None
-                    return self._json(jobs.public(jobs.start_course_generate(cid, bool(b.get("overwrite")), only)))
-        except planner.PlannerError as e:
-            raise ApiError(400, str(e)) from e
-        except ValueError as e:
-            raise ApiError(400, str(e)) from e
-        raise ApiError(404, "not found")
-
-    def _papers(self, method, parts, qs):
-        if parts == ["folders"]:
-            if method == "POST":
-                b = self._body_json()
-                return self._json(papers.add_folder(str(b.get("name", "")), str(b.get("color", ""))))
-            return self._json({"folders": papers.list_folders()})
-        if len(parts) == 2 and parts[0] == "folders":
-            fid = urllib.parse.unquote(parts[1])
-            if method == "PUT":
-                return self._json(papers.update_folder(fid, self._body_json()))
-            if method == "DELETE":
-                papers.delete_folder(fid)
-                return self._json({"ok": True})
-        if parts == ["papers"] and method == "GET":
-            return self._json({"papers": papers.list_papers(), "folders": papers.list_folders()})
-        if parts == ["papers", "import"] and method == "POST":
-            name = Path(urllib.parse.unquote(self.headers.get("X-Filename") or "paper.pdf")).name
-            folder = papers.check_folder(urllib.parse.unquote(self.headers.get("X-Folder") or "") or None)
-            if Path(name).suffix.lower() != ".pdf":
-                raise ApiError(400, "论文请导入 PDF 文件")
-            n = int(self.headers.get("Content-Length") or 0)
-            if not 0 < n <= MAX_UPLOAD:
-                raise ApiError(413, "文件为空或太大")
-            fd, tmp = tempfile.mkstemp(suffix=".pdf", prefix="lecta-paper-")
-            with os.fdopen(fd, "wb") as f:
-                left = n
-                while left:
-                    chunk = self.rfile.read(min(left, 1 << 20))
-                    if not chunk:
-                        break
-                    f.write(chunk)
-                    left -= len(chunk)
-            return self._json(jobs.public(jobs.start_paper(Path(tmp), original_name=name, folder=folder)))
-        if parts == ["papers", "fetch"] and method == "POST":
-            b = self._body_json()
-            url = str(b.get("url") or "").strip()
-            if not url:
-                raise ApiError(400, "请输入 arXiv 编号或论文链接")
-            return self._json(jobs.public(jobs.start_paper(url=url, folder=papers.check_folder(b.get("folder") or None))))
-        if len(parts) >= 2 and parts[0] == "papers":
-            pid = urllib.parse.unquote(parts[1])
-            rest = parts[2:]
-            if not rest and method == "GET":
-                return self._json(papers.get_paper(pid))
-            if not rest and method == "PUT":
-                return self._json(papers.update_paper(pid, self._body_json()))
-            if not rest and method == "DELETE":
-                papers.delete_paper(pid)
-                return self._json({"ok": True})
-            if rest == ["export"] and method == "GET":
-                return self._text(papers.export_paper(pid))
-            if rest == ["figures"] and method == "POST":         # 重新识别图表
-                papers.paper_dir(pid)
-                return self._json({"figs": papers.extract_figures(pid)})
-            if rest == ["brief"] and method == "DELETE":
-                papers.delete_brief(pid)
-                return self._json({"ok": True})
-            if len(rest) == 2 and rest[0] in ("brief", "ask") and method == "POST":
-                return self._paper_ai(pid, rest[0], rest[1], self._body_json())
-        raise ApiError(404, "not found")
-
-    def _paper_ai(self, pid, kind, action, b):
-        """POST /api/papers/<id>/brief|ask/<prompt|save|run>"""
-        papers.paper_dir(pid)
-        s = config.load_settings()
-        engine = ai.engine_of(s)
-        by = {"claude-cli": "Claude Code"}.get(engine, s.get("model") or engine)
-        try:
-            if kind == "brief":
-                if action == "prompt":
-                    return self._json({"prompt": papers.brief_prompt(pid)})
-                if action == "save":
-                    return self._json(papers.save_brief(str(b.get("text", "")), pid, by=str(b.get("by") or "网页版 AI")))
-                if action == "run":
-                    job = jobs.start_task("brief", papers.brief_prompt(pid), lambda text: papers.save_brief(text, pid, by=by),
-                                          images=papers.brief_images(pid), timeout=1500)
-                    return self._json(jobs.public(job))
-            else:
-                page = int(b["page"]) if str(b.get("page", "")).isdigit() else None
-                prompt = papers.ask_prompt(pid, str(b.get("text", "")), page)
-                if action == "prompt":
-                    return self._json({"prompt": prompt})
-                if action == "run":
-                    return self._json(jobs.public(jobs.start_task("ask", prompt, lambda text: {"answer": text.strip(), "by": by}, timeout=300)))
-        except (ValueError, KeyError) as e:
-            raise ApiError(400, str(e).strip("'")) from e
-        raise ApiError(404, "not found")
-
-    def _qa(self, method, kind, item_id, rest):
-        """追问：GET /api/qa/<deck|paper>/<id>            所有对话
-                 POST …/<id>/prompt | save | run        提示词 / 保存粘贴的回答 / 让 AI 直接回答
-                 POST …/<id>/merge                      把一轮回答并入讲解 / 解读
-                 DELETE …/<id>/<对话 id>                 删除一段对话"""
-        if not rest and method == "GET":
-            return self._json({"threads": qa.load(kind, item_id)})
-        if len(rest) == 1 and method == "DELETE":
-            qa.delete(kind, item_id, urllib.parse.unquote(rest[0]))
-            return self._json({"ok": True})
-        if len(rest) != 1 or method != "POST" or rest[0] not in ("prompt", "save", "run", "merge"):
-            raise ApiError(404, "not found")
-        b = self._body_json()
-        if rest[0] == "merge":
-            try:
-                return self._json(qa.merge(kind, item_id, str(b.get("thread") or ""), b.get("turn"),
-                                           str(b.get("text") or ""), str(b.get("target") or "")))
-            except ValueError as e:
-                raise ApiError(400, str(e)) from e
-        page, q, quote = b.get("page"), str(b.get("q") or ""), str(b.get("quote") or "")
-        thread = str(b["thread"]) if b.get("thread") else None
-        s = config.load_settings()
-        lang = s.get("language", "zh")
-        try:
-            if rest[0] == "save":
-                return self._json(qa.add(kind, item_id, page, q, str(b.get("text", "")), by=str(b.get("by") or "网页版 AI"),
-                                          quote=quote, thread=thread, language=lang))
-            prompt = qa.build_prompt(kind, item_id, page, q, quote, thread, language=lang)
-            if rest[0] == "prompt":
-                return self._json({"prompt": prompt})
-            if kind == "deck" and library.is_readonly(library.deck_dir(item_id)):
-                raise ApiError(403, "示例课件是只读的")
-            by = {"claude-cli": "Claude Code"}.get(ai.engine_of(s), s.get("model") or ai.engine_of(s))
-            save = lambda text: qa.add(kind, item_id, page, q, text, by=by, quote=quote, thread=thread, language=lang)
-            return self._json(jobs.public(jobs.start_task("ask", prompt, save, label="AI 正在回答…", timeout=300)))
-        except ValueError as e:
-            raise ApiError(400, str(e)) from e
-
-    def _package(self, qs):
-        """GET /api/package?course=&decks=a,b&quizzes=x&marks=1&pdf=1&qa=0 → 下载 .lecta.zip"""
-        arg = lambda k: (qs.get(k) or [""])[0]
-        ids = lambda k: [urllib.parse.unquote(x) for x in arg(k).split(",") if x]
-        fd, tmp = tempfile.mkstemp(suffix=".zip", prefix="lecta-pack-")
-        os.close(fd)
-        try:
-            try:
-                man = package.build(tmp, course=arg("course") or None, decks=ids("decks"), quizzes=ids("quizzes"),
-                                    marks=arg("marks") == "1", pdf=arg("pdf") == "1", qa=arg("qa") != "0")
-            except package.PackageError as e:
-                raise ApiError(400, str(e)) from e
-            size = os.path.getsize(tmp)
-            name = package.file_name(man)
-            self.send_response(200)
-            self.send_header("Content-Type", "application/zip")
-            self.send_header("Content-Length", str(size))
-            self.send_header("Content-Disposition", f"attachment; filename=\"lecta.zip\"; filename*=UTF-8''{urllib.parse.quote(name)}")
-            self.send_header("Cache-Control", "no-store")
+    # ------------------------------------------------------------ 静态文件
+    def _static(self, root: Path, rel: str):
+        rel = urllib.parse.unquote(rel)
+        base = root.resolve()
+        target = (root / rel).resolve()
+        if (base not in target.parents and target != base) or not target.is_file():
+            return self._json({"error": "not found"}, 404)
+        st = target.stat()
+        etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+        ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        text = ctype.startswith(GZIP_TYPES)
+        # 课件图片内容不变，允许浏览器缓存一天；页面和脚本每次用 ETag 问一下有没有变
+        cache = "max-age=86400" if target.suffix in (".jpg", ".png", ".woff2", ".webp") else "no-cache"
+        head = {"ETag": etag, "Cache-Control": cache, "Accept-Ranges": "bytes"}
+        if text:
+            head["Vary"] = "Accept-Encoding"
+        full_type = ctype + ("; charset=utf-8" if text and ctype != "image/svg+xml" else "")
+        if etag in [t.strip() for t in (self.headers.get("If-None-Match") or "").split(",")]:
+            self.send_response(304)
+            for k, v in head.items():
+                self.send_header(k, v)
+            self.send_header("Content-Length", "0")
             self.end_headers()
-            with open(tmp, "rb") as f:
-                shutil.copyfileobj(f, self.wfile, 1 << 20)
-        finally:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-
-    def _package_import(self):
-        """POST /api/package/import，body 是 .zip；X-Course 指定导入到哪门课（不给就按包里的课程名）。"""
-        course = urllib.parse.unquote(self.headers.get("X-Course") or "") or None
-        n = int(self.headers.get("Content-Length") or 0)
-        if not 0 < n <= MAX_UPLOAD * 5:
-            raise ApiError(413, "文件为空或超过 2 GB")
-        fd, tmp = tempfile.mkstemp(suffix=".zip", prefix="lecta-unpack-")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                left = n
-                while left:
-                    chunk = self.rfile.read(min(left, 1 << 20))
-                    if not chunk:
-                        break
-                    f.write(chunk)
-                    left -= len(chunk)
-            try:
-                return self._json(package.install(tmp, course))
-            except package.PackageError as e:
-                raise ApiError(400, str(e)) from e
-        finally:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-
-    @staticmethod
-    def _bulk(b):
-        """POST /api/bulk {"action": "move" | "delete", "decks": [...], "quizzes": [...], "course": 课程ID或null}
-        一项失败不影响别的；返回 {"done": 成功数, "failed": [{"id", "error"}]}。"""
-        action = b.get("action")
-        decks = [str(x) for x in b.get("decks") or []]
-        quizzes = [str(x) for x in b.get("quizzes") or []]
-        if action not in ("move", "delete"):
-            raise ApiError(400, "不支持的批量操作")
-        if not decks and not quizzes:
-            raise ApiError(400, "没有选中任何课件或题库")
-        course = userdata.check_course(b.get("course")) if action == "move" else None
-        done, failed = 0, []
-        for kind, ids in (("deck", decks), ("quiz", quizzes)):
-            for i in ids:
-                try:
-                    if kind == "deck":
-                        library.deck_dir(i)
-                        library.set_course(i, course) if action == "move" else library.delete(i)
-                    else:
-                        quiz.quiz_path(i)
-                        quiz.update_meta(i, course=course) if action == "move" else quiz.delete_quiz(i)
-                    done += 1
-                except (KeyError, ValueError, PermissionError, OSError) as e:
-                    failed.append({"id": i, "error": str(e) or type(e).__name__})
-        return {"done": done, "failed": failed}
-
-    def _studio(self, kind, action, b):
-        """POST /api/studio/<quiz|words>/<prompt|save|run>"""
-        decks = [str(x) for x in (b.get("decks") or ([b["deck"]] if b.get("deck") else []))]
-        if not decks:
-            raise ApiError(400, "没有选择课件")
-        for d in decks:
-            library.deck_dir(d)
-        count = max(3, min(60, int(b.get("count") or (10 if kind == "quiz" else 20))))
-        if kind == "quiz":
-            prompt = lambda: studio.quiz_prompt(decks, count, str(b.get("focus") or ""))
-            save = lambda text: studio.save_quiz_reply(text, decks, b.get("course") or None, b.get("title") or None)
-        else:
-            total = len(library.get_deck(decks[0])["pages"])
-            pages = _parse_pages(b["pages"], total) if b.get("pages") else None
-            prompt = lambda: studio.words_prompt(decks[0], count, pages)
-            save = lambda text: studio.save_words_reply(text, decks[0])
-        try:
-            if action == "prompt":
-                return self._json({"prompt": prompt()})
-            if action == "save":
-                return self._json(save(str(b.get("text", ""))))
-            if action == "run":
-                return self._json(jobs.public(jobs.start_task(kind, prompt(), save)))
-        except (ValueError, KeyError) as e:
-            raise ApiError(400, str(e).strip("'")) from e
-        raise ApiError(404, "not found")
-
-    @staticmethod
-    def _settings(s=None):
-        out = config.public_settings(s)
-        out["claude_cli"] = bool(ai.find_claude_cli())
-        return out
-
-    def _import(self):
-        name = urllib.parse.unquote(self.headers.get("X-Filename") or "upload.pdf")
-        name = Path(name).name
-        title = urllib.parse.unquote(self.headers.get("X-Title") or "") or None
-        ext = Path(name).suffix.lower()
-        if ext not in (".pptx", ".ppt", ".pdf", ".odp", ".key"):
-            raise ApiError(400, "只支持 .pptx / .ppt / .pdf")
-        n = int(self.headers.get("Content-Length") or 0)
-        if not 0 < n <= MAX_UPLOAD:
-            raise ApiError(413, "文件为空或超过 400 MB")
-        fd, tmp = tempfile.mkstemp(suffix=ext, prefix="kejian-")
-        with os.fdopen(fd, "wb") as f:
-            left = n
-            while left:
-                chunk = self.rfile.read(min(left, 1 << 20))
+            return
+        rng = self.headers.get("Range")
+        if text and not rng and st.st_size > 1024 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+            body = _gzipped(target, etag)
+            return self._send(200, body, full_type, {**head, "Content-Encoding": "gzip"})
+        start, end, status = 0, st.st_size - 1, 200
+        if rng:
+            r = _parse_range(rng, st.st_size)
+            if r is None:
+                return self._send(416, b"", "text/plain", {"Content-Range": f"bytes */{st.st_size}"})
+            start, end = r
+            status = 206
+            head["Content-Range"] = f"bytes {start}-{end}/{st.st_size}"
+        self.send_response(status)
+        self.send_header("Content-Type", full_type)
+        self.send_header("Content-Length", str(end - start + 1 if st.st_size else 0))
+        for k, v in head.items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command == "HEAD" or not st.st_size:
+            return
+        with open(target, "rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = f.read(min(CHUNK, left))
                 if not chunk:
                     break
-                f.write(chunk)
+                self.wfile.write(chunk)
                 left -= len(chunk)
-        job = jobs.start_import(Path(tmp), original_name=name, title=title)
-        return self._json(jobs.public(job))
 
-    def _import_quiz(self):
-        """上传题库：AI 写好的 .json，或选择题 .pptx（备注里写 Answer: X）。"""
-        name = Path(urllib.parse.unquote(self.headers.get("X-Filename") or "quiz.json")).name
-        course = userdata.check_course(urllib.parse.unquote(self.headers.get("X-Course") or "") or None)
-        ext = Path(name).suffix.lower()
-        if ext not in (".json", ".pptx"):
-            raise ApiError(400, "题库只支持 .json 或 .pptx")
-        n = int(self.headers.get("Content-Length") or 0)
-        if not 0 < n <= 50 * 1024 * 1024:
-            raise ApiError(413, "文件为空或超过 50 MB")
-        data = self.rfile.read(n)
-        fd, tmp = tempfile.mkstemp(suffix=ext, prefix="kejian-quiz-")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            title = Path(name).stem
-            try:
-                if ext == ".json":
-                    obj = json.loads(data.decode("utf-8-sig"))
-                    if quiz.is_package(obj):        # 同学用 Lecta 导出的题库文件
-                        return self._json(quiz.import_package(obj, course=course))
-                if ext == ".json" and json.loads(data.decode("utf-8-sig")).get("title"):
-                    title = None
-                qid = quiz.import_json(Path(tmp), title=title, course=course) if ext == ".json" else quiz.import_pptx(Path(tmp), title=title, course=course)
-            except (json.JSONDecodeError, UnicodeDecodeError) as e:
-                if isinstance(e, UnicodeDecodeError):
-                    raise ApiError(400, "JSON 文件要用 UTF-8 编码") from e
-                raise ApiError(400, f"JSON 格式错误：第 {e.lineno} 行 {e.msg}") from e
-            except ValueError as e:
-                raise ApiError(400, str(e)) from e
-        finally:
-            os.unlink(tmp)
-        return self._json({"id": qid, "count": len(quiz.get_quiz(qid)["questions"])})
+
+def _gzipped(path: Path, etag: str) -> bytes:
+    key = (str(path), etag)
+    with _gz_lock:
+        hit = _gz_cache.get(key)
+    if hit is None:
+        hit = gzip.compress(path.read_bytes(), compresslevel=6)
+        with _gz_lock:
+            for k in [k for k in _gz_cache if k[0] == key[0]]:   # 同一个文件的旧版本
+                _gz_cache.pop(k, None)
+            _gz_cache[key] = hit
+    return hit
+
+
+def _parse_range(value: str, size: int):
+    """只支持单段：bytes=a-b / bytes=a- / bytes=-n。不合法或超出范围返回 None。"""
+    if not value.startswith("bytes=") or "," in value or size == 0:
+        return None
+    a, _, b = value[6:].strip().partition("-")
+    try:
+        if a == "":
+            n = int(b)
+            if n <= 0:
+                return None
+            return max(0, size - n), size - 1
+        start = int(a)
+        end = int(b) if b else size - 1
+    except ValueError:
+        return None
+    if start >= size or end < start:
+        return None
+    return start, min(end, size - 1)
 
 
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = False
+    # 前端是 20 多个 ES 模块，浏览器会同时发很多请求；默认排队上限 5，Windows 上超出就直接拒绝连接
+    request_queue_size = 128
     allowed_nets = None  # None = 不限来源 IP；否则只接受这些网段
 
     def verify_request(self, request, client_address):
@@ -787,6 +338,7 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
+LOOPBACK_NET = ipaddress.ip_network("127.0.0.0/8")
 
 
 def host_allowed(host_header: str | None) -> bool:
@@ -833,9 +385,6 @@ def tailscale_ip() -> str | None:
     return None
 
 
-LOOPBACK_NET = ipaddress.ip_network("127.0.0.0/8")
-
-
 def client_allowed(ip: str, nets) -> bool:
     if nets is None:
         return True
@@ -846,6 +395,17 @@ def client_allowed(ip: str, nets) -> bool:
     if getattr(addr, "ipv4_mapped", None):
         addr = addr.ipv4_mapped
     return any(addr in n for n in nets)
+
+
+def _housekeeping():
+    """启动时：清理 30 天前的回收站条目，并开始自动备份。"""
+    try:
+        n = trash.purge()
+        if n:
+            print(f"回收站：清理了 {n} 项超过 {trash.KEEP_DAYS} 天的内容")
+    except OSError as e:
+        print(f"清理回收站失败：{e}")
+    backup.auto()
 
 
 def serve(port: int = 8770, open_browser: bool = True, host: str = "127.0.0.1"):
@@ -868,6 +428,7 @@ def serve(port: int = 8770, open_browser: bool = True, host: str = "127.0.0.1"):
     p = srv.server_address[1]
     url = f"http://127.0.0.1:{p}/"
     print(f"Lecta 课读已启动：{url}\n课件库位置：{config.LIBRARY}")
+    pin = bool(config.load_settings().get("remote_pin"))
     if host == "tailscale":
         ts = tailscale_ip()
         if ts:
@@ -875,10 +436,14 @@ def serve(port: int = 8770, open_browser: bool = True, host: str = "127.0.0.1"):
         else:
             print("还没检测到 Tailscale：装好并登录后，另一台电脑打开 http://<这台电脑的 Tailscale IP>:%d/" % p)
         print("只接受本机和 Tailscale 网络（100.64.0.0/10）的连接，局域网和公网连不进来。")
+        print("其它设备需要输入远程访问口令。" if pin else
+              "提示：可以在“设置”里设一个远程访问口令，或运行 python -m kejian config remote_pin <口令>")
     elif bind not in ("127.0.0.1", "localhost"):
         addrs = [ip for ip in local_ipv4s() if not ip.startswith("127.")] if bind in ("0.0.0.0", "::") else [bind]
         print("其它设备可以打开：" + "  ".join(f"http://{ip}:{p}/" for ip in addrs))
-        print("注意：Lecta 没有登录功能，能连上这个地址的人都能查看和修改课件库。")
+        print("其它设备需要输入远程访问口令。" if pin else
+              "注意：没有设置远程访问口令，能连上这个地址的人都能查看和修改课件库。")
+    _housekeeping()
     print("按 Ctrl+C 退出")
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
@@ -886,3 +451,5 @@ def serve(port: int = 8770, open_browser: bool = True, host: str = "127.0.0.1"):
         srv.serve_forever()
     except KeyboardInterrupt:
         print("\n已退出")
+    finally:
+        library._flush_index()

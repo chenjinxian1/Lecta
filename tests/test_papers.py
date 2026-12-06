@@ -3,23 +3,18 @@
 python -m unittest discover -s tests -v
 """
 import io
-import os
-import sys
-import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-os.environ.setdefault("KEJIAN_LIBRARY", tempfile.mkdtemp(prefix="kejian-test-"))   # 必须在导入 kejian 之前
-os.environ.setdefault("KEJIAN_CONFIG", str(Path(os.environ["KEJIAN_LIBRARY"]) / "config.json"))
-sys.path.insert(0, str(ROOT))
 
+import _env  # noqa: F401,E402  —— 必须在导入 kejian 之前（共用临时课件库）
 import fitz  # noqa: E402
 
 from kejian import __main__ as cli, library, manifest, papers, userdata  # noqa: E402
 
-TMP = Path(os.environ["KEJIAN_LIBRARY"])
+TMP = _env.TMP
 
 BODY = ("We study how to rebuild a room from a video. " * 6).strip()
 

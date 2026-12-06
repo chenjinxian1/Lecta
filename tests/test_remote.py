@@ -1,14 +1,11 @@
 """--host tailscale：来源 IP 过滤、Host 头检查（防 DNS 重绑定）、同源写请求。"""
 import http.client
-import sys
-import tempfile
 import threading
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from kejian import config, server  # noqa: E402
+import _env  # noqa: F401,E402  —— 必须在导入 kejian 之前（共用临时课件库）
+from kejian import server  # noqa: E402
 
 
 class RemoteAccessTest(unittest.TestCase):
@@ -33,9 +30,6 @@ class RemoteAccessTest(unittest.TestCase):
 class SameOriginTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
-        cls.old = config.LIBRARY
-        config.LIBRARY = Path(cls.tmp.name)
         cls.srv = server.Server(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.port = cls.srv.server_address[1]
@@ -44,8 +38,6 @@ class SameOriginTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.shutdown()
         cls.srv.server_close()
-        config.LIBRARY = cls.old
-        cls.tmp.cleanup()
 
     def req(self, method, path, headers):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)

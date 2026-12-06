@@ -304,7 +304,8 @@ python -m kejian save paper <论文ID> --file 回复.md
 - **只有你自己的设备连得上**：这个模式下 Lecta 只接受本机和 Tailscale 地址（`100.64.0.0/10`）的连接。同一 Wi-Fi、局域网或公网上的其他人连不进来；其它网站发来的请求、用陌生域名访问的请求也会被拒绝。
 - **放课件库的电脑要开着机**，Lecta 要在运行。
 - 第一次启动时 Windows 可能询问是否允许 Python 访问网络，点「允许」。
-- Lecta 本身没有登录功能，不要用 `--host 0.0.0.0` 把它开放到不信任的网络上。
+- **设一个访问口令**：在放课件库的电脑上打开「设置 → 数据 → 远程访问口令」，或运行 `python -m kejian config remote_pin <口令>`。之后其他设备第一次打开要输入口令（记住 30 天），本机永远不用。同一地址连续输错 5 次会被锁 10 分钟。
+- 即使设了口令，也不要用 `--host 0.0.0.0` 把它开放到不信任的网络上。
 
 ## 给 AI 助手用
 
@@ -392,27 +393,38 @@ kejian/
   package.py     资源包：把课程打包成 .zip，安全地导入
   srs.py         单词本的 FSRS 间隔复习算法
   planner.py     课程计划：读文件，给课件排序、编号、起名
-  server.py      本地 HTTP 服务与 JSON API
+  server.py      HTTP 层：安全检查、访问口令、静态文件（ETag / gzip / Range）
+  api.py         JSON API：一张路由表（@route），一个接口一个函数
+  progress.py    做题记录，以及“对 / 错 / 没做”的唯一判定
+  trash.py       回收站：删除的课件、论文、题库保留 30 天
+  backup.py      每天自动备份讲解、标注、题库和单词本（zip，保留最近 14 份）
   library.py     课件库读写
   userdata.py    课程、单词本、复习记录、标注、做题进度
   quiz.py        题库：PPT / JSON 导入、校验、导出
   manifest.py    给 AI 的总览、Markdown 导出、自检
   dictionary.py  词典代理（浏览器直连会被跨域拦截）
-  web/           前端（原生 JS，无需构建）
+  web/           前端（原生 JS 的 ES 模块，无需构建）
+    app/main.js      按顺序加载全部模块：core → features → views → router
+    app/core/        api()、ask() 确认框、撤销提示、语言、偏好、发音
+    app/components/  纯函数（Markdown / LaTeX 文本、网页版 AI 链接），可以在 node 里测试
+    app/features/    查词、单词数据、AI 任务、追问、论文导读、标注
+    app/views/       每个页面一个模块：首页、阅读器、论文、题库、单词本、设置
 examples/        示例课件
 scripts/         生成示例课件的脚本
-tests/           单元测试
+tests/           单元、API 和浏览器冒烟测试（Python）；tests/js 是前端单元测试（node）
 docs/images/     README 用图
 ```
 
 ## 开发
 
 ```bash
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -v     # 所有测试共用一个临时课件库（tests/_env.py）
+node --test tests/js/*.test.mjs             # 前端单元测试
+pip install playwright && python -m playwright install chromium   # 可选：浏览器冒烟测试
 KEJIAN_DEBUG=1 python -m kejian serve --no-browser    # 打印请求日志
 ```
 
-后端是 Python 标准库 + PyMuPDF，前端是 `kejian/web/` 下的原生 JavaScript，改完刷新即可，不用构建。AI 编程助手请先读 [`AGENTS.md`](AGENTS.md)。
+后端是 Python 标准库 + PyMuPDF，前端是 `kejian/web/app/` 下的原生 JavaScript ES 模块，每次推送 GitHub Actions 都会跑两套测试，改完刷新即可，不用构建。AI 编程助手请先读 [`AGENTS.md`](AGENTS.md)。
 
 欢迎提 Issue 和 PR。
 

@@ -4,23 +4,17 @@ python -m unittest discover -s tests -v
 """
 import io
 import json
-import os
-import sys
-import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-os.environ.setdefault("KEJIAN_LIBRARY", tempfile.mkdtemp(prefix="kejian-test-"))   # 必须在导入 kejian 之前
-os.environ.setdefault("KEJIAN_CONFIG", str(Path(os.environ["KEJIAN_LIBRARY"]) / "config.json"))
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts"))
 
+import _env  # noqa: F401,E402  —— 必须在导入 kejian 之前（共用临时课件库）
 from kejian import __main__ as cli, importer, library, quiz, userdata  # noqa: E402
 import make_demo_pdf  # noqa: E402
 
-TMP = Path(os.environ["KEJIAN_LIBRARY"])
+TMP = _env.TMP
 NOTE = {"t": "需求", "s": "价格上升，需求量下降。", "p": ["需求曲线向下倾斜"], "k": [["demand", "需求", ""]], "tip": "别和供给混了"}
 
 

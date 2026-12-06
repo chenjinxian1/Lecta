@@ -25,7 +25,9 @@ An AI assistant can do all the "AI" work itself, with no API key: it reads the s
 - `python -m kejian vocab collect|add|where|list`
 - `python -m kejian paper add PDF|ARXIV-ID|URL --folder NAME`, then `prompt paper PAPER-ID` / `save paper PAPER-ID --file REPLY.md` writes the paper reading guide (problem, framework, translated abstract and introduction, method with figures, framework-figure reading)
 - `python -m kejian export DECK-ID|QUIZ-ID|vocab`, `python -m kejian manifest` print the user's material and study history for analysis
+- `python -m kejian trash [restore KEY|empty]`, `python -m kejian backup [--list]`, `python -m kejian restore ZIP`: deleted items stay in the trash for 30 days, and notes, marks, quizzes and words are backed up daily
+- `python -m kejian serve --host tailscale` with `python -m kejian config remote_pin CODE` opens Lecta to your other devices behind an access code
 
 ## Optional
 
-- [Source code](https://github.com/chenjinxian1/Lecta/tree/main/kejian): Python standard library + PyMuPDF; frontend is plain JavaScript in kejian/web/
+- [Source code](https://github.com/chenjinxian1/Lecta/tree/main/kejian): Python standard library + PyMuPDF; frontend is plain JavaScript ES modules in kejian/web/app/ (no build step)

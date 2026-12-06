@@ -12,8 +12,11 @@ import re
 import time
 from pathlib import Path
 
-from . import library, srs
+from . import library, quiz, srs
 from .config import LIBRARY
+# 做题进度的实现在 progress.py；这里保留旧名字，CLI 和旧代码照常可用
+from .progress import import_answers as import_progress, load as load_progress  # noqa: F401
+from .progress import path as _prog_path, record as record_answer, reset as reset_progress  # noqa: F401
 
 COLORS = ["#0e5d6f", "#a63d2f", "#6b4fa0", "#2e7d4f", "#b8791f", "#3d5a99", "#8a5a44", "#4a463e"]
 HL_COLORS = ("yellow", "green", "blue", "pink")
@@ -87,7 +90,6 @@ def update_course(cid: str, patch: dict) -> dict:
 
 def delete_course(cid: str):
     """删除课程本身；里面的课件和题库保留，变成“未分类”。"""
-    from . import quiz
     with library._lock:
         courses = [c for c in list_courses() if c["id"] != cid]
         _save_courses(courses)
@@ -372,58 +374,3 @@ def marks_summary(deck_id: str) -> dict:
     return {"starred": sorted(int(k) for k, v in m.items() if v.get("star")),
             "notes": sum(1 for v in m.values() if v.get("note", "").strip()),
             "highlights": sum(len(v.get("hl", [])) for v in m.values())}
-
-
-# ================================================================ 做题进度
-def _prog_path(quiz_id: str) -> Path:
-    d = _p("_progress")
-    d.mkdir(exist_ok=True)
-    return d / f"{quiz_id}.json"
-
-
-def load_progress(quiz_id: str) -> dict:
-    return library._read(_prog_path(quiz_id), {}).get("answers", {})
-
-
-def record_answer(quiz_id: str, n: int, a: int | None, correct: bool | None = None):
-    """a=None 表示清空这题的作答（重做）；保留累计的 tries / wrong 方便找薄弱点。"""
-    with library._lock:
-        p = _prog_path(quiz_id)
-        data = library._read(p, {})
-        ans = data.setdefault("answers", {})
-        rec = ans.get(str(n), {"tries": 0, "wrong": 0})
-        if a is None:
-            rec.pop("a", None)
-            rec.pop("at", None)
-        else:
-            rec.update(a=int(a), at=_now(), tries=rec.get("tries", 0) + 1)
-            if correct is False:
-                rec["wrong"] = rec.get("wrong", 0) + 1
-        ans[str(n)] = rec
-        library._write(p, data)
-
-
-def reset_progress(quiz_id: str, only: list[int] | None = None):
-    with library._lock:
-        p = _prog_path(quiz_id)
-        data = library._read(p, {})
-        ans = data.get("answers", {})
-        for k, rec in ans.items():
-            if only is None or int(k) in only:
-                rec.pop("a", None)
-                rec.pop("at", None)
-        library._write(p, data)
-
-
-def import_progress(quiz_id: str, answers: dict, questions: list[dict]):
-    """把浏览器里旧的作答记录（{题号: 选项}）迁移进来，已有记录不覆盖。"""
-    right = {q["n"]: q["ans"] for q in questions}
-    with library._lock:
-        p = _prog_path(quiz_id)
-        data = library._read(p, {})
-        ans = data.setdefault("answers", {})
-        for k, a in (answers or {}).items():
-            if str(k) in ans or not str(k).isdigit():
-                continue
-            ans[str(k)] = {"a": int(a), "at": _now(), "tries": 1, "wrong": int(int(a) != right.get(int(k)))}
-        library._write(p, data)

@@ -3,9 +3,6 @@
 python -m unittest discover -s tests -v
 """
 import json
-import os
-import sys
-import tempfile
 import threading
 import time
 import unittest
@@ -13,15 +10,12 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-os.environ.setdefault("KEJIAN_LIBRARY", tempfile.mkdtemp(prefix="kejian-test-"))   # 必须在导入 kejian 之前
-os.environ.setdefault("KEJIAN_CONFIG", str(Path(os.environ["KEJIAN_LIBRARY"]) / "config.json"))
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts"))
 
+import _env  # noqa: F401,E402  —— 必须在导入 kejian 之前（共用临时课件库）
 from kejian import importer, library, manifest, quiz, server, userdata  # noqa: E402
 import make_demo_pdf  # noqa: E402
 
-TMP = Path(os.environ["KEJIAN_LIBRARY"])
+TMP = _env.TMP
 
 
 def _deck() -> str:

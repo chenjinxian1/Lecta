@@ -4,9 +4,6 @@ python -m unittest discover -s tests -v
 """
 import io
 import json
-import os
-import sys
-import tempfile
 import time
 import unittest
 import zipfile
@@ -15,15 +12,12 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-os.environ.setdefault("KEJIAN_LIBRARY", tempfile.mkdtemp(prefix="kejian-test-"))   # 必须在导入 kejian 之前
-os.environ.setdefault("KEJIAN_CONFIG", str(Path(os.environ["KEJIAN_LIBRARY"]) / "config.json"))
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts"))
 
-from kejian import __main__ as cli, ai, config, importer, jobs, library, package, quiz, server, studio, userdata  # noqa: E402
+import _env  # noqa: F401,E402  —— 必须在导入 kejian 之前（共用临时课件库）
+from kejian import __main__ as cli, ai, api, config, importer, jobs, library, package, quiz, server, studio, userdata  # noqa: E402
 import make_demo_pdf  # noqa: E402
 
-TMP = Path(os.environ["KEJIAN_LIBRARY"])
+TMP = _env.TMP
 
 
 def _deck(title):
@@ -152,19 +146,19 @@ class TestBulkAndBatchQuiz(unittest.TestCase):
         c1 = userdata.add_course("Bulk One")["id"]
         a, b = _deck("bulk a"), _deck("bulk b")
         z = quiz.save_quiz({**QUIZ, "title": "bulk quiz"})
-        r = server.Handler._bulk({"action": "move", "course": c1, "decks": [a, b, "nope"], "quizzes": [z]})
+        r = api.bulk({"action": "move", "course": c1, "decks": [a, b, "nope"], "quizzes": [z]})
         self.assertEqual(r["done"], 3)
         self.assertEqual([x["id"] for x in r["failed"]], ["nope"])
         self.assertEqual(library.get_deck(b)["course"], c1)
         self.assertEqual(library._read(quiz.quiz_path(z), {})["course"], c1)
-        r = server.Handler._bulk({"action": "move", "course": None, "decks": [a]})
+        r = api.bulk({"action": "move", "course": None, "decks": [a]})
         self.assertNotEqual(library.get_deck(a).get("course"), c1)
-        r = server.Handler._bulk({"action": "delete", "decks": [a, b], "quizzes": [z]})
+        r = api.bulk({"action": "delete", "decks": [a, b], "quizzes": [z]})
         self.assertEqual(r["done"], 3)
         with self.assertRaises(KeyError):
             library.deck_dir(a)
-        with self.assertRaises(server.ApiError):
-            server.Handler._bulk({"action": "explode", "decks": [a]})
+        with self.assertRaises(api.ApiError):
+            api.bulk({"action": "explode", "decks": [a]})
 
     def test_quiz_per_deck(self):
         a, b = _deck("batch a"), _deck("batch b")
@@ -174,10 +168,7 @@ class TestBulkAndBatchQuiz(unittest.TestCase):
         try:
             with mock.patch.object(ai, "complete_text", side_effect=[reply, "sorry, no JSON"]):
                 job = jobs.start_quiz_batch([a, b], count=5)
-                for _ in range(200):
-                    if job["status"] != "running":
-                        break
-                    time.sleep(0.05)
+                jobs.wait(job, timeout=10)
         finally:
             config.save_settings({"provider": "web"})
         self.assertEqual(job["status"], "done", job)
@@ -193,3 +184,26 @@ class TestBulkAndBatchQuiz(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPageQuestions(unittest.TestCase):
+    def test_questions_for_deck_by_page_with_state(self):
+        a, b = _deck("pq a"), _deck("pq b")
+        qid = quiz.save_quiz({"title": "pq", "chapters": {"1": {"title": "a", "deck": a}, "2": {"title": "b", "deck": b}},
+                              "questions": [{"n": 1, "chapter": "1", "page": 2, "q": "Q one", "q_zh": "第一题", "opts": ["a", "b"], "ans": 1},
+                                            {"n": 2, "chapter": "1", "page": 3, "q": "Q two", "opts": ["a", "b"], "ans": 0},
+                                            {"n": 3, "chapter": "2", "page": 2, "q": "other deck", "opts": ["a", "b"], "ans": 0},
+                                            {"n": 4, "chapter": "1", "q": "no page", "opts": ["a", "b"], "ans": 0}]})
+        try:
+            userdata.record_answer(qid, 1, 0, False)
+            userdata.record_answer(qid, 2, 0, True)
+            got = {x["n"]: x for x in quiz.questions_for_deck(a) if x["quiz"] == qid}
+            self.assertEqual(sorted(got), [1, 2])
+            self.assertEqual((got[1]["page"], got[1]["state"], got[1]["q_zh"]), (2, "wrong", "第一题"))
+            self.assertEqual(got[2]["state"], "right")
+            self.assertEqual([x["n"] for x in quiz.questions_for_deck(b) if x["quiz"] == qid], [3])
+            self.assertEqual(quiz.questions_for_deck(b)[0]["state"], "todo")
+        finally:
+            quiz.delete_quiz(qid)
+            library.delete(a)
+            library.delete(b)

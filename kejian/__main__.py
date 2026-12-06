@@ -20,6 +20,8 @@
   python -m kejian paper list | folders | move | note | figures         论文库：管理
   python -m kejian prompt paper <论文ID> / save paper <论文ID> --file 解读.json   AI 解读论文
   python -m kejian prompt ask <课件或论文ID> --page 5 --q "问题" / save ask … --file 回答.md   追问（--thread 接着问）
+  python -m kejian trash [list | restore <key> | empty]     回收站（网页里删除的东西保留 30 天）
+  python -m kejian backup [--list] / restore <备份.zip>     备份 / 恢复讲解、标注、题库、进度、单词本
   python -m kejian doctor                                  检查环境（Python、依赖、PPT 转换、Claude Code）
   python -m kejian config [键 [值]]                        查看 / 修改设置（如 language zh|en）
 """
@@ -29,7 +31,8 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, ai, config, importer, jobs, library, manifest, manual, package, papers, planner, qa, quiz, server, studio, userdata
+from . import (__version__, ai, backup, config, importer, jobs, library, manifest, manual, package, papers, planner, qa, quiz,
+               server, studio, trash, userdata)
 
 
 def _bar(done, total, msg):
@@ -191,6 +194,13 @@ def main(argv=None):
     up = sub.add_parser("unpack", help="导入别人打包的 .lecta.zip（课件、讲解、题库）")
     up.add_argument("file")
     up.add_argument("--course", help="导入到哪门课（默认按包里的课程名，没有就新建）")
+    tr = sub.add_parser("trash", help="回收站：网页里删除的课件、论文、题库在这里放 30 天")
+    tr.add_argument("action", nargs="?", default="list", choices=("list", "restore", "empty"))
+    tr.add_argument("key", nargs="?", help="restore 时：条目的 key（list 里第一列）")
+    bk = sub.add_parser("backup", help="备份讲解、标注、题库、进度、单词本（不含课件图片）；服务器运行时每天自动备份")
+    bk.add_argument("--list", action="store_true", help="列出已有的备份")
+    rs = sub.add_parser("restore", help="用备份包恢复（会先自动备份当前状态）")
+    rs.add_argument("file", help="备份包：library/_backups/lecta-YYYY-MM-DD.zip")
     sub.add_parser("doctor", help="检查运行环境")
     cf = sub.add_parser("config", help="查看 / 修改设置（API Key 不在这里显示）")
     cf.add_argument("key", nargs="?")
@@ -373,6 +383,19 @@ def main(argv=None):
         return _vocab(ap, a)
     elif cmd == "paper":
         return _paper(ap, a)
+    elif cmd == "trash":
+        return _trash(ap, a)
+    elif cmd == "backup":
+        if a.list:
+            for b in backup.list_backups():
+                print(f"{b['name']:<44} {b['size'] / 1024:>8.0f} KB  {time.strftime('%Y-%m-%d %H:%M', time.localtime(b['time']))}")
+            print(f"（保存在 {backup.root()}，保留最近 {backup.KEEP} 份）")
+            return 0
+        b = backup.create()
+        print(f"已备份 {b['files']} 个文件 → {b['path']}")
+    elif cmd == "restore":
+        r = backup.restore(a.file)
+        print(f"已恢复 {r['restored']} 个文件。恢复前的状态另存为 {r['safety']}")
     elif cmd == "doctor":
         return _doctor()
     elif cmd == "config":
@@ -672,20 +695,40 @@ def _doctor():
     return 0
 
 
-SAFE_KEYS = ("language", "provider", "model", "base_url", "cli_model", "send_images", "batch", "concurrency", "effort")
+SAFE_KEYS = ("language", "provider", "model", "base_url", "cli_model", "send_images", "batch", "concurrency", "effort",
+             "remote_pin")
+
+
+def _trash(ap, a):
+    if a.action == "list":
+        items = trash.list_items()
+        if not items:
+            print("回收站是空的")
+        for m in items:
+            when = time.strftime("%m-%d %H:%M", time.localtime(m["deleted"]))
+            print(f"{m['key']:<52} {m['kind']:<6} {when}  {m['title']}")
+        return 0
+    if a.action == "restore":
+        if not a.key:
+            ap.error("请给出要恢复的条目 key（先运行 trash list）")
+        r = trash.restore(a.key)
+        print(f"已恢复：{r['title']}（{r['kind']} {r['id']}）")
+        return 0
+    print(f"已彻底删除 {trash.empty()} 项")
+    return 0
 
 
 def _config(ap, a):
     s = config.load_settings()
     if not a.key:
         for k in SAFE_KEYS:
-            print(f"{k:<14} {s.get(k)!r}")
+            print(f"{k:<14} {('（已设置）' if s.get(k) else '（未设置）') if k == 'remote_pin' else repr(s.get(k))}")
         print(f"{'api_key':<14} {'（已设置）' if s.get('api_key') else '（未设置）'}")
         return 0
     if a.key not in SAFE_KEYS:
         ap.error(f"只能改这些设置：{', '.join(SAFE_KEYS)}（API Key 请在网页的 AI 设置里填）")
     if a.value is None:
-        print(s.get(a.key))
+        print(('（已设置）' if s.get(a.key) else '（未设置）') if a.key == 'remote_pin' else s.get(a.key))
         return 0
     val = a.value
     if a.key == "language" and val not in ("zh", "en"):

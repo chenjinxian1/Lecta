@@ -4,9 +4,7 @@
 """
 import io
 import json
-import os
 import sys
-import tempfile
 import threading
 import unittest
 import zipfile
@@ -14,12 +12,9 @@ import http.server
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TMP = tempfile.mkdtemp(prefix="kejian-test-")
-os.environ["KEJIAN_LIBRARY"] = TMP                       # 必须在导入 kejian 之前
-os.environ["KEJIAN_CONFIG"] = str(Path(TMP) / "config.json")
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts"))
 
+import _env  # noqa: F401,E402  —— 必须在导入 kejian 之前（共用临时课件库）
+TMP = str(_env.TMP)
 from kejian import ai, config, importer, library, manual, server  # noqa: E402
 import make_demo_pdf  # noqa: E402
 

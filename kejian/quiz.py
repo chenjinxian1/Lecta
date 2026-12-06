@@ -27,7 +27,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import library
+from . import library, progress
 from .config import LIBRARY
 
 LETTERS = "ABCDEFGH"
@@ -57,17 +57,7 @@ def _deck_ok(deck_id) -> bool:
 
 
 def stats(quiz_id: str, questions: list[dict]) -> dict:
-    from .userdata import load_progress
-    prog = load_progress(quiz_id)
-    right = wrong = 0
-    for q in questions:
-        rec = prog.get(str(q["n"])) or {}
-        if "a" in rec:
-            if rec["a"] == q["ans"]:
-                right += 1
-            else:
-                wrong += 1
-    return {"right": right, "wrong": wrong, "todo": len(questions) - right - wrong, "total": len(questions)}
+    return progress.stats(questions, progress.load(quiz_id))
 
 
 def list_quizzes() -> list[dict]:
@@ -91,8 +81,31 @@ def list_quizzes() -> list[dict]:
     return out
 
 
+def questions_for_deck(deck_id: str) -> list[dict]:
+    """所有题库里出自这份课件的题目（有页码的），给阅读页按页显示“本页题目”。"""
+    out = []
+    for p in sorted(quiz_root().glob("*.json")):
+        data = library._read(p, None)
+        if not data or not data.get("questions"):
+            continue
+        keys = {k for k, c in (data.get("chapters") or {}).items() if c.get("deck") == deck_id}
+        if not keys:
+            continue
+        prog = None
+        for q in data["questions"]:
+            if str(q.get("chapter")) not in keys or not isinstance(q.get("page"), int):
+                continue
+            if prog is None:
+                prog = progress.load(p.stem)
+            rec = prog.get(str(q["n"])) or {}
+            state = progress.state_of(q, rec)
+            out.append({"quiz": p.stem, "title": data.get("title", p.stem), "n": q["n"], "page": q["page"],
+                        "q": q.get("q", ""), "q_zh": q.get("q_zh", ""), "state": state,
+                        "ever_wrong": bool(rec.get("wrong"))})
+    return out
+
+
 def get_quiz(quiz_id: str) -> dict:
-    from .userdata import load_progress
     data = library._read(quiz_path(quiz_id), None)
     if not data:
         raise KeyError(quiz_id)
@@ -113,8 +126,18 @@ def get_quiz(quiz_id: str) -> dict:
         deck = c.get("deck")
         c["deck_ok"] = bool(deck) and _deck_ok(deck)
     data["slide_notes"] = chapter_notes(data)      # 每题对应课件页的讲解，做完题时一起显示
-    data["progress"] = load_progress(quiz_id)
+    data["progress"] = progress.load(quiz_id)
     return data
+
+
+def answer(quiz_id: str, n: int, a: int | None) -> dict:
+    """记录一次作答（a=None 表示清空这题重做），返回这题现在的状态。"""
+    data = library._read(quiz_path(quiz_id), None) or {}
+    item = next((x for x in data.get("questions", []) if x["n"] == int(n)), None)
+    if not item:
+        raise KeyError(f"第 {n} 题")
+    progress.record(quiz_id, item["n"], a, None if a is None else int(a) == item["ans"])
+    return {"state": progress.state_of(item, progress.load(quiz_id).get(str(item["n"])))}
 
 
 def _raw(quiz_id: str) -> dict:
@@ -140,9 +163,7 @@ def set_course(quiz_id: str, course: str | None):
 
 def delete_quiz(quiz_id: str):
     quiz_path(quiz_id).unlink()
-    prog = LIBRARY / "_progress" / f"{quiz_id}.json"
-    if prog.is_file():
-        prog.unlink()
+    progress.remove(quiz_id)
 
 
 def save_quiz(data: dict) -> str:

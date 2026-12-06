@@ -1,0 +1,884 @@
+"""JSON API：路由表 + 每个接口一个函数。
+
+server.py 只管 HTTP（安全检查、静态文件、错误处理），这里只管“哪个地址做什么”。
+加接口：写一个函数，用 @route("方法", "路径") 注册即可。路径里 {name} 是一段参数，
+{name:int} 会转成整数。处理函数返回 dict / list（200 JSON）、(数据, 状态码)、Text 或 Download。
+"""
+import json
+import os
+import re
+import tempfile
+import time
+import urllib.parse
+from pathlib import Path
+
+from . import (ai, backup, config, dictionary, jobs, library, manifest, manual, package, papers, planner, qa, quiz,
+               studio, trash, userdata)
+
+MAX_UPLOAD = 400 * 1024 * 1024
+
+
+class ApiError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+class Text:
+    def __init__(self, text: str, ctype: str = "text/markdown"):
+        self.text, self.ctype = text, ctype
+
+
+class Download:
+    """把一个临时文件作为附件发出去，发完删除。"""
+    def __init__(self, path: str, name: str, ctype: str = "application/octet-stream"):
+        self.path, self.name, self.ctype = path, name, ctype
+
+
+OK = {"ok": True}
+
+
+# ---------------------------------------------------------------- 请求
+class Req:
+    """一次 API 请求：读 JSON 正文、查询参数、请求头和上传的文件。"""
+
+    def __init__(self, handler, method: str, qs: dict, local: bool = True):
+        self.h, self.method, self.qs, self.local = handler, method, qs, local
+        self._body = None
+
+    def header(self, name: str, default: str = "") -> str:
+        return urllib.parse.unquote(self.h.headers.get(name) or "") or default
+
+    def q(self, name: str, default: str = "") -> str:
+        return (self.qs.get(name) or [default])[0]
+
+    def ids(self, name: str) -> list[str]:
+        return [urllib.parse.unquote(x) for x in self.q(name).split(",") if x]
+
+    def length(self, limit: int, allow_empty: bool = False) -> int:
+        raw = self.h.headers.get("Content-Length")
+        try:
+            n = int(raw) if raw is not None else 0
+        except ValueError:
+            raise ApiError(400, "Content-Length 格式错误") from None
+        if n < 0:
+            raise ApiError(400, "Content-Length 不能是负数")
+        if n > limit:
+            raise ApiError(413, f"内容太大（上限 {limit // (1024 * 1024) or 1} MB）")
+        if n == 0 and not allow_empty:
+            raise ApiError(413, "文件是空的")
+        return n
+
+    def json(self) -> dict:
+        if self._body is None:
+            n = self.length(2_000_000, allow_empty=True)
+            try:
+                data = json.loads(self.h.rfile.read(n) or b"{}") if n else {}
+            except ValueError:
+                raise ApiError(400, "请求格式错误") from None
+            self._body = data if isinstance(data, dict) else {"_": data}
+        return self._body
+
+    def read(self, limit: int) -> bytes:
+        return self.h.rfile.read(self.length(limit))
+
+    def save_upload(self, suffix: str, prefix: str, limit: int = MAX_UPLOAD) -> Path:
+        """把上传的正文分块写进临时文件（大文件不进内存）。调用方负责删除。"""
+        left = self.length(limit)
+        fd, tmp = tempfile.mkstemp(suffix=suffix, prefix=prefix)
+        with os.fdopen(fd, "wb") as f:
+            while left:
+                chunk = self.h.rfile.read(min(left, 1 << 20))
+                if not chunk:
+                    break
+                f.write(chunk)
+                left -= len(chunk)
+        return Path(tmp)
+
+
+def _unlink(p):
+    try:
+        os.unlink(p)
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------- 路由表
+_ROUTES: list[tuple[set, re.Pattern, dict, callable]] = []
+
+
+def route(methods, pattern: str):
+    methods = {methods} if isinstance(methods, str) else set(methods)
+    conv, parts = {}, []
+    for seg in pattern.strip("/").split("/"):
+        m = re.fullmatch(r"\{(\w+)(?::(int))?\}", seg)
+        if m:
+            conv[m[1]] = m[2]
+            parts.append(rf"(?P<{m[1]}>-?\d+)" if m[2] == "int" else rf"(?P<{m[1]}>[^/]+)")
+        else:
+            parts.append(re.escape(seg))
+    rx = re.compile("^" + "/".join(parts) + "$")
+
+    def deco(fn):
+        _ROUTES.append((methods, rx, conv, fn))
+        return fn
+    return deco
+
+
+def dispatch(req: Req, path: str):
+    path = "/".join(p for p in path.split("/") if p)
+    allowed = False
+    for methods, rx, conv, fn in _ROUTES:
+        m = rx.match(path)
+        if not m:
+            continue
+        if req.method not in methods:
+            allowed = True
+            continue
+        args = {k: (int(v) if conv.get(k) == "int" else urllib.parse.unquote(v)) for k, v in m.groupdict().items()}
+        return fn(req, **args)
+    raise ApiError(405 if allowed else 404, "method not allowed" if allowed else "not found")
+
+
+def parse_pages(spec, total: int) -> list[int]:
+    if spec in (None, "all", "missing"):
+        return list(range(1, total + 1))
+    if isinstance(spec, list):
+        return sorted({int(x) for x in spec if 1 <= int(x) <= total})
+    out = set()
+    for part in str(spec).split(","):
+        part = part.strip()
+        if "-" in part:
+            a, b = part.split("-", 1)
+            out.update(range(int(a), int(b) + 1))
+        elif part:
+            out.add(int(part))
+    return sorted(n for n in out if 1 <= n <= total)
+
+
+def _lang() -> str:
+    return config.load_settings().get("language", "zh")
+
+
+def _by(s: dict | None = None) -> str:
+    """AI 生成内容的署名：Claude Code 或模型名。"""
+    s = s or config.load_settings()
+    engine = ai.engine_of(s)
+    return {"claude-cli": "Claude Code"}.get(engine, s.get("model") or engine)
+
+
+# ================================================================ 课件
+@route("GET", "decks")
+def decks_list(req):
+    return {"decks": library.list_decks()}
+
+
+@route("POST", "import")
+def deck_import(req):
+    name = Path(req.header("X-Filename", "upload.pdf")).name
+    ext = Path(name).suffix.lower()
+    if ext not in (".pptx", ".ppt", ".pdf", ".odp", ".key"):
+        raise ApiError(400, "只支持 .pptx / .ppt / .pdf")
+    tmp = req.save_upload(ext, "kejian-")
+    return jobs.public(jobs.start_import(tmp, original_name=name, title=req.header("X-Title") or None))
+
+
+@route("GET", "decks/{deck_id}")
+def deck_get(req, deck_id):
+    deck = library.get_deck(deck_id)
+    deck["jobs"] = jobs.active_for(deck_id)
+    deck["has_pdf"] = (library.deck_dir(deck_id) / "source.pdf").is_file()
+    return deck
+
+
+@route("PUT", "decks/{deck_id}")
+def deck_update(req, deck_id):
+    b = req.json()
+    if b.get("title"):
+        library.rename(deck_id, str(b["title"]))
+    if "course" in b:
+        library.set_course(deck_id, userdata.check_course(b["course"]))
+    return OK
+
+
+@route("DELETE", "decks/{deck_id}")
+def deck_delete(req, deck_id):
+    return trash.move("deck", deck_id)
+
+
+@route("GET", "decks/{deck_id}/marks")
+def deck_marks(req, deck_id):
+    return userdata.load_marks(deck_id)
+
+
+@route(("PUT", "DELETE"), "decks/{deck_id}/marks/{n:int}")
+def deck_page_marks(req, deck_id, n):
+    userdata.save_page_marks(deck_id, n, req.json() if req.method == "PUT" else None)
+    return OK
+
+
+@route("GET", "decks/{deck_id}/export")
+def deck_export(req, deck_id):
+    return Text(manifest.export_deck(deck_id))
+
+
+@route("GET", "decks/{deck_id}/questions")
+def deck_questions(req, deck_id):
+    """出自这份课件的题目，按页显示。"""
+    library.deck_dir(deck_id)
+    return {"questions": quiz.questions_for_deck(deck_id)}
+
+
+@route("GET", "decks/{deck_id}/notes")
+def deck_notes(req, deck_id):
+    return library.load_notes(library.deck_dir(deck_id))
+
+
+NOTE_KEYS = ("t", "s", "x", "p", "e", "k", "tip", "by", "at")
+
+
+@route(("PUT", "DELETE"), "decks/{deck_id}/notes/{n:int}")
+def deck_note(req, deck_id, n):
+    note = None
+    if req.method == "PUT":
+        b = req.json()
+        note = {k: b.get(k) for k in NOTE_KEYS if k in b}
+    library.save_note(deck_id, n, note)
+    return OK
+
+
+@route("POST", "decks/{deck_id}/prompt")
+def deck_prompt(req, deck_id):
+    """网页版模式：生成提示词。"""
+    b = req.json()
+    deck = library.get_deck(deck_id)
+    pages = parse_pages(b.get("pages", "all"), len(deck["pages"]))
+    if not pages:
+        raise ApiError(400, "没有选中页面")
+    return {"pages": pages, "prompt": manual.build_prompt(deck, pages, _lang(), bool(b.get("with_pdf")))}
+
+
+@route("POST", "decks/{deck_id}/paste")
+def deck_paste(req, deck_id):
+    """网页版模式：解析粘贴回来的回复。"""
+    b = req.json()
+    exp = b.get("pages")
+    return manual.save_reply(deck_id, str(b.get("text", "")), exp if isinstance(exp, list) else None,
+                             overwrite=b.get("overwrite", True) is not False)
+
+
+@route("POST", "decks/{deck_id}/generate")
+def deck_generate(req, deck_id):
+    b = req.json()
+    total = len(library.get_deck(deck_id)["pages"])
+    pages = parse_pages(b.get("pages", "missing"), total)
+    return jobs.public(jobs.start_generate(deck_id, pages, overwrite=bool(b.get("overwrite"))))
+
+
+@route("GET", "decks/{deck_id}/vocab")
+def deck_vocab(req, deck_id):
+    return {"words": studio.deck_words(deck_id)}
+
+
+@route("POST", "bulk")
+def bulk_route(req):
+    return bulk(req.json())
+
+
+def bulk(b: dict) -> dict:
+    """{"action": "move" | "delete", "decks": [...], "quizzes": [...], "course": 课程ID或null}
+    一项失败不影响别的；返回 {"done": 成功数, "failed": [{"id", "error"}], "trash": [回收站 key]}。
+    删除是移进回收站，可以撤销。"""
+    action = b.get("action")
+    decks = [str(x) for x in b.get("decks") or []]
+    quizzes = [str(x) for x in b.get("quizzes") or []]
+    if action not in ("move", "delete"):
+        raise ApiError(400, "不支持的批量操作")
+    if not decks and not quizzes:
+        raise ApiError(400, "没有选中任何课件或题库")
+    course = userdata.check_course(b.get("course")) if action == "move" else None
+    done, failed, keys = 0, [], []
+    for kind, ids in (("deck", decks), ("quiz", quizzes)):
+        for i in ids:
+            try:
+                if action == "move":
+                    if kind == "deck":
+                        library.deck_dir(i)
+                        library.set_course(i, course)
+                    else:
+                        quiz.quiz_path(i)
+                        quiz.update_meta(i, course=course)
+                else:
+                    keys.append(trash.move(kind, i)["key"])
+                done += 1
+            except (KeyError, ValueError, PermissionError, OSError) as e:
+                failed.append({"id": i, "error": str(e) or type(e).__name__})
+    return {"done": done, "failed": failed, "trash": keys}
+
+
+# ================================================================ 回收站与备份
+@route("GET", "trash")
+def trash_list(req):
+    return {"items": trash.list_items(), "days": trash.KEEP_DAYS}
+
+
+@route("POST", "trash/restore")
+def trash_restore_many(req):
+    """{"keys": [...]}：一次撤销多项（批量删除后的“撤销”）。"""
+    out, failed = [], []
+    for k in [str(x) for x in req.json().get("keys") or []]:
+        try:
+            out.append(trash.restore(k))
+        except (KeyError, ValueError, OSError) as e:
+            failed.append({"key": k, "error": str(e)})
+    return {"restored": out, "failed": failed}
+
+
+@route("POST", "trash/{key}/restore")
+def trash_restore(req, key):
+    return trash.restore(key)
+
+
+@route("DELETE", "trash/{key}")
+def trash_remove(req, key):
+    trash.remove(key)
+    return OK
+
+
+@route("DELETE", "trash")
+def trash_empty(req):
+    return {"removed": trash.empty()}
+
+
+@route("GET", "backups")
+def backups_list(req):
+    return {"backups": backup.list_backups(), "keep": backup.KEEP, "dir": str(backup.root())}
+
+
+@route("POST", "backups")
+def backups_create(req):
+    return backup.create()
+
+
+# ================================================================ 追问（课件页 / 论文页）
+@route("GET", "qa/{kind}/{item_id}")
+def qa_list(req, kind, item_id):
+    if kind not in qa.KINDS:
+        raise ApiError(404, "not found")
+    return {"threads": qa.load(kind, item_id)}
+
+
+@route("DELETE", "qa/{kind}/{item_id}/{thread}")
+def qa_delete(req, kind, item_id, thread):
+    qa.delete(kind, item_id, thread)
+    return OK
+
+
+@route("POST", "qa/{kind}/{item_id}/{action}")
+def qa_action(req, kind, item_id, action):
+    """prompt / save / run：提示词、保存粘贴的回答、让 AI 直接回答；merge：把一轮回答并入讲解 / 导读。"""
+    if kind not in qa.KINDS or action not in ("prompt", "save", "run", "merge"):
+        raise ApiError(404, "not found")
+    b = req.json()
+    if action == "merge":
+        return qa.merge(kind, item_id, str(b.get("thread") or ""), b.get("turn"),
+                        str(b.get("text") or ""), str(b.get("target") or ""))
+    page, q, quote = b.get("page"), str(b.get("q") or ""), str(b.get("quote") or "")
+    thread = str(b["thread"]) if b.get("thread") else None
+    s = config.load_settings()
+    lang = s.get("language", "zh")
+    if action == "save":
+        return qa.add(kind, item_id, page, q, str(b.get("text", "")), by=str(b.get("by") or "网页版 AI"),
+                      quote=quote, thread=thread, language=lang)
+    prompt = qa.build_prompt(kind, item_id, page, q, quote, thread, language=lang)
+    if action == "prompt":
+        return {"prompt": prompt}
+    if kind == "deck" and library.is_readonly(library.deck_dir(item_id)):
+        raise ApiError(403, "示例课件是只读的")
+    by = _by(s)
+    save = lambda text: qa.add(kind, item_id, page, q, text, by=by, quote=quote, thread=thread, language=lang)
+    return jobs.public(jobs.start_task("ask", prompt, save, label="AI 正在回答…", timeout=300))
+
+
+# ================================================================ 资源包、清单
+@route("GET", "package")
+def package_download(req):
+    """?course=&decks=a,b&quizzes=x&marks=1&pdf=1&qa=0 → 下载 .lecta.zip"""
+    fd, tmp = tempfile.mkstemp(suffix=".zip", prefix="lecta-pack-")
+    os.close(fd)
+    try:
+        man = package.build(tmp, course=req.q("course") or None, decks=req.ids("decks"), quizzes=req.ids("quizzes"),
+                            marks=req.q("marks") == "1", pdf=req.q("pdf") == "1", qa=req.q("qa") != "0")
+    except Exception:
+        _unlink(tmp)
+        raise
+    return Download(tmp, package.file_name(man), "application/zip")
+
+
+@route("POST", "package/import")
+def package_import(req):
+    """body 是 .zip；X-Course 指定导入到哪门课（不给就按包里的课程名）。"""
+    tmp = req.save_upload(".zip", "lecta-unpack-", MAX_UPLOAD * 5)
+    try:
+        return package.install(str(tmp), req.header("X-Course") or None)
+    finally:
+        _unlink(tmp)
+
+
+@route("GET", "manifest")
+def manifest_get(req):
+    m = manifest.manifest()
+    for c in m["courses"]:
+        c["job"] = jobs.active_course(c["id"])     # 正在跑的“整门课一键生成”
+    return m
+
+
+# ================================================================ 论文库
+@route("GET", "folders")
+def folders_list(req):
+    return {"folders": papers.list_folders()}
+
+
+@route("POST", "folders")
+def folders_add(req):
+    b = req.json()
+    return papers.add_folder(str(b.get("name", "")), str(b.get("color", "")))
+
+
+@route("PUT", "folders/{fid}")
+def folder_update(req, fid):
+    return papers.update_folder(fid, req.json())
+
+
+@route("DELETE", "folders/{fid}")
+def folder_delete(req, fid):
+    papers.delete_folder(fid)
+    return OK
+
+
+@route("GET", "papers")
+def papers_list(req):
+    return {"papers": papers.list_papers(), "folders": papers.list_folders()}
+
+
+@route("POST", "papers/import")
+def paper_import(req):
+    name = Path(req.header("X-Filename", "paper.pdf")).name
+    folder = papers.check_folder(req.header("X-Folder") or None)
+    if Path(name).suffix.lower() != ".pdf":
+        raise ApiError(400, "论文请导入 PDF 文件")
+    tmp = req.save_upload(".pdf", "lecta-paper-")
+    return jobs.public(jobs.start_paper(tmp, original_name=name, folder=folder))
+
+
+@route("POST", "papers/fetch")
+def paper_fetch(req):
+    b = req.json()
+    url = str(b.get("url") or "").strip()
+    if not url:
+        raise ApiError(400, "请输入 arXiv 编号或论文链接")
+    return jobs.public(jobs.start_paper(url=url, folder=papers.check_folder(b.get("folder") or None)))
+
+
+@route("GET", "papers/{pid}")
+def paper_get(req, pid):
+    return papers.get_paper(pid)
+
+
+@route("PUT", "papers/{pid}")
+def paper_update(req, pid):
+    return papers.update_paper(pid, req.json())
+
+
+@route("DELETE", "papers/{pid}")
+def paper_delete(req, pid):
+    return trash.move("paper", pid)
+
+
+@route("GET", "papers/{pid}/export")
+def paper_export(req, pid):
+    return Text(papers.export_paper(pid))
+
+
+@route("POST", "papers/{pid}/figures")
+def paper_figures(req, pid):
+    """重新识别图表。"""
+    papers.paper_dir(pid)
+    return {"figs": papers.extract_figures(pid)}
+
+
+@route("DELETE", "papers/{pid}/brief")
+def paper_brief_delete(req, pid):
+    papers.delete_brief(pid)
+    return OK
+
+
+@route("POST", "papers/{pid}/{kind}/{action}")
+def paper_ai(req, pid, kind, action):
+    """brief|ask / prompt|save|run"""
+    if kind not in ("brief", "ask"):
+        raise ApiError(404, "not found")
+    papers.paper_dir(pid)
+    b = req.json()
+    by = _by()
+    try:
+        if kind == "brief":
+            if action == "prompt":
+                return {"prompt": papers.brief_prompt(pid)}
+            if action == "save":
+                return papers.save_brief(str(b.get("text", "")), pid, by=str(b.get("by") or "网页版 AI"))
+            if action == "run":
+                return jobs.public(jobs.start_task("brief", papers.brief_prompt(pid),
+                                                   lambda text: papers.save_brief(text, pid, by=by),
+                                                   images=papers.brief_images(pid), timeout=1500))
+        else:
+            page = int(b["page"]) if str(b.get("page", "")).isdigit() else None
+            prompt = papers.ask_prompt(pid, str(b.get("text", "")), page)
+            if action == "prompt":
+                return {"prompt": prompt}
+            if action == "run":
+                return jobs.public(jobs.start_task("ask", prompt, lambda text: {"answer": text.strip(), "by": by},
+                                                   timeout=300))
+    except KeyError as e:
+        raise ApiError(400, str(e).strip("'")) from e
+    raise ApiError(404, "not found")
+
+
+@route("POST", "translate")
+def translate(req):
+    q = str(req.json().get("q") or "")
+    if not q.strip():
+        raise ApiError(400, "empty")
+    try:
+        return dictionary.translate(q)
+    except Exception as e:  # noqa: BLE001 —— 在线翻译失败不算服务器错误
+        return {"error": str(e)}, 502
+
+
+# ================================================================ 讲解 → 题库 → 单词本
+@route("POST", "studio/quiz-batch")
+def studio_quiz_batch(req):
+    """每份课件各出一套题。"""
+    b = req.json()
+    decks = [str(x) for x in b.get("decks") or []]
+    for d in decks:
+        library.deck_dir(d)
+    return jobs.public(jobs.start_quiz_batch(decks, max(3, min(60, int(b.get("count") or 10))), str(b.get("focus") or "")))
+
+
+@route("POST", "studio/{kind}/{action}")
+def studio_action(req, kind, action):
+    """quiz|words / prompt|save|run"""
+    if kind not in ("quiz", "words"):
+        raise ApiError(404, "not found")
+    b = req.json()
+    decks = [str(x) for x in (b.get("decks") or ([b["deck"]] if b.get("deck") else []))]
+    if not decks:
+        raise ApiError(400, "没有选择课件")
+    for d in decks:
+        library.deck_dir(d)
+    count = max(3, min(60, int(b.get("count") or (10 if kind == "quiz" else 20))))
+    if kind == "quiz":
+        prompt = lambda: studio.quiz_prompt(decks, count, str(b.get("focus") or ""))
+        save = lambda text: studio.save_quiz_reply(text, decks, b.get("course") or None, b.get("title") or None)
+    else:
+        total = len(library.get_deck(decks[0])["pages"])
+        pages = parse_pages(b["pages"], total) if b.get("pages") else None
+        prompt = lambda: studio.words_prompt(decks[0], count, pages)
+        save = lambda text: studio.save_words_reply(text, decks[0])
+    try:
+        if action == "prompt":
+            return {"prompt": prompt()}
+        if action == "save":
+            return save(str(b.get("text", "")))
+        if action == "run":
+            return jobs.public(jobs.start_task(kind, prompt(), save))
+    except KeyError as e:
+        raise ApiError(400, str(e).strip("'")) from e
+    raise ApiError(404, "not found")
+
+
+@route("POST", "vocab/collect")
+def vocab_collect(req):
+    b = req.json()
+    if b.get("deck"):
+        return studio.collect_from_notes(str(b["deck"]))
+    return studio.collect_from_quiz(str(b.get("quiz", "")))
+
+
+@route("GET", "vocab/where")
+def vocab_where(req):
+    return studio.where_by_course(req.q("course") or None)
+
+
+# ================================================================ 课程
+@route("GET", "courses")
+def courses_list(req):
+    return {"courses": userdata.list_courses()}
+
+
+@route("POST", "courses")
+def courses_add(req):
+    b = req.json()
+    return userdata.add_course(str(b.get("name", "")), str(b.get("code", "")), str(b.get("color", "")), str(b.get("desc", "")))
+
+
+@route("PUT", "courses/{cid}")
+def course_update(req, cid):
+    return userdata.update_course(cid, req.json())
+
+
+@route("DELETE", "courses/{cid}")
+def course_delete(req, cid):
+    userdata.get_course(cid)
+    userdata.delete_course(cid)
+    return OK
+
+
+@route(("GET", "POST", "DELETE"), "courses/{cid}/planner")
+def course_planner(req, cid):
+    """课程计划：GET 看现状，DELETE 删掉，POST 上传文件（或 JSON {"text", "name"}）。"""
+    userdata.get_course(cid)
+    if req.method == "GET":
+        return planner.info(cid)
+    if req.method == "DELETE":
+        planner.remove(cid)
+        return OK
+    if (req.h.headers.get("Content-Type") or "").startswith("application/json"):
+        b = req.json()
+        return planner.save(cid, str(b.get("text", "")), str(b.get("name", "")))
+    name = Path(req.header("X-Filename", "planner.txt")).name
+    ext = Path(name).suffix.lower()
+    if ext not in planner.EXTS:
+        raise ApiError(400, "课程计划支持 PDF、Word（.docx）、Excel（.xlsx）或文本文件")
+    tmp = req.save_upload(ext, "lecta-planner-", 50 * 1024 * 1024)
+    try:
+        text = planner.extract_text(tmp, name)
+    finally:
+        _unlink(tmp)
+    return planner.save(cid, text, name)
+
+
+@route("POST", "courses/{cid}/planner/{action}")
+def course_planner_action(req, cid, action):
+    userdata.get_course(cid)
+    if action == "prompt":
+        return {"prompt": planner.build_prompt(cid, _lang())}
+    if action == "parse":
+        return planner.parse_reply(cid, str(req.json().get("text", "")))
+    if action == "run":
+        prompt = planner.build_prompt(cid, _lang())
+        return jobs.public(jobs.start_task("planner", prompt, lambda reply: planner.parse_reply(cid, reply),
+                                           label="AI 正在读课程计划…", timeout=600))
+    if action == "apply":
+        return planner.apply(cid, req.json().get("items") or [])
+    if action == "reset":
+        return planner.reset(cid)
+    raise ApiError(404, "not found")
+
+
+@route(("GET", "POST"), "courses/{cid}/generate")
+def course_generate(req, cid):
+    """整门课一键生成讲解。GET 预估每份课件还差几页和正在跑的任务；POST 开始。"""
+    userdata.get_course(cid)
+    if req.method == "GET":
+        only = [x for x in req.q("decks").split(",") if x] or None     # 批量选中的几份
+        return {"plan": jobs.course_plan(cid, req.q("overwrite") == "1", only), "job": jobs.active_course(cid)}
+    b = req.json()
+    only = [str(x) for x in b.get("decks") or []] or None
+    return jobs.public(jobs.start_course_generate(cid, bool(b.get("overwrite")), only))
+
+
+# ================================================================ 题库
+@route("GET", "quizzes")
+def quizzes_list(req):
+    return {"quizzes": quiz.list_quizzes()}
+
+
+@route("POST", "quizzes/import")
+def quiz_import(req):
+    """上传题库：AI 写好的 .json、同学导出的 .lecta-quiz.json，或选择题 .pptx（备注里写 Answer: X）。"""
+    name = Path(req.header("X-Filename", "quiz.json")).name
+    course = userdata.check_course(req.header("X-Course") or None)
+    ext = Path(name).suffix.lower()
+    if ext not in (".json", ".pptx"):
+        raise ApiError(400, "题库只支持 .json 或 .pptx")
+    data = req.read(50 * 1024 * 1024)
+    title = Path(name).stem
+    if ext == ".json":
+        try:
+            obj = json.loads(data.decode("utf-8-sig"))
+        except UnicodeDecodeError as e:
+            raise ApiError(400, "JSON 文件要用 UTF-8 编码") from e
+        except json.JSONDecodeError as e:
+            raise ApiError(400, f"JSON 格式错误：第 {e.lineno} 行 {e.msg}") from e
+        if quiz.is_package(obj):        # 同学用 Lecta 导出的题库文件
+            return quiz.import_package(obj, course=course)
+        if isinstance(obj, dict) and obj.get("title"):
+            title = None
+    fd, tmp = tempfile.mkstemp(suffix=ext, prefix="kejian-quiz-")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        qid = (quiz.import_json(Path(tmp), title=title, course=course) if ext == ".json"
+               else quiz.import_pptx(Path(tmp), title=title, course=course))
+    finally:
+        _unlink(tmp)
+    return {"id": qid, "count": len(quiz.get_quiz(qid)["questions"])}
+
+
+@route("GET", "quizzes/{qid}")
+def quiz_get(req, qid):
+    return quiz.get_quiz(qid)
+
+
+@route("PUT", "quizzes/{qid}")
+def quiz_update(req, qid):
+    b = req.json()
+    quiz.quiz_path(qid)
+    quiz.update_meta(qid, title=b.get("title"),
+                     course=userdata.check_course(b["course"]) if "course" in b else "__keep__")
+    return OK
+
+
+@route("DELETE", "quizzes/{qid}")
+def quiz_delete(req, qid):
+    return trash.move("quiz", qid)
+
+
+@route("GET", "quizzes/{qid}/package")
+def quiz_package(req, qid):
+    return quiz.export_package(qid)
+
+
+@route("POST", "quizzes/{qid}/answer")
+def quiz_answer(req, qid):
+    b = req.json()
+    if "n" not in b:
+        raise ApiError(400, "缺少题号 n")
+    a = b.get("a")
+    return {"ok": True, **quiz.answer(qid, int(b["n"]), None if a is None else int(a))}
+
+
+@route("POST", "quizzes/{qid}/reset")
+def quiz_reset(req, qid):
+    b = req.json()
+    quiz.quiz_path(qid)
+    userdata.reset_progress(qid, [int(x) for x in b["only"]] if isinstance(b.get("only"), list) else None)
+    return OK
+
+
+@route("POST", "quizzes/{qid}/migrate")
+def quiz_migrate(req, qid):
+    q = quiz.get_quiz(qid)
+    userdata.import_progress(qid, req.json().get("answers") or {}, q["questions"])
+    return OK
+
+
+@route("GET", "quizzes/{qid}/export")
+def quiz_export(req, qid):
+    return Text(quiz.export_markdown(qid))
+
+
+# ================================================================ 单词本
+@route("GET", "vocab")
+def vocab_list(req):
+    words = userdata.load_vocab()
+    now = time.time()
+    return {"words": [userdata.with_preview(v, now) for v in words], "stats": userdata.vocab_stats(words),
+            "log": userdata.load_log()}
+
+
+@route("POST", "vocab")
+def vocab_add(req):
+    return userdata.with_preview(userdata.add_word(req.json()))
+
+
+@route("GET", "vocab/export")
+def vocab_export(req):
+    return Text(manifest.export_vocab())
+
+
+@route("POST", "vocab/bulk")
+def vocab_bulk(req):
+    b = req.json()
+    return {"done": userdata.bulk_words(str(b.get("action") or ""), [str(x) for x in b.get("words") or []], b.get("course"))}
+
+
+@route("POST", "vocab/migrate")
+def vocab_migrate(req):
+    n = 0
+    for v in req.json().get("words") or []:
+        if isinstance(v, dict) and v.get("w"):
+            userdata.add_word({"w": v["w"], "m": v.get("m"), "uk": v.get("uk"), "src": v.get("src") or []})
+            n += 1
+    return {"ok": True, "imported": n}
+
+
+@route("POST", "vocab/{w}/review")
+def vocab_review(req, w):
+    return userdata.review_word(w, str(req.json().get("grade", "")))
+
+
+@route("PUT", "vocab/{w}")
+def vocab_update(req, w):
+    return userdata.with_preview(userdata.update_word(w, req.json()))
+
+
+@route("DELETE", "vocab/{w}")
+def vocab_delete(req, w):
+    userdata.delete_word(w)
+    return OK
+
+
+# ================================================================ 后台任务、设置、词典
+@route(("GET", "DELETE"), "jobs/{job_id}")
+def job_get(req, job_id):
+    job = jobs.get(job_id)
+    if not job:
+        raise ApiError(404, "任务不存在")
+    if req.method == "DELETE":
+        jobs.cancel(job_id)
+    return jobs.public(job)
+
+
+def settings_public(s=None, local: bool = True) -> dict:
+    out = config.public_settings(s)
+    out["claude_cli"] = bool(ai.find_claude_cli())
+    out["local"] = local                       # 是否本机访问（远程访问口令只能在本机改）
+    return out
+
+
+@route("GET", "settings")
+def settings_get(req):
+    return settings_public(local=req.local)
+
+
+@route("PUT", "settings")
+def settings_put(req):
+    b = req.json()
+    patch = config.patch_from_request(b)
+    if "remote_pin" in b:
+        if not req.local:
+            raise ApiError(403, "远程访问口令只能在这台电脑上修改")
+        patch["remote_pin"] = str(b["remote_pin"] or "").strip()
+    return settings_public(config.save_settings(patch), local=req.local)
+
+
+@route("POST", "settings/test")
+def settings_test(req):
+    try:
+        return {"ok": True, "message": ai.test_connection(config.load_settings())}
+    except ai.AIError as e:
+        return {"ok": False, "message": str(e)}
+
+
+@route("GET", "dict")
+def dict_lookup(req):
+    q = req.q("q")
+    if not q.strip():
+        raise ApiError(400, "empty")
+    try:
+        return dictionary.lookup(q)
+    except Exception as e:  # noqa: BLE001 —— 在线词典失败不算服务器错误
+        return {"error": str(e)}, 502

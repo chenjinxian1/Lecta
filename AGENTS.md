@@ -22,7 +22,7 @@ python -m kejian doctor              # checks Python, PyMuPDF, PPT→PDF convert
 
 - Ask which language they study in: `python -m kejian config language zh` (Chinese notes and meanings) or `python -m kejian config language en` (English only).
 - Start the app **in the background**: `python -m kejian serve --no-browser` (Windows users can double-click `启动.bat` instead). Then tell the user to open <http://127.0.0.1:8770>. If 8770 is busy the server picks the next free port and prints it.
-- To open Lecta from the user's other computer: install Tailscale on both and sign in to the same account, then run `python -m kejian serve --host tailscale`. It accepts only this PC and Tailscale addresses (100.64.0.0/10) and prints the URL to open. Lecta has no login, so never expose it with `--host 0.0.0.0` on an untrusted network.
+- To open Lecta from the user's other computer: install Tailscale on both and sign in to the same account, then run `python -m kejian serve --host tailscale`. It accepts only this PC and Tailscale addresses (100.64.0.0/10) and prints the URL to open. Suggest an access code for the other devices: `python -m kejian config remote_pin <code>` (this PC never needs it). Even then, never expose Lecta with `--host 0.0.0.0` on an untrusted network.
 - `.pptx` / `.ppt` import needs PowerPoint (Windows) or LibreOffice. If `doctor` finds neither, ask the user to export PDFs instead.
 
 ## 2. Build a course
@@ -153,6 +153,7 @@ python -m kejian save ask <id> --thread <thread-id> --q "And when does it expire
 ## 9. Rules
 
 - Use the commands. If you must edit JSON in `library/` by hand, read [AI_GUIDE.md](AI_GUIDE.md) first, keep UTF-8, and run `python -m kejian check` afterwards.
+- Deleting a deck, paper or quiz in the app moves it to the trash for 30 days: `python -m kejian trash` lists it, `trash restore <key>` brings an item back, `trash empty` clears it. A backup of notes, marks, quizzes, answers and words is made every day in `library/_backups/` (`python -m kejian backup` makes one now, `backup --list` lists them, `restore <zip>` restores one after saving a safety copy first). Use these before telling the user something is lost.
 - Never delete the user's review history (`_vocab.json` `srs`, `_vocab_log.json`, `_progress/`), marks or notes unless they ask.
 - Packs contain slides: only share them where the course material allows it.
 - Keep notes and questions faithful to the slides. Say so when a slide looks wrong instead of inventing facts.
@@ -162,7 +163,7 @@ python -m kejian save ask <id> --thread <thread-id> --q "And when does it expire
 
 ## Developing Lecta itself
 
-- Python standard library + PyMuPDF; frontend is plain JavaScript in `kejian/web/` with no build step.
-- Tests: `python -m unittest discover -s tests -v`
-- Map: `importer.py` (PPTX/PDF → pages, word boxes, notes) · `ai.py` (note generation engines) · `manual.py` (notes prompt and reply parsing) · `studio.py` (quiz and word prompts, linking words to slides and questions) · `papers.py` (paper library, folders, figure cropping, reading-guide prompt and parsing) · `qa.py` (follow-up questions: prompts, threads, merging answers into notes or the guide) · `planner.py` (course planner: reading the file, ordering and naming decks) · `quiz.py` · `userdata.py` (courses, word book, marks, progress) · `server.py` (HTTP API) · `__main__.py` (CLI)
+- Python standard library + PyMuPDF; frontend is plain JavaScript ES modules in `kejian/web/app/` with no build step (`main.js` imports core → features → views → router; a module that must change another module's variable calls its `setX()` function).
+- Tests: `python -m unittest discover -s tests -v` (all tests share one temporary library set up by `tests/_env.py`; `test_ui_smoke.py` drives a real browser with Playwright and is skipped without it) and `node --test tests/js/*.test.mjs`. CI: `.github/workflows/test.yml`.
+- Map: `importer.py` (PPTX/PDF → pages, word boxes, notes) · `ai.py` (note generation engines) · `manual.py` (notes prompt and reply parsing) · `studio.py` (quiz and word prompts, linking words to slides and questions) · `papers.py` (paper library, folders, figure cropping, reading-guide prompt and parsing) · `qa.py` (follow-up questions: prompts, threads, merging answers into notes or the guide) · `planner.py` (course planner: reading the file, ordering and naming decks) · `quiz.py` · `userdata.py` (courses, word book, marks, progress) · `server.py` (HTTP layer: host/origin checks, access code, static files) · `api.py` (every JSON endpoint, registered with `@route`) · `progress.py` (quiz answers, right/wrong rule) · `trash.py` (recycle bin) · `backup.py` (daily backups) · `__main__.py` (CLI)
 - UI strings are written as `L('中文', 'English')`; keep both languages in sync.

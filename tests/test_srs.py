@@ -2,12 +2,10 @@
 
 python -m unittest discover -s tests -v
 """
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import _env  # noqa: F401,E402  —— 必须在导入 kejian 之前（共用临时课件库）
 from kejian import srs  # noqa: E402
 
 DAY = srs.DAY

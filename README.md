@@ -305,7 +305,8 @@ Keep your library on one computer and open Lecta from your other computers, at h
 - **Only your devices can connect.** In this mode Lecta accepts connections from this computer and from Tailscale addresses (`100.64.0.0/10`) only. Someone on the same Wi-Fi, the LAN or the Internet is refused, and so are requests sent by other websites or under an unknown host name.
 - **The library computer has to stay on**, with Lecta running.
 - The first time, Windows may ask whether Python may use the network. Allow it.
-- Lecta has no login of its own, so never open it to a network you don't trust with `--host 0.0.0.0`.
+- **Set an access code.** In **Settings → Data → Remote access code** (only on the library computer), or `python -m kejian config remote_pin <code>`. Other devices then ask for it once (it is remembered for 30 days); this computer never does. After 5 wrong tries an address is locked out for 10 minutes.
+- Even with a code, never open Lecta to a network you don't trust with `--host 0.0.0.0`.
 
 ## For AI assistants
 
@@ -394,27 +395,38 @@ kejian/
   package.py     resource packs: pack a course into a .zip and install one safely
   srs.py         FSRS spaced-repetition scheduler for the word book
   planner.py     course planner: read the file, order, number and name the decks
-  server.py      local HTTP server and JSON API
+  server.py      HTTP layer: security checks, access code, static files (ETag, gzip, Range)
+  api.py         JSON API: one route table (@route), one function per endpoint
+  progress.py    quiz answers and the single rule for right / wrong / unanswered
+  trash.py       recycle bin: deleted decks, papers and quizzes are kept for 30 days
+  backup.py      daily automatic backup of notes, marks, quizzes and words (zip, last 14 kept)
   library.py     library read/write
   userdata.py    courses, word book, review log, marks, quiz progress
   quiz.py        quizzes: PPT / JSON import, validation, export
   manifest.py    overview for AI, Markdown export, self-check
   dictionary.py  dictionary proxy (the browser can't call it directly because of CORS)
-  web/           frontend: plain JavaScript, no build step
+  web/           frontend: plain JavaScript ES modules, no build step
+    app/main.js      loads every module in order: core → features → views → router
+    app/core/        api(), ask() confirm box, undo toast, i18n, preferences, speech
+    app/components/  pure helpers (Markdown / LaTeX text, web-chat links), testable in node
+    app/features/    dictionary, word data, AI tasks, Q&A, paper guide, marks
+    app/views/       one module per page: home, reader, papers, quizzes, vocab, settings
 examples/        the example deck
 scripts/         script that builds the example deck
-tests/           unit tests
+tests/           unit, API and browser smoke tests (Python); tests/js: frontend unit tests (node)
 docs/images/     README images
 ```
 
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -v     # all tests share one temporary library (tests/_env.py)
+node --test tests/js/*.test.mjs             # frontend unit tests
+pip install playwright && python -m playwright install chromium   # optional: browser smoke tests
 KEJIAN_DEBUG=1 python -m kejian serve --no-browser    # log requests
 ```
 
-The backend is the Python standard library plus PyMuPDF; the frontend is plain JavaScript in `kejian/web/`. Edit and reload, no build needed. AI coding agents should read [`AGENTS.md`](AGENTS.md) first.
+The backend is the Python standard library plus PyMuPDF; the frontend is plain JavaScript ES modules in `kejian/web/app/`. GitHub Actions runs both test suites on every push. Edit and reload, no build needed. AI coding agents should read [`AGENTS.md`](AGENTS.md) first.
 
 Issues and pull requests are welcome.
 
