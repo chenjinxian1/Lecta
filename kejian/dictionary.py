@@ -26,7 +26,7 @@ def lookup(q: str) -> dict:
     url = "https://dict.youdao.com/jsonapi?q=" + urllib.parse.quote(q)
     with urllib.request.urlopen(urllib.request.Request(url, headers=_UA), timeout=8) as r:
         d = json.loads(r.read().decode("utf-8"))
-    res = {"word": q, "uk": "", "us": "", "zh": [], "web": [], "en": []}
+    res = {"word": q, "uk": "", "us": "", "zh": [], "web": [], "en": [], "ce": [], "ex": []}
     try:
         w = d["ec"]["word"][0]
         res["uk"], res["us"] = w.get("ukphone", ""), w.get("usphone", "")
@@ -52,8 +52,33 @@ def lookup(q: str) -> dict:
                     res["en"].append((pos + ". " if pos else "") + s[0])
     except (KeyError, IndexError, TypeError):
         pass
+    # 中文 → 英文（输入的是中文词）
+    try:
+        w = d["ce"]["word"][0]
+        for tr in w.get("trs", [])[:4]:
+            for t in tr.get("tr", [])[:1]:
+                s = "".join(_strings(t.get("l", {}).get("i"))).strip()
+                if s:
+                    res["ce"].append(s)
+        rp = w.get("return-phrase", {}).get("l", {}).get("i")
+        if isinstance(rp, str):
+            res["word"] = rp
+    except (KeyError, IndexError, TypeError):
+        pass
+    # 双语例句：[原文, 译文]
+    try:
+        for x in (d.get("blng_sents_part") or {}).get("sentence-pair", [])[:3]:
+            a, b = _plain(x.get("sentence-eng") or x.get("sentence", "")), _plain(x.get("sentence-translation", ""))
+            if a:
+                res["ex"].append([a, b])
+    except (AttributeError, TypeError):
+        pass
     _cache[key] = res
     return res
+
+
+def _plain(s: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", str(s or ""))).strip()
 
 
 # ---------------------------------------------------------------- 整句翻译（论文划句）
@@ -68,6 +93,7 @@ def _youdao_fanyi(q: str) -> str:
 
 
 def _mymemory(q: str) -> str:
+    pair = "zh-CN|en" if _cjk(q) else "en|zh-CN"
     out = []
     # MyMemory 每次最多 500 字符：按句子切开
     parts, cur = [], ""
@@ -79,15 +105,19 @@ def _mymemory(q: str) -> str:
     if cur:
         parts.append(cur)
     for p in parts[:8]:
-        url = "https://api.mymemory.translated.net/get?langpair=en|zh-CN&q=" + urllib.parse.quote(p[:500])
+        url = f"https://api.mymemory.translated.net/get?langpair={pair}&q=" + urllib.parse.quote(p[:500])
         with urllib.request.urlopen(urllib.request.Request(url, headers=_UA), timeout=10) as r:
             d = json.loads(r.read().decode("utf-8"))
         out.append((d.get("responseData") or {}).get("translatedText") or "")
     return "".join(out).strip()
 
 
+def _cjk(q: str) -> bool:
+    return bool(re.search(r"[一-鿿]", q))
+
+
 def translate(q: str) -> dict:
-    """英文句子 / 段落 → 中文。先用有道，失败再用 MyMemory。"""
+    """英文句子 / 段落 → 中文（输入是中文时译成英文）。先用有道，失败再用 MyMemory。"""
     q = re.sub(r"\s+", " ", q or "").strip()[:3000]
     if not q:
         raise ValueError("empty")
@@ -99,7 +129,7 @@ def translate(q: str) -> dict:
         except Exception:  # noqa: BLE001
             continue
         if t and t.lower() != q.lower():
-            res = {"text": t, "by": name}
+            res = {"text": t, "by": name, "to": "en" if _cjk(q) else "zh"}
             _tcache[q] = res
             return res
     raise RuntimeError("翻译服务暂时连不上，请检查网络")

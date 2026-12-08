@@ -1381,3 +1381,47 @@ img[loading="lazy"] { content-visibility: auto; }
   .crumb .ccrumb, .crumb .ccrumb + .muted { display: none; }
   .crumb b { max-width: 52vw; font-size: 15.5px; }
 }
+
+/* ---------- 悬浮词典 ---------- */
+.dball { position: fixed; z-index: 45; width: 46px; height: 46px; }
+.dball-btn { width: 46px; height: 46px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; touch-action: none;
+  background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 18px rgba(20,16,8,.22), 0 1px 3px rgba(20,16,8,.18); opacity: .9; transition: opacity .15s, transform .15s; }
+.dball-btn:hover, .dball-btn[aria-expanded="true"] { opacity: 1; transform: scale(1.06); }
+.dball-btn .icon { width: 20px; height: 20px; stroke: currentColor; }
+.dball.dragging .dball-btn { cursor: grabbing; transform: scale(1.1); opacity: 1; transition: none; }
+.dball-panel { position: absolute; right: 0; bottom: 56px; width: 340px; max-width: calc(100vw - 32px); max-height: min(70vh, 520px); overflow-y: auto;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 44px rgba(20,16,8,.2);
+  padding: 12px 14px 14px; font-size: 14px; animation: pop-in var(--dur-2, .16s) var(--ease-out, ease-out); }
+.dball.left .dball-panel { right: auto; left: 0; }
+.dball:not(.low) .dball-panel { bottom: auto; top: 56px; }
+.dball-q input { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font: 14px var(--sans); }
+.dball-q input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.dball-out { margin-top: 10px; }
+.dball-out .skel:first-child { margin-top: 4px; }
+.dball-empty { margin: 4px 2px 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.db-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.db-word { font: 600 21px/1.25 var(--serif); letter-spacing: -.01em; margin-right: 4px; word-break: break-word; }
+.db-ph { color: var(--ink-2); font-size: 13px; }
+.db-head .ibtn { width: 28px; height: 28px; }
+.db-save.on .icon { fill: var(--marker); stroke: #8a6a1a; }
+.db-head .db-save { margin-left: auto; }
+.db-defs { margin: 8px 0 0; padding: 0; list-style: none; }
+.db-defs li { padding: 2px 0; line-height: 1.5; }
+.db-web { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.db-web span { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--paper); color: var(--ink-2); }
+.db-ex { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 8px; display: grid; gap: 8px; }
+.db-ex p { margin: 0; font: italic 13.5px/1.5 var(--serif); color: var(--ink-2); }
+.db-ex p .ibtn { width: 22px; height: 22px; vertical-align: middle; margin-left: 2px; }
+.db-ex p .ibtn .icon { width: 13px; height: 13px; }
+.db-ex mark { background: none; color: var(--accent); font-weight: 600; }
+.db-ex small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.45; margin-top: 1px; }
+.db-tr p { margin: 2px 0 0; line-height: 1.6; font-size: 15px; }
+.db-tr-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; color: var(--muted); }
+.db-hist small { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+.db-hist .linkbtn { border: 0; background: none; color: var(--muted); font-size: 12px; cursor: pointer; padding: 0; }
+.db-hist .linkbtn:hover { color: var(--accent); }
+.db-hist div { display: flex; flex-wrap: wrap; gap: 6px; }
+.db-hist div button { border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); border-radius: 99px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; }
+.db-hist div button:hover { border-color: var(--accent); color: var(--accent); }
+.calm .dball-panel { animation: none; }
+@media print { .dball { display: none; } }

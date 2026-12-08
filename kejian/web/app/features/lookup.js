@@ -99,7 +99,7 @@ function snapToWords(sel) {
 let downAt = null;
 document.addEventListener('mousedown', e => { downAt = { x: e.clientX, y: e.clientY }; if (!pop.hidden && !e.target.closest('.pop')) hidePop(); });
 document.addEventListener('mouseup', e => {
-  if ((!R && !QZ && !P) || R?.editing || e.target.closest('.pop, .tools, .strip, .tabs, .nav, .topnav, [data-say], [data-act], button, input, textarea, select, dialog, a, aside.panel')) return;
+  if ((!R && !QZ && !P) || R?.editing || e.target.closest('.pop, .dball, .tools, .strip, .tabs, .nav, .topnav, [data-say], [data-act], button, input, textarea, select, dialog, a, aside.panel')) return;
   const moved = downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4;
   const wordSpan = e.target.closest('.tl span');
   const detail = e.detail;

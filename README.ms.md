@@ -59,6 +59,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | 🔑 **Guna AI yang anda sudah ada** | Tidak perlu kunci API. Gunakan ChatGPT, Claude atau Kimi dalam pelayar (Lecta menulis prompt, anda tampal semula jawapannya), atau biar pembantu AI seperti Claude Code atau Codex membuat kerja itu terus dari folder ini. |
 | 🔗 **Semuanya berpaut** | Nota AI, kuiz dan perkataan semuanya berada di bawah kursus yang sama. Setiap soalan memaut kembali ke slaidnya. Perkataan dalam buku perkataan digariskan pada slaid, dan setiap satu menyenaraikan semua slaid dan soalan dalam kursus yang menggunakannya. |
 | 👆 **Klik mana-mana perkataan** | Klik perkataan pada slaid, atau pilih frasa, untuk melihat maknanya, sebutan IPA British dan audio British. Istilah yang ditakrifkan dalam kursus itu sendiri dipaparkan dahulu. Lapisan teks halimunan dijajarkan perkataan demi perkataan, jadi pilihan anda tepat dengan teks asal. |
+| 🔎 **Kamus terapung** | Butang kecil di sudut setiap halaman (atau tekan `/`). Taip perkataan untuk IPA British, audio, makna dan dua contoh ayat, atau taip ayat untuk menterjemahkannya, Inggeris↔Cina kedua-dua arah. Simpan perkataan ke buku perkataan dengan ☆. Seret butang ke kiri atau kanan; matikan di Tetapan → Membaca. |
 | 🖍️ **Tanda** | Bintangkan halaman penting, tulis nota halaman (disimpan secara automatik), dan serlahkan teks dalam empat warna dengan komen. |
 | 📝 **Kuiz** | Latihan aneka pilihan dengan penerangan, istilah utama dan pautan kembali ke slaid sumber. Kad permulaan, titik kemajuan, maklum balas segera dan halaman keputusan dengan markah, bab dan jawapan salah untuk diulang. **Satu kuiz bagi setiap dek** sekali gus. |
 | ☑️ **Tindakan pukal** | Pilih beberapa dek dan kuiz untuk dipindahkan ke kursus lain, dipadam, dijana nota, dibuat satu kuiz setiap satu, atau dibungkus. |
@@ -380,7 +381,7 @@ library/
 ```
 
 - **Semuanya kekal di komputer anda.** Secara lalai pelayan hanya mendengar pada `127.0.0.1`; `--host tailscale` turut membenarkan peranti Tailscale anda sendiri (lihat [Guna dari komputer lain](#guna-dari-komputer-lain)). Pindahkan folder `library/` untuk memindahkan data anda, atau tetapkan `KEJIAN_LIBRARY` untuk menyimpannya di tempat lain.
-- **Apa yang keluar dari komputer anda:** teks slaid (dan imej slaid, jika dihidupkan) dihantar kepada penyedia AI yang *anda* pilih semasa menjana nota atau bertanya soalan susulan, dan perkataan yang anda cari dihantar ke kamus (Youdao; dalam mod English juga [Free Dictionary API](https://dictionaryapi.dev/)).
+- **Apa yang keluar dari komputer anda:** teks slaid (dan imej slaid, jika dihidupkan) dihantar kepada penyedia AI yang *anda* pilih semasa menjana nota atau bertanya soalan susulan, dan perkataan yang anda cari dihantar ke kamus (Youdao; dalam mod English juga [Free Dictionary API](https://dictionaryapi.dev/)). Ayat yang ditaip dalam kamus terapung dihantar ke penterjemah Youdao, atau [MyMemory](https://mymemory.translated.net/) jika gagal.
 - **Hak cipta.** Slaid kuliah biasanya milik pensyarah atau penerbit anda. Import hanya bahan yang anda berhak gunakan, dan **jangan sekali-kali commit `library/` ke repositori awam**. Ia ada dalam `.gitignore` atas sebab ini. Dek contoh dan setiap tangkapan skrin di sini menggunakan kandungan demo asli.
 
 ## Struktur projek
@@ -409,7 +410,7 @@ kejian/
     app/main.js      memuatkan setiap modul mengikut urutan: core → features → views → router
     app/core/        api(), kotak pengesahan ask(), toast buat asal, bahasa, keutamaan, sebutan
     app/components/  fungsi tulen (teks Markdown / LaTeX, pautan sembang web), boleh diuji dalam node
-    app/features/    kamus, data perkataan, tugas AI, soalan susulan, panduan kertas, tanda
+    app/features/    kamus, kamus terapung, data perkataan, tugas AI, soalan susulan, panduan kertas, tanda
     app/views/       satu modul setiap halaman: utama, pembaca, kertas, kuiz, perkataan, tetapan
 examples/        dek contoh
 scripts/         skrip yang membina dek contoh

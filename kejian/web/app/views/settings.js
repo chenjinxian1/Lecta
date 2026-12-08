@@ -3,6 +3,7 @@ import { api, ask, toast } from '../core/api.js';
 import { L, LANG, setLangLocal, switchLang } from '../core/i18n.js';
 import { ACCENTS, APP, applyPrefs } from '../core/prefs.js';
 import { autoSpeak, setAutoSpeak } from '../core/speech.js';
+import { setDictBall } from '../features/dictball.js';
 import { $, $$, esc, icon, store } from '../core/util.js';
 import { vbGoal, vbNewPerDay } from '../features/vocab-data.js';
 import { pageBar, refreshNav, route, sideRefresh, wireBar } from '../router.js';
@@ -151,6 +152,7 @@ async function showSettings() {
   const kbd = k => k.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
   const keys = [
     [L('读课件', 'Reading slides'), [['← →', L('上一页 / 下一页（空格也能翻页）', 'Previous / next page (Space also turns)')], ['Home End', L('第一页 / 最后一页', 'First / last page')], ['S', L('给这一页加星', 'Star this page')], ['Esc', L('关掉查词弹窗', 'Close the dictionary popup')]]],
+    [L('悬浮词典', 'Floating dictionary'), [['/', L('打开词典（不在输入框里时）', 'Open the dictionary (outside text boxes)')], ['Enter', L('查询', 'Look up')], ['Esc', L('关掉词典', 'Close the dictionary')]]],
     [L('读论文', 'Reading papers'), [['N', L('在页面上贴便签', 'Pin a sticky note on the page')]]],
     [L('做题', 'Quizzes'), [['1–4 A–D', L('选答案', 'Pick an answer')], ['Enter →', L('下一题', 'Next question')], ['←', L('上一题', 'Previous question')]]],
     [L('背单词', 'Word review'), [['Space', L('翻面 / 显示答案', 'Flip / show the answer')], ['1 2 3 4', L('忘了 / 模糊 / 认识 / 太简单', 'Forgot / Hard / Good / Easy')], ['Enter', L('用建议的评分', 'Use the suggested grade')], ['P', L('发音', 'Pronounce')], ['Esc', L('结束复习', 'End the session')]]],
@@ -172,6 +174,7 @@ async function showSettings() {
           <section class="set-card" id="set-read"><h2>${icon('book')}${L('阅读', 'Reading')}</h2>
             ${row(L('讲解文字大小', 'Note text size'), L('课件右侧的讲解卡片和论文解读', 'The notes beside each slide and the paper guide'), seg('noteSize', [[0.92, L('小', 'Small')], [1, L('标准', 'Default')], [1.1, L('大', 'Large')], [1.22, L('特大', 'Larger')]], store.get('noteSize', 1)))}
             ${row(L('在课件上标出生词', 'Underline saved words on slides'), L('单词本里的词在课件上加下划线', 'Words in your word book are underlined on the slides'), tog('markWords', store.get('markWords', true) !== false))}
+            ${row(L('悬浮词典', 'Floating dictionary'), L('右下角的小球，点开输入单词或句子查释义、读音和例句；可以拖到别处，按 / 也能打开', 'A small button in the corner: type a word or sentence for its meaning, pronunciation and examples. Drag it anywhere, or press / to open it'), tog('dictBall', store.get('dictBall', true) !== false))}
             ${row(L('划词后自动发音', 'Speak words after selecting'), L('查词时自动播放英式发音', 'Play the British pronunciation when you look a word up'), tog('autoSpeak', store.get('autoSpeak', true)))}
             ${LANG === 'zh' ? row('题目显示中文对照', '做题时在英文题目下面显示中文翻译', tog('quizZh', store.get('quiz.zh', false))) : ''}
           </section>
@@ -222,6 +225,7 @@ async function showSettings() {
     calm: on => { store.set('calm', on); applyPrefs(); },
     markWords: on => store.set('markWords', on),
     autoSpeak: on => { setAutoSpeak(on); store.set('autoSpeak', on); },
+    dictBall: on => setDictBall(on),
     quizZh: on => store.set('quiz.zh', on),
   };
   const main = $('.setpage');
@@ -328,9 +332,9 @@ async function showSettings() {
   $('#setPkgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPackage(f, null); };
   $('#setReset').onclick = async () => {
     if (!await ask(L('把外观、阅读和单词本偏好恢复默认？课件、讲解、单词和做题记录都不受影响。', 'Reset appearance, reading and word book preferences? Your slides, notes, words and answers are not affected.'))) return;
-    ['theme', 'accent', 'uiSize', 'noteSize', 'calm', 'side.mini', 'markWords', 'autoSpeak', 'quiz.zh', 'vb.newPerDay', 'vb.goal', 'rv.mode', 'vb.group', 'vb.view']
+    ['theme', 'accent', 'uiSize', 'noteSize', 'calm', 'side.mini', 'markWords', 'autoSpeak', 'dictBall', 'dball.pos', 'quiz.zh', 'vb.newPerDay', 'vb.goal', 'rv.mode', 'vb.group', 'vb.view']
       .forEach(k => { try { localStorage.removeItem('kj.' + k); } catch {} });
-    setAutoSpeak(true); applyPrefs(); showSettings(); toast(L('已恢复默认', 'Preferences reset'));
+    setAutoSpeak(true); setDictBall(true); applyPrefs(); showSettings(); toast(L('已恢复默认', 'Preferences reset'));
   };
   refreshNav('settings');
 }

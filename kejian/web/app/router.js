@@ -4,6 +4,7 @@ import { L, langBtnHTML, switchLang } from './core/i18n.js';
 import { markNav } from './core/motion.js';
 import { brandHTML, toggleTheme } from './core/prefs.js';
 import { $, esc, icon, store } from './core/util.js';
+import { syncDictBall } from './features/dictball.js';
 import { hidePop } from './features/lookup.js';
 import { VSTAT, loadVocab } from './features/vocab-data.js';
 import { courseDialog, showLibrary } from './views/home.js';
@@ -97,6 +98,7 @@ function route() {
   else if (h.startsWith('#/vocab/review')) openReview(qs.get('course') || '', qs.get('all') === '1', qs.get('custom') === '1');
   else if (h.startsWith('#/vocab')) showVocab(qs.get('course') || '');
   else { m = h.match(/^#\/course\/([^/?]+)/); showLibrary(m ? decodeURIComponent(m[1]) : ''); }
+  syncDictBall();
 }
 addEventListener('hashchange', route);
 

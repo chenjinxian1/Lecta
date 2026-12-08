@@ -7,6 +7,7 @@ import './core/speech.js';
 import './core/util.js';
 import './features/ai-tasks.js';
 import './features/dict.js';
+import './features/dictball.js';
 import './features/lookup.js';
 import './features/paper-brief.js';
 import './features/paper-marks.js';

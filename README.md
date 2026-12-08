@@ -55,6 +55,7 @@ It was built for students who study in English as a second language, so it has t
 | 🔑 **Uses the AI you already have** | No API key needed. Use ChatGPT, Claude or Kimi in the browser (Lecta writes the prompt, you paste the reply back), or let an AI assistant such as Claude Code or Codex do the work from this folder. |
 | 🔗 **Everything linked** | AI notes, quizzes and words all hang off the same course. Each question links back to its slide. Word-book words are underlined on the slides, and each one lists every slide and question in the course that uses it. |
 | 👆 **Tap any word** | Click a word on the slide, or select a phrase, to see its meaning, British IPA and British audio. Terms that the course itself defines show the course meaning first. The invisible text layer is aligned word by word with the slide, so selections match the original exactly. |
+| 🔎 **Floating dictionary** | A small button in the corner of every page (or press `/`). Type a word for British IPA, audio, meanings and two example sentences, or type a sentence to translate it, English↔Chinese both ways. Save a word to your word book with ☆. Drag the button to either side; turn it off in Settings → Reading. |
 | 🖍️ **Marks** | Star key pages, write page notes (saved automatically), and highlight text in four colours with comments. Thumbnails show which pages you marked. |
 | 📝 **Quizzes** | Multiple-choice practice with explanations, key terms and a link back to the source slide. A start card, progress dots, instant feedback and a results page with your score, chapters and wrong answers to redo. **One quiz per deck in one go** for a whole selection. |
 | ☑️ **Bulk actions** | Select several decks and quizzes to move them to another course, delete them, write notes, make one quiz each, or pack them. |
@@ -380,7 +381,7 @@ library/
 ```
 
 - **Everything stays on your computer.** By default the server listens on `127.0.0.1` only; `--host tailscale` also lets in your own Tailscale devices (see [Use it from your other computer](#use-it-from-your-other-computer)). Move the `library/` folder to move your data, or set `KEJIAN_LIBRARY` to keep it elsewhere.
-- **What leaves your computer:** slide text (and slide images, if enabled) goes to the AI provider *you* choose when you generate notes or ask a follow-up question, and words you look up go to the dictionary (Youdao; in English mode also [Free Dictionary API](https://dictionaryapi.dev/)).
+- **What leaves your computer:** slide text (and slide images, if enabled) goes to the AI provider *you* choose when you generate notes or ask a follow-up question, and words you look up go to the dictionary (Youdao; in English mode also [Free Dictionary API](https://dictionaryapi.dev/)). Sentences typed into the floating dictionary go to Youdao's translator, or [MyMemory](https://mymemory.translated.net/) if that fails.
 - **Copyright.** Lecture slides usually belong to your lecturer or a publisher. Import only material you have the right to use, and **never commit `library/` to a public repository**. It is in `.gitignore` for that reason. The example deck and every screenshot here use original demo content.
 
 ## Project structure
@@ -409,7 +410,7 @@ kejian/
     app/main.js      loads every module in order: core → features → views → router
     app/core/        api(), ask() confirm box, undo toast, i18n, preferences, speech
     app/components/  pure helpers (Markdown / LaTeX text, web-chat links), testable in node
-    app/features/    dictionary, word data, AI tasks, Q&A, paper guide, marks
+    app/features/    dictionary, floating dictionary, word data, AI tasks, Q&A, paper guide, marks
     app/views/       one module per page: home, reader, papers, quizzes, vocab, settings
 examples/        the example deck
 scripts/         script that builds the example deck
