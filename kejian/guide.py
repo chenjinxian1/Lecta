@@ -302,9 +302,11 @@ def next_steps(deck_id: str) -> dict:
 
 
 def _plain(t: str) -> str:
-    """行内标记换成 Markdown：[[x]] / ==x== / !!x!! → **x**，??x?? → *x*。"""
-    t = re.sub(r"\[\[(.+?)\]\]|==(.+?)==|!!(.+?)!!", lambda m: f"**{m.group(1) or m.group(2) or m.group(3)}**", t or "")
-    return re.sub(r"\?\?(.+?)\?\?", r"*\1*", t)
+    """行内标记换成 Markdown：[[x]] / ==x== / !!x!! → **x**，??x?? → *x*；`代码` 里的符号原样保留。"""
+    def conv(part: str) -> str:
+        part = re.sub(r"\[\[(.+?)\]\]|==(.+?)==|!!(.+?)!!", lambda m: f"**{m.group(1) or m.group(2) or m.group(3)}**", part)
+        return re.sub(r"\?\?(.+?)\?\?", r"*\1*", part)
+    return "".join(x if i % 2 else conv(x) for i, x in enumerate(re.split(r"(`[^`]+`)", t or "")))
 
 
 def export_lines(g: dict) -> list[str]:

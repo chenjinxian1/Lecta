@@ -107,6 +107,7 @@ class GuideTest(unittest.TestCase):
         self.assertIn("| 是什么 | 整条曲线 | 曲线上一点 |", md)
         self.assertIn("- [必考] Demand slopes down.", md)
         self.assertNotIn("==", md)                           # 行内颜色标记导出时转成 Markdown
+        self.assertEqual(guide._plain("==a== `x == y` !!b!!"), "**a** `x == y` **b**")   # 代码里的 == 不动
         decks = {d["id"]: d for c in manifest.manifest()["courses"] for d in c["decks"]}
         self.assertTrue(decks[self.a]["guide"])
         self.assertFalse(decks[self.b]["guide"])

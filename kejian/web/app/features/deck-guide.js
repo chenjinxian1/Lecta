@@ -28,12 +28,16 @@ const n2 = i => String(i + 1).padStart(2, '0');
 const lbl = t => `<span class="doc-lbl">${t}</span>`;
 
 /* 行内标记 → 颜色：[[术语]] ==重点== !!考点!! ??易错?? `代码` */
-const rich = t => esc(t || '')
-  .replace(/\[\[(.+?)\]\]/g, '<b class="m-term">$1</b>')
-  .replace(/==(.+?)==/g, '<mark class="m-key">$1</mark>')
-  .replace(/!!(.+?)!!/g, '<span class="m-exam">$1</span>')
-  .replace(/\?\?(.+?)\?\?/g, '<span class="m-trap">$1</span>')
-  .replace(/`([^`]+?)`/g, '<code class="m-code">$1</code>');
+// 先把 `代码` 取出来，代码里的 == ?? !! 不当作颜色标记
+const rich = t => {
+  const codes = [];
+  return esc(t || '').replace(/`([^`]+?)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`)
+    .replace(/\[\[(.+?)\]\]/g, '<b class="m-term">$1</b>')
+    .replace(/==(.+?)==/g, '<mark class="m-key">$1</mark>')
+    .replace(/!!(.+?)!!/g, '<span class="m-exam">$1</span>')
+    .replace(/\?\?(.+?)\?\?/g, '<span class="m-trap">$1</span>')
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => `<code class="m-code">${codes[i]}</code>`);
+};
 const TAGS = { key: () => L('重点', 'Key'), exam: () => L('考点', 'Exam'), trap: () => L('易错', 'Trap') };
 const tag = m => TAGS[m] ? `<i class="tg tg-${m}">${TAGS[m]()}</i>` : '';
 
