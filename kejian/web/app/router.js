@@ -89,7 +89,7 @@ function route() {
   const h = location.hash;
   const qs = new URLSearchParams(h.split('?')[1] || '');
   let m;
-  if ((m = h.match(/^#\/deck\/([^/?]+)(?:\/(\d+))?/))) openReader(decodeURIComponent(m[1]), +(m[2] || 0));
+  if ((m = h.match(/^#\/deck\/([^/?]+)(?:\/(\d+|intro|summary))?/))) openReader(decodeURIComponent(m[1]), /^\d+$/.test(m[2] || '') ? +m[2] : (m[2] || 0));
   else if ((m = h.match(/^#\/quiz\/([^/?]+)(?:\/(\d+))?/))) openQuiz(decodeURIComponent(m[1]), +(m[2] || 0), qs.get('f'));
   else if ((m = h.match(/^#\/paper\/([^/?]+)(?:\/(\d+))?/))) openPaper(decodeURIComponent(m[1]), +(m[2] || 0));
   else if (h.startsWith('#/papers')) showPapers(qs.get('f') || '', qs.get('q') || '');

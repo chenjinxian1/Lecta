@@ -50,6 +50,7 @@ It was built for students who study in English as a second language, so it has t
 |---|---|
 | 📥 **Import slides** | Drop in `.pptx`, `.ppt` or `.pdf`. Lecta renders each page, makes thumbnails, and records the exact position of every word plus the speaker notes. |
 | ✨ **AI notes per slide** | Each slide gets a short card that says what the slide's key points are: the point in one line and 2–5 short key points. Only hard ideas get a short explanation and a concrete example. No filler. In 中文 mode the explanation is in Chinese and subject terms stay in English. Generate one page, a range, a whole deck or **a whole course in one click**, regenerate, or edit by hand. |
+| 🧭 **Overview and summary pages** | Before slide 1, an overview page says what the deck is about, how it is split into parts (with page links), what each part covers and what it is for. After the last slide, a one-page summary sheet lists the knowledge points part by part, colour-marking terms, key points, likely exam points and easy mistakes, with comparison tables and an exam checklist, then lets you choose: take the quiz or read the next deck. In 中文 mode, terms, definitions and exam points are in English with a Chinese translation. |
 | 🗂️ **Order by course planner** | Upload the course planner or syllabus (PDF, Word, Excel or text). The AI matches each deck to its week, then numbers and names the decks in teaching order ("Lecture 3 · Elasticity"). You check and edit a preview first, and can restore the original names. |
 | 💬 **Ask follow-up questions** | Still unsure after reading the notes? Ask the AI about the slide or paper page, or select a sentence and choose **Ask AI**, then keep asking: follow-ups are a real chat that remembers what you already asked. Answers stay under the notes, and you can add the useful parts to the notes with one click. |
 | 🔑 **Uses the AI you already have** | No API key needed. Use ChatGPT, Claude or Kimi in the browser (Lecta writes the prompt, you paste the reply back), or let an AI assistant such as Claude Code or Codex do the work from this folder. |
@@ -181,6 +182,10 @@ Run `claude` once in a terminal and log in with your Claude account. Then choose
 ### A whole course at once
 
 In the course header, **Write all notes** writes notes for every deck in the course, one deck after another in course order. By default it fills only the slides without notes; tick *also rewrite* to redo existing notes in the newer, more focused format. Progress shows under the course title, and you can stop it there. To write notes for only some decks, select them with **Select** on the home page and choose **Write notes**. It needs Claude Code or an API key; with an API key, each slide is one billed call.
+
+### Overview and summary pages
+
+Press ← on slide 1 (or click **Overview** at the start of the thumbnail strip) to see the deck's overview; press → on the last slide for its summary. If a deck has none yet, the page offers **Write the overview and summary with AI**: Claude Code or an API key writes them in the background, and in web-chat mode you copy the prompt and paste the reply back. Write the slide notes first: the prompt is built from them. The summary ends with **What next**: the quizzes made from this deck (or **Make a quiz**) and the next deck in course order.
 
 ### Order decks by the course planner
 
@@ -376,6 +381,7 @@ library/
     deck.json     slide titles, text, speaker notes, course
     words.json    position of every word (the invisible text layer)
     notes.json    AI notes per slide; safe to edit by hand
+    guide.json    the deck's overview and summary pages
     marks.json    your stars, page notes and highlights
     pages/ thumbs/
 ```

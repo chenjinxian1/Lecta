@@ -15,6 +15,7 @@
   给 AI 助手（Claude Code / Codex…）用：自己当“AI”，写好 JSON 再存进来
   python -m kejian prompt notes|quiz|words <课件ID…>    打印提示词（写作要求 + 课件文字 + 输出格式）
   python -m kejian save   notes|quiz|words <课件ID…> --file 回复.json
+  python -m kejian prompt guide <课件ID> / save guide <课件ID> --file 导读总结.json   课件开头的导读页 + 结尾的总结页
   python -m kejian vocab list | add | collect | where     单词本
   python -m kejian paper add 论文.pdf|2504.15278|链接 [--folder 名称]   论文库：导入论文
   python -m kejian paper list | folders | move | note | figures         论文库：管理
@@ -31,7 +32,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import (__version__, ai, backup, config, importer, jobs, library, manifest, manual, package, papers, planner, qa, quiz,
+from . import (__version__, ai, backup, config, guide, importer, jobs, library, manifest, manual, package, papers, planner, qa, quiz,
                server, studio, trash, userdata)
 
 
@@ -125,7 +126,7 @@ def main(argv=None):
     sub.add_parser("check", help="自检课件库（坏引用、题库格式错误）")
 
     pr = sub.add_parser("prompt", help="打印给 AI 的提示词：notes 讲解 / quiz 出题 / words 提取生词 / paper 论文解读 / ask 追问")
-    pr.add_argument("kind", choices=["notes", "quiz", "words", "paper", "ask", "planner"])
+    pr.add_argument("kind", choices=["notes", "quiz", "words", "paper", "ask", "planner", "guide"])
     pr.add_argument("ids", nargs="+", help="课件 ID（quiz 可以给多份课件）；paper 是论文 ID；ask 是课件或论文 ID；planner 是课程 ID")
     pr.add_argument("--pages", default="", help="页码范围，如 1-8；notes 默认 missing（还没有讲解的页）")
     pr.add_argument("--count", type=int, default=0, help="题数 / 生词数")
@@ -134,7 +135,7 @@ def main(argv=None):
     _ask_args(pr)
 
     sv = sub.add_parser("save", help="把 AI 写好的回复（JSON）存进课件库")
-    sv.add_argument("kind", choices=["notes", "quiz", "words", "paper", "ask", "planner"])
+    sv.add_argument("kind", choices=["notes", "quiz", "words", "paper", "ask", "planner", "guide"])
     sv.add_argument("ids", nargs="+", help="课件 ID（和 prompt 时一样）")
     sv.add_argument("--file", required=True, help="回复文件；- 表示从标准输入读；ask 是回答的 Markdown")
     _ask_args(sv)
@@ -555,6 +556,11 @@ def _prompt(ap, a):
         return 0
     ids = _decks(ap, a.ids)
     lang = config.load_settings().get("language", "zh")
+    if a.kind == "guide":
+        text = guide.build_prompt(ids[0], lang)
+        text += f"\n\n（页面图片在 {library.deck_dir(ids[0]).as_posix()}/pages/NNN.jpg。）"
+        _emit(text, a.out)
+        return 0
     if a.kind == "notes":
         deck = library.get_deck(ids[0])
         pages = server._parse_pages(a.pages or "missing", len(deck["pages"]))
@@ -604,6 +610,17 @@ def _save(ap, a):
         print("已保存论文解读：" + ", ".join(r["saved"]) + (f"\n还缺：{', '.join(r['missing'])}" if r["missing"] else ""))
         return 0
     ids = _decks(ap, a.ids)
+    if a.kind == "guide":
+        try:
+            g = guide.save_reply(ids[0], text, by="AI assistant")
+        except ValueError as e:
+            print(f"保存失败：{e}")
+            return 1
+        it, sm = g["intro"], g["summary"]
+        pts = sum(len(g["points"]) for x in sm["sections"] for g in x["groups"])
+        print(f"已保存导读和总结：{len(it['modules'])} 个板块，{pts} 条知识点，{len(sm['compare'])} 张对比表，{len(sm['exam'])} 条考点。"
+              f"打开课件，第 1 页之前是导读，最后一页之后是总结。")
+        return 0
     try:
         if a.kind == "notes":
             r = manual.save_reply(ids[0], text, None, overwrite=not a.keep)

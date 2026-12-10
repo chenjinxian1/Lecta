@@ -65,6 +65,18 @@ Repeat for the next pages (`--pages missing` gives the slides that still have no
 
 Notes only need to make the slide's key points clear. Each has a title, a `gist` that states the point itself (not "this slide introduces…"), 2–5 key points of at most ~30 characters each, 0–5 key terms and an exam tip. `explain` is empty by default; only a genuinely hard idea gets one short paragraph (≤ 3 sentences) plus a concrete `example`. About 150 Chinese characters for a normal slide, 300 at most; no filler such as "非常重要" or "总之". In `zh` the text is in Chinese and subject terms stay in English, glossed in Chinese the first time.
 
+Once a deck has notes, write its **overview and summary pages** (shown before slide 1 and after the last slide):
+
+```bash
+python -m kejian prompt guide <deck-id> --out tmp-guide-prompt.md
+# write the JSON it asks for: intro (what the deck is about, then 3–7 parts with page ranges: what each part covers,
+# the ideas in it and what each is for, what the part is for) and summary (a cheat sheet: one section per part with
+# grouped knowledge points, colour marks, 2–5 comparison tables, 5–10 exam points marked must / often)
+python -m kejian save guide <deck-id> --file tmp-guide.json
+```
+
+The overview has no learning goals: it says what the deck teaches and how it is split up. In summary text, mark sparingly: `[[term]]`, `==key point==`, `!!likely exam!!`, `??easy to get wrong??`, `` `code` ``; a point's `mark` is `key`, `exam` or `trap` (at most two tagged points per group). In `zh`, terms, definitions and exam points are written in English with a Chinese translation in `zh` / `tr`; everything else is in Chinese. In `en`, leave the Chinese fields empty.
+
 With Claude Code or an API key set up in the app, `python -m kejian course generate <course-id>` writes notes for every deck in a course in course order (`--overwrite` redoes existing notes). In the app the user can also select some decks and choose **Write notes**.
 
 ## 4. Make a quiz from one or more decks
@@ -165,5 +177,5 @@ python -m kejian save ask <id> --thread <thread-id> --q "And when does it expire
 
 - Python standard library + PyMuPDF; frontend is plain JavaScript ES modules in `kejian/web/app/` with no build step (`main.js` imports core → features → views → router; a module that must change another module's variable calls its `setX()` function).
 - Tests: `python -m unittest discover -s tests -v` (all tests share one temporary library set up by `tests/_env.py`; `test_ui_smoke.py` drives a real browser with Playwright and is skipped without it) and `node --test tests/js/*.test.mjs`. CI: `.github/workflows/test.yml`.
-- Map: `importer.py` (PPTX/PDF → pages, word boxes, notes) · `ai.py` (note generation engines) · `manual.py` (notes prompt and reply parsing) · `studio.py` (quiz and word prompts, linking words to slides and questions) · `papers.py` (paper library, folders, figure cropping, reading-guide prompt and parsing) · `qa.py` (follow-up questions: prompts, threads, merging answers into notes or the guide) · `planner.py` (course planner: reading the file, ordering and naming decks) · `quiz.py` · `userdata.py` (courses, word book, marks, progress) · `server.py` (HTTP layer: host/origin checks, access code, static files) · `api.py` (every JSON endpoint, registered with `@route`) · `progress.py` (quiz answers, right/wrong rule) · `trash.py` (recycle bin) · `backup.py` (daily backups) · `__main__.py` (CLI)
+- Map: `importer.py` (PPTX/PDF → pages, word boxes, notes) · `ai.py` (note generation engines) · `manual.py` (notes prompt and reply parsing) · `guide.py` (a deck's overview and summary pages: prompt, parsing, next steps) · `studio.py` (quiz and word prompts, linking words to slides and questions) · `papers.py` (paper library, folders, figure cropping, reading-guide prompt and parsing) · `qa.py` (follow-up questions: prompts, threads, merging answers into notes or the guide) · `planner.py` (course planner: reading the file, ordering and naming decks) · `quiz.py` · `userdata.py` (courses, word book, marks, progress) · `server.py` (HTTP layer: host/origin checks, access code, static files) · `api.py` (every JSON endpoint, registered with `@route`) · `progress.py` (quiz answers, right/wrong rule) · `trash.py` (recycle bin) · `backup.py` (daily backups) · `__main__.py` (CLI)
 - UI strings are written as `L('中文', 'English')`; keep both languages in sync.

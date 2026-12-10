@@ -12,7 +12,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from . import (ai, backup, config, dictionary, jobs, library, manifest, manual, package, papers, planner, qa, quiz,
+from . import (ai, backup, config, dictionary, guide, jobs, library, manifest, manual, package, papers, planner, qa, quiz,
                studio, trash, userdata)
 
 MAX_UPLOAD = 400 * 1024 * 1024
@@ -188,6 +188,7 @@ def deck_get(req, deck_id):
     deck = library.get_deck(deck_id)
     deck["jobs"] = jobs.active_for(deck_id)
     deck["has_pdf"] = (library.deck_dir(deck_id) / "source.pdf").is_file()
+    deck["guide"] = guide.load(deck_id)
     return deck
 
 
@@ -273,6 +274,35 @@ def deck_generate(req, deck_id):
     total = len(library.get_deck(deck_id)["pages"])
     pages = parse_pages(b.get("pages", "missing"), total)
     return jobs.public(jobs.start_generate(deck_id, pages, overwrite=bool(b.get("overwrite"))))
+
+
+# ---- 导读与总结（课件开头一页、结尾一页）
+@route(("GET", "DELETE"), "decks/{deck_id}/guide")
+def deck_guide(req, deck_id):
+    if req.method == "DELETE":
+        guide.delete(deck_id)
+        return OK
+    return {"guide": guide.load(deck_id), "next": guide.next_steps(deck_id)}
+
+
+@route("POST", "decks/{deck_id}/guide/{action}")
+def deck_guide_action(req, deck_id, action):
+    """prompt：网页版提示词 · save：解析粘贴回来的回复 · run：Claude Code / API 在后台写"""
+    library.deck_dir(deck_id)
+    if action == "prompt":
+        return {"prompt": guide.build_prompt(deck_id, _lang())}
+    if action == "save":
+        try:
+            return guide.save_reply(deck_id, str(req.json().get("text", "")))
+        except ValueError as e:
+            raise ApiError(400, str(e)) from e
+    if action == "run":
+        if library.is_readonly(library.deck_dir(deck_id)):
+            raise ApiError(400, "示例课件是只读的")
+        by = _by()
+        return jobs.public(jobs.start_task("guide", guide.build_prompt(deck_id, _lang()),
+                                           lambda text: guide.save_reply(deck_id, text, by=by), label="AI 正在写导读和总结…"))
+    raise ApiError(404, "not found")
 
 
 @route("GET", "decks/{deck_id}/vocab")

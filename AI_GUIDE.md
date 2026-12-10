@@ -63,6 +63,10 @@ library/
     notes.json                  每页讲解 {"页码": {t 标题, s 一句话结论, p 要点（2–5 条）, x 难点讲解（默认为空，只有难懂的知识点才写一段）, e 例子（只在知识点难时给）, k 术语, tip 考点}}
     marks.json                  用户标注 {"页码": {star, note, hl:[{text, color, note, rects}]}}
     qa.json                     追问（见 §6.1；论文目录里也有）
+    guide.json                  导读页和总结页（见 §4.1）：{v: 2, intro: {title, about, modules:[{en, zh, pages:[a,b], what,
+                                items:[{en, zh, does}], why}]}, summary: {tldr, sections:[{en, zh, pages, why, groups:[{h,
+                                points:[{term, zh, text, tr, mark}]}]}], compare:[{title, a, b, rows:[[维度, A, B]]}],
+                                exam:[{en, zh, page, level: must|often}]}, lang, by, at}
     words.json                  每页单词坐标（划词用，一般不用管）
     pages/NNN.jpg  thumbs/NNN.jpg  source.pdf
 ```
@@ -122,12 +126,17 @@ python -m kejian save   notes <课件ID> --file 临时-讲解.json            # 
 python -m kejian prompt quiz <课件ID> [<课件ID> …] --count 15 --focus "容易混淆的概念" --out 临时-提示词.md
 python -m kejian save   quiz <课件ID> [<课件ID> …] --file 临时-题库.json   # 可加 --course / --title
 
+# 导读和总结：读完整份课件（每页讲解）后写，显示在第 1 页之前和最后一页之后
+python -m kejian prompt guide <课件ID> --out 临时-提示词.md
+python -m kejian save   guide <课件ID> --file 临时-导读总结.json
+
 # 生词：带中英释义、页码、原句，进单词本
 python -m kejian prompt words <课件ID> --count 25 --out 临时-提示词.md
 python -m kejian save   words <课件ID> --file 临时-生词.json
 ```
 
 - 能看图的话，对照 `library/<课件ID>/pages/NNN.jpg` 写讲解，图表页更准。
+- 导读和总结最好在每页讲解写完之后再写（提示词里用的是讲解）。导读不写学习目标，只写这份课件讲什么、分几个板块、每个板块讲什么、包含哪些概念（各自做什么用）、这一板块是做什么的。总结是速查表：每个板块一节，节内分组列知识点；行内颜色标记要少用：`[[术语]]`、`==重点==`、`!!考点!!`、`??易错??`、`` `代码` ``；`mark` 取 `key` / `exam` / `trap`，每组最多两条。中文模式下：专业名词、定义和考点用英文写，并在 `zh` / `tr` 里附中文翻译；其余叙述用中文。英文模式全英文，中文字段留空。
 - 写完删掉临时文件。
 
 ### 4.2 单词本命令

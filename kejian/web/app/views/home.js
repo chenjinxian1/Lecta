@@ -139,9 +139,10 @@ function renderOverview(el, m, groups, words) {
         <button class="btn primary" id="newCourse">${icon('plus')}${L('新建课程', 'New course')}</button></div>
     </div>
     ${recent.length || due ? `<section class="h-sec"><h2>${L('继续学习', 'Pick up where you left off')}</h2><div class="recent">
-      ${recent.map(d => { const pg = Math.min(store.get('page.' + d.id, 1), d.pages || 1); return `<a class="rcard" href="#/deck/${encodeURIComponent(d.id)}/${pg}">
+      ${recent.map(d => { const at = store.get('page.' + d.id, 1), doc = typeof at === 'string' ? at : '';   // 停在导读 / 总结页
+        const pg = doc ? (doc === 'intro' ? 1 : d.pages || 1) : Math.min(+at || 1, d.pages || 1); return `<a class="rcard" href="#/deck/${encodeURIComponent(d.id)}/${doc || pg}">
         <span class="rc-thumb" style="background-image:url('${d.base}thumbs/${pad3(pg)}.jpg')"></span>
-        <span class="rc-body"><b>${esc(d.title)}</b><small>${d.cname ? `<i style="background:${esc(d.ccolor)}"></i><span class="rc-c">${esc(d.cname)}</span>·` : ''}<span class="rc-p">${L(`第 ${pg} / ${d.pages} 页`, `p. ${pg} of ${d.pages}`)}</span></small>
+        <span class="rc-body"><b>${esc(d.title)}</b><small>${d.cname ? `<i style="background:${esc(d.ccolor)}"></i><span class="rc-c">${esc(d.cname)}</span>·` : ''}<span class="rc-p">${doc ? (doc === 'intro' ? L('导读', 'Overview') : L('总结', 'Summary')) : L(`第 ${pg} / ${d.pages} 页`, `p. ${pg} of ${d.pages}`)}</span></small>
           <span class="meter"><i style="width:${Math.round(pg / (d.pages || 1) * 100)}%"></i></span></span></a>`; }).join('')}
       ${due ? `<a class="rcard rc-words" href="#/vocab/review"><span class="rc-icon">${icon('cards')}</span><span class="rc-body"><b>${L(`${due} 个单词待复习`, `${pl(due, 'word')} due`)}</b><small>${L('点这里开始今天的复习', 'Start today’s review')}</small></span></a>` : ''}
     </div></section>` : ''}

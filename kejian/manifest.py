@@ -8,7 +8,7 @@
 """
 import time
 
-from . import config, library, papers, qa, quiz, userdata
+from . import config, guide, library, papers, qa, quiz, userdata
 
 SCHEMA_VERSION = 2
 
@@ -20,7 +20,12 @@ def manifest() -> dict:
     known = {c["id"] for c in courses}
 
     def deck_brief(d):
-        return {k: d.get(k) for k in ("id", "title", "pages", "noted", "source", "base", "example", "marks", "order", "unit")}
+        out = {k: d.get(k) for k in ("id", "title", "pages", "noted", "source", "base", "example", "marks", "order", "unit")}
+        try:
+            out["guide"] = (library.deck_dir(d["id"]) / guide.FILE).is_file()
+        except KeyError:
+            out["guide"] = False
+        return out
 
     def quiz_brief(z):
         return {"id": z["id"], "title": z["title"], "count": z["count"], "stats": z["stats"],
@@ -61,6 +66,7 @@ def export_deck(deck_id: str) -> str:
     lines = [f"# 课件：{deck.get('title', deck_id)}", "", f"- ID: `{deck_id}`", f"- 课程: {deck.get('course') or '未分类'}",
              f"- 来源文件: {deck.get('source', '')}", f"- 页数: {len(deck.get('pages', []))}",
              f"- 页面图片: `{_rel(d)}/pages/NNN.jpg`（NNN 为三位页码，如 001）", ""]
+    lines += guide.export_lines(library._read(d / guide.FILE, {}))
     for p in deck.get("pages", []):
         n = p["n"]
         lines += [f"## 第 {n} 页 · {p.get('title', '')}", ""]

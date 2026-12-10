@@ -37,7 +37,7 @@ MAX_FILES = 20000
 MAX_FILE = 300 * 1024 * 1024
 MAX_TOTAL = 3 * 1024 * 1024 * 1024
 _ID = r"[\w一-鿿.-]{1,120}"
-_DECK_FILE = re.compile(rf"^decks/({_ID})/((?:deck|notes|words|qa|marks)\.json|source\.pdf|(?:pages|thumbs)/\d{{3,4}}\.jpg)$")
+_DECK_FILE = re.compile(rf"^decks/({_ID})/((?:deck|notes|words|qa|marks|guide)\.json|source\.pdf|(?:pages|thumbs)/\d{{3,4}}\.jpg)$")
 _QUIZ_FILE = re.compile(rf"^quizzes/({_ID})\.json$")
 _JSON_LIMIT = 50 * 1024 * 1024
 
@@ -48,7 +48,7 @@ class PackageError(ValueError):
 
 # ================================================================ 打包
 def _deck_files(d: Path, marks: bool, pdf: bool, qa: bool):
-    for name in ("deck.json", "words.json", "notes.json"):
+    for name in ("deck.json", "words.json", "notes.json", "guide.json"):
         if (d / name).is_file():
             yield name
     if qa and (d / "qa.json").is_file():

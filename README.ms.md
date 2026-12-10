@@ -185,6 +185,10 @@ Jalankan `claude` sekali dalam terminal dan log masuk dengan akaun Claude anda. 
 
 Di pengepala kursus, **Write all notes** menulis nota untuk setiap dek dalam kursus, satu demi satu mengikut urutan kursus. Secara lalai hanya slaid tanpa nota diisi; tandakan *also rewrite* untuk menulis semula nota lama dalam format baharu yang lebih padat. Perlukan Claude Code atau kunci API; dengan kunci API, setiap slaid ialah satu panggilan yang dicaj. Untuk beberapa dek sahaja, pilih dek itu dengan **Select** di halaman utama dan klik **Write notes**.
 
+### Halaman gambaran keseluruhan dan ringkasan
+
+Tekan ← pada slaid 1 (atau klik **Overview** di awal jalur lakaran kecil) untuk melihat gambaran keseluruhan dek: tentang apa dek itu, bahagian-bahagiannya (dengan pautan halaman), apa yang diliputi setiap bahagian dan kegunaannya. Tekan → pada slaid terakhir untuk helaian ringkasan: isi penting mengikut bahagian, dengan warna berbeza untuk istilah, isi utama, isi yang mungkin keluar dalam peperiksaan dan kesilapan biasa, serta jadual perbandingan dan senarai semak peperiksaan. Di hujungnya anda boleh memilih untuk menjawab kuiz atau membaca dek seterusnya. Jika belum ada, halaman itu menawarkan untuk menulisnya dengan AI (Claude Code / kunci API secara automatik, atau salin dan tampal dengan sembang web). Tulis nota slaid dahulu: arahan dibina daripada nota itu.
+
 ### Susun dek ikut perancang kursus
 
 Di pengepala kursus, **Order by planner** menerima perancang kursus (PDF, `.docx`, `.xlsx`, teks, atau tampal), dan AI menentukan minggu bagi setiap dek. Anda boleh menyunting jadual nombor, nama dan minggu baharu; tiada apa berubah sehingga anda klik **Apply**. **Restore original names** membatalkannya.
@@ -376,6 +380,7 @@ library/
     deck.json     tajuk slaid, teks, nota penceramah, kursus
     words.json    kedudukan setiap perkataan (lapisan teks halimunan)
     notes.json    nota AI setiap slaid; boleh disunting sendiri
+    guide.json    halaman gambaran keseluruhan dan ringkasan dek
     marks.json    bintang, nota halaman dan serlahan anda
     pages/ thumbs/
 ```

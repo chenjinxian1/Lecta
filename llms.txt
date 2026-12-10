@@ -22,6 +22,7 @@ An AI assistant can do all the "AI" work itself, with no API key: it reads the s
 - `python -m kejian course add NAME --code CODE`, `python -m kejian import FILE --course ID`, `python -m kejian list`
 - `python -m kejian prompt notes|quiz|words DECK-ID… [--pages] [--count] [--focus]` prints the brief, slide text and output format
 - `python -m kejian save notes|quiz|words DECK-ID… --file REPLY.json` validates and saves the reply, linking it to the course, deck pages and word book
+- `python -m kejian prompt guide DECK-ID` / `save guide DECK-ID --file REPLY.json` writes the deck's overview page (before slide 1) and summary page (after the last slide): what the deck is about and what each part covers, then a colour-marked cheat sheet with comparison tables and exam points
 - `python -m kejian vocab collect|add|where|list`
 - `python -m kejian paper add PDF|ARXIV-ID|URL --folder NAME`, then `prompt paper PAPER-ID` / `save paper PAPER-ID --file REPLY.md` writes the paper reading guide (problem, framework, translated abstract and introduction, method with figures, framework-figure reading)
 - `python -m kejian export DECK-ID|QUIZ-ID|vocab`, `python -m kejian manifest` print the user's material and study history for analysis

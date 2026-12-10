@@ -6,6 +6,7 @@ import { replay } from '../core/motion.js';
 import { setupAutoSpeak } from '../core/speech.js';
 import { $, $$, esc, icon, pad2, pad3, store } from '../core/util.js';
 import { openWebWizard } from '../features/ai-tasks.js';
+import { hasGuide, onDocClick, renderDoc } from '../features/deck-guide.js';
 import { hidePop, lookup } from '../features/lookup.js';
 import { flushNote, onMarksChange, onMarksClick, onMarksInput, qaLoad, qaSection, renderHl, renderMarks, setupSplit, setupTabs, showTab, toggleStar } from '../features/qa.js';
 import { loadVocab, shortTitle } from '../features/vocab-data.js';
@@ -32,8 +33,11 @@ async function openReader(id, page) {
   const words = await fetch(deck.base + 'words.json').then(r => r.json()).catch(() => []);
   const N = deck.pages.length;
   const course = courses.find(c => c.id === deck.course);
-  R = { id, deck, words, N, cur: Math.min(Math.max(1, page || store.get('page.' + id, 1)), N), notes: deck.notes || {}, marks: marks || {},
-        editing: false, busy: new Set(), job: null, stopPoll: null, settings: null, tab: store.get('reader.tab', 'notes'), noteTimer: null };
+  const saved = store.get('page.' + id, null), want = page || saved || 0;
+  const startDoc = typeof want === 'string' ? want : (!want && deck.guide?.intro ? 'intro' : null);   // 第一次打开、有导读：先看导读
+  R = { id, deck, words, N, cur: Math.min(Math.max(1, typeof want === 'number' ? want : 1), N), notes: deck.notes || {}, marks: marks || {},
+        editing: false, busy: new Set(), job: null, stopPoll: null, settings: null, tab: store.get('reader.tab', 'notes'), noteTimer: null,
+        guide: deck.guide || {}, doc: null, next: null, guideJob: null, stopGuide: null };
   if (deck.example && R.tab === 'marks') R.tab = 'notes';
   qaLoad('deck', id);
   loadPageQs(id);
@@ -61,6 +65,7 @@ async function openReader(id, page) {
           <div class="slide" id="slide"><img id="slideImg" alt=""><div class="hl" id="hl"></div><div class="tl" id="tl"></div></div>
           <button class="nav next" id="next" aria-label="${L('下一页', 'Next page')}">${icon('right')}</button>
         </div>
+        <article class="docpage" id="docpage" hidden></article>
         <nav class="strip" id="strip"></nav>
       </section>
       <div class="split" id="split" title="${L('拖动调整宽度', 'Drag to resize')}"></div>
@@ -82,12 +87,14 @@ async function openReader(id, page) {
       </nav>
     </main>`;
 
-  $('#strip').innerHTML = deck.pages.map(p => `<button data-n="${p.n}" title="${esc(p.title)}"><img loading="lazy" src="${deck.base}thumbs/${pad3(p.n)}.jpg" alt="" style="aspect-ratio:${p.w}/${p.h}"><em>${p.n}</em><i class="st">${icon('star')}</i></button>`).join('');
-  $('#strip').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.n); };
-  $('#prev').onclick = () => go(R.cur - 1);
-  $('#next').onclick = () => go(R.cur + 1);
-  $('#mPrev').onclick = () => go(R.cur - 1);
-  $('#mNext').onclick = () => go(R.cur + 1);
+  const docBtn = (k, t, en) => `<button class="doc-th" data-doc="${k}" title="${t}"><span>${t}</span><small>${en}</small></button>`;
+  $('#strip').innerHTML = docBtn('intro', L('导读', 'Overview'), 'Overview') + deck.pages.map(p => `<button data-n="${p.n}" title="${esc(p.title)}"><img loading="lazy" src="${deck.base}thumbs/${pad3(p.n)}.jpg" alt="" style="aspect-ratio:${p.w}/${p.h}"><em>${p.n}</em><i class="st">${icon('star')}</i></button>`).join('') + docBtn('summary', L('总结', 'Summary'), 'Summary');
+  $('#strip').onclick = e => { const b = e.target.closest('button'); if (b) b.dataset.doc ? showDoc(b.dataset.doc) : go(+b.dataset.n); };
+  $('#prev').onclick = () => step(-1);
+  $('#next').onclick = () => step(1);
+  $('#mPrev').onclick = () => step(-1);
+  $('#mNext').onclick = () => step(1);
+  $('#docpage').addEventListener('click', onDocClick);
   setupSwipe($('#slide'));
   $('#setBtn').onclick = openSettings;
   $('#themeBtn').onclick = toggleTheme;
@@ -108,15 +115,15 @@ async function openReader(id, page) {
   const onKey = e => {
     if (e.target.closest('input, textarea, select, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') return hidePop();
-    if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && !e.shiftKey)) { e.preventDefault(); go(R.cur + 1); }
-    else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); go(R.cur - 1); }
+    if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && !e.shiftKey && !R.doc)) { e.preventDefault(); step(1); }
+    else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); step(-1); }
     else if (e.key === 'Home') go(1); else if (e.key === 'End') go(R.N);
-    else if (e.key.toLowerCase() === 's' && !R.deck.example) toggleStar();
+    else if (e.key.toLowerCase() === 's' && !R.deck.example && !R.doc) toggleStar();
   };
   document.addEventListener('keydown', onKey);
-  setCleanup(() => { flushNote(); ro.disconnect(); document.removeEventListener('keydown', onKey); R?.stopPoll?.(); R = null; });
+  setCleanup(() => { flushNote(); ro.disconnect(); document.removeEventListener('keydown', onKey); R?.stopPoll?.(); R?.stopGuide?.(); R = null; });
 
-  go(R.cur, true);
+  if (startDoc) showDoc(startDoc, true); else go(R.cur, true);
   showTab(R.tab);
   refreshInDeck();
   document.fonts?.ready.then(() => fitText());
@@ -126,7 +133,9 @@ async function openReader(id, page) {
 function go(n, first) {
   if (!R) return;
   n = Math.max(1, Math.min(R.N, n));
-  const changed = n !== R.cur || first, dir = n - R.cur;
+  const fromDoc = R.doc;
+  if (fromDoc) { R.doc = null; $('#reader').classList.toggle('doc-mode', false); $('#docpage').hidden = true; }
+  const changed = n !== R.cur || first || !!fromDoc, dir = fromDoc ? (fromDoc === 'intro' ? 1 : -1) : n - R.cur;
   if (changed) flushNote();
   R.cur = n; R.editing = false;
   const { deck } = R;
@@ -140,7 +149,7 @@ function go(n, first) {
   if (R.tab === 'marks') renderMarks();
   if (R.tab === 'vocab') renderVocab();
   $('#bar').style.width = (n / R.N * 100) + '%';
-  $('#prev').disabled = $('#mPrev').disabled = n === 1; $('#next').disabled = $('#mNext').disabled = n === R.N;
+  $('#prev').disabled = $('#mPrev').disabled = false; $('#next').disabled = $('#mNext').disabled = false;   // 第 1 页之前是导读，最后一页之后是总结
   $('#mNum').textContent = `${n} / ${R.N}`;
   if (changed && !first) {
     replay($('#slide'), dir > 0 ? 'turn-next' : 'turn-prev');   // 往翻页方向滑入
@@ -158,6 +167,40 @@ function go(n, first) {
   if (n < R.N) new Image().src = `${deck.base}pages/${pad3(n + 1)}.jpg`;
 }
 
+/* 上一页 / 下一页：第 1 页往前是导读，最后一页往后是总结 */
+function step(d) {
+  if (!R) return;
+  if (R.doc === 'intro') return d > 0 ? go(1) : undefined;
+  if (R.doc === 'summary') return d < 0 ? go(R.N) : undefined;
+  const n = R.cur + d;
+  if (n < 1) return showDoc('intro');
+  if (n > R.N) return showDoc('summary');
+  go(n);
+}
+
+/* 导读页 / 总结页：占满阅读区（隐藏右侧讲解栏），排版好的文字页 */
+function showDoc(kind, first) {
+  if (!R) return;
+  const was = R.doc;
+  if (!was) flushNote();
+  R.doc = kind; R.editing = false;
+  $('#reader').classList.add('doc-mode');
+  const el = $('#docpage'); el.hidden = false;
+  renderDoc();
+  if (was !== kind) { el.scrollTop = 0; if (!first) replay(el, kind === 'intro' ? 'turn-prev' : 'turn-next'); }
+  $('#bar').style.width = kind === 'intro' ? '0%' : '100%';
+  $('#prev').disabled = $('#mPrev').disabled = kind === 'intro';
+  $('#next').disabled = $('#mNext').disabled = kind === 'summary';
+  $('#mNum').textContent = kind === 'intro' ? L('导读', 'Overview') : L('总结', 'Summary');
+  updateStrip();
+  $(`#strip [data-doc="${kind}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: first ? 'auto' : 'smooth' });
+  store.set('page.' + R.id, kind);
+  const h = `#/deck/${encodeURIComponent(R.id)}/${kind}`;
+  if (location.hash !== h) history.replaceState(null, '', h);
+  hidePop();
+  if (matchMedia('(max-width: 900px)').matches) window.scrollTo({ top: 0 });
+}
+
 /* 手机 / 平板：在幻灯片上左右滑动翻页（只认手指，鼠标拖动仍然是选字） */
 function setupSwipe(el) {
   let x0 = null, y0 = 0, t0 = 0;
@@ -168,15 +211,16 @@ function setupSwipe(el) {
     const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
     if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - t0 > 800) return;
     if (String(getSelection() || '').trim()) return;     // 在选字，不是翻页
-    go(R.cur + (dx < 0 ? 1 : -1));
+    step(dx < 0 ? 1 : -1);
   });
 }
 
 function updateStrip() {
   if (!R) return;
   $$('#strip button').forEach(b => {
+    if (b.dataset.doc) { b.classList.toggle('on', R.doc === b.dataset.doc); b.classList.toggle('has', hasGuide()); return; }
     const n = +b.dataset.n, m = R.marks[n];
-    b.classList.toggle('on', n === R.cur);
+    b.classList.toggle('on', n === R.cur && !R.doc);
     b.classList.toggle('has', !!R.notes[n]);
     b.classList.toggle('busy', R.busy.has(n));
     b.classList.toggle('star', !!m?.star);
@@ -474,4 +518,4 @@ function renderJobBar() {
   }
 }
 
-export { R, openReader, go, updateStrip, buildTextLayer, refreshInDeck, markKnown, fitText, renderNotes, loadPageQs, pageQsHTML, onNotesClick, saveNote, noteToText, textToNote, isWeb, generate, watchJob, renderJobBar };
+export { R, openReader, go, step, showDoc, updateStrip, buildTextLayer, refreshInDeck, markKnown, fitText, renderNotes, loadPageQs, pageQsHTML, onNotesClick, saveNote, noteToText, textToNote, isWeb, generate, watchJob, renderJobBar };
