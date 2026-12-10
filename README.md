@@ -187,6 +187,10 @@ In the course header, **Write all notes** writes notes for every deck in the cou
 
 Press ← on slide 1 (or click **Overview** at the start of the thumbnail strip) to see the deck's overview; press → on the last slide for its summary. If a deck has none yet, the page offers **Write the overview and summary with AI**: Claude Code or an API key writes them in the background, and in web-chat mode you copy the prompt and paste the reply back. Write the slide notes first: the prompt is built from them. The summary ends with **What next**: the quizzes made from this deck (or **Make a quiz**) and the next deck in course order.
 
+| | |
+|---|---|
+| <img src="docs/images/zh-overview.png" alt="Overview page: what the deck is about, a map of its parts, and a card per part"> <br> **Overview.** What the deck is about, its parts and what each part covers. | <img src="docs/images/zh-summary.png" alt="Summary sheet with a colour key, TL;DR and colour-marked knowledge points"> <br> **Summary.** A one-page sheet: terms, key points, exam points and traps in their own colours. |
+
 ### Order decks by the course planner
 
 Decks often arrive as `slides_final(2).pdf`. In the course header, **Order by planner** takes the course planner (upload a PDF, `.docx`, `.xlsx` or text, or paste it), and the AI works out which week each deck belongs to. You get a table of new numbers, names and weeks to edit, and nothing changes until you click **Apply**. Decks are then shown in that order with a number badge. **Restore original names** undoes it.

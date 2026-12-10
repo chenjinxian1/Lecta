@@ -189,6 +189,10 @@ Di pengepala kursus, **Write all notes** menulis nota untuk setiap dek dalam kur
 
 Tekan ← pada slaid 1 (atau klik **Overview** di awal jalur lakaran kecil) untuk melihat gambaran keseluruhan dek: tentang apa dek itu, bahagian-bahagiannya (dengan pautan halaman), apa yang diliputi setiap bahagian dan kegunaannya. Tekan → pada slaid terakhir untuk helaian ringkasan: isi penting mengikut bahagian, dengan warna berbeza untuk istilah, isi utama, isi yang mungkin keluar dalam peperiksaan dan kesilapan biasa, serta jadual perbandingan dan senarai semak peperiksaan. Di hujungnya anda boleh memilih untuk menjawab kuiz atau membaca dek seterusnya. Jika belum ada, halaman itu menawarkan untuk menulisnya dengan AI (Claude Code / kunci API secara automatik, atau salin dan tampal dengan sembang web). Tulis nota slaid dahulu: arahan dibina daripada nota itu.
 
+| | |
+|---|---|
+| <img src="docs/images/zh-overview.png" alt="Halaman gambaran keseluruhan"> <br> **Gambaran keseluruhan.** Tentang apa dek itu, bahagiannya dan isi setiap bahagian. | <img src="docs/images/zh-summary.png" alt="Helaian ringkasan berwarna"> <br> **Ringkasan.** Satu halaman: istilah, isi utama, isi peperiksaan dan kesilapan biasa dalam warna masing-masing. |
+
 ### Susun dek ikut perancang kursus
 
 Di pengepala kursus, **Order by planner** menerima perancang kursus (PDF, `.docx`, `.xlsx`, teks, atau tampal), dan AI menentukan minggu bagi setiap dek. Anda boleh menyunting jadual nombor, nama dan minggu baharu; tiada apa berubah sehingga anda klik **Apply**. **Restore original names** membatalkannya.
