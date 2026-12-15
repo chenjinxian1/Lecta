@@ -7,6 +7,7 @@
 </p>
 
 <p align="center">
+  <a href="CHANGELOG.md"><img alt="Latest release" src="https://img.shields.io/github/v/release/chenjinxian1/Lecta?color=0e5d6f&label=release"></a>
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-0e5d6f">
   <img alt="Runs locally" src="https://img.shields.io/badge/runs-locally-2e7d4f">
   <img alt="No build step" src="https://img.shields.io/badge/frontend-no%20build%20step-847e72">
@@ -22,6 +23,8 @@ It was built for students who study in English as a second language, so it has t
   <img src="docs/images/en-reader.png" alt="Reader: slide on the left, AI notes on the right, dictionary popup over a word" width="100%">
 </p>
 
+**New in 0.2.0:** read on your phone with the computer off, papers explained section by section, summaries as PDF, and semesters. See the [changelog](CHANGELOG.md).
+
 ## Contents
 
 - [Features](#features)
@@ -35,7 +38,7 @@ It was built for students who study in English as a second language, so it has t
 - [Quizzes](#quizzes)
 - [Bulk actions and resource packs](#bulk-actions-and-resource-packs)
 - [Reading papers](#reading-papers)
-- [Use it from your other computer](#use-it-from-your-other-computer)
+- [All your devices, one private network](#all-your-devices-one-private-network)
 - [For AI assistants](#for-ai-assistants)
 - [Command line](#command-line)
 - [Your data, privacy and copyright](#your-data-privacy-and-copyright)
@@ -51,6 +54,8 @@ It was built for students who study in English as a second language, so it has t
 | 📥 **Import slides** | Drop in `.pptx`, `.ppt` or `.pdf`. Lecta renders each page, makes thumbnails, and records the exact position of every word plus the speaker notes. |
 | ✨ **AI notes per slide** | Each slide gets a short card that says what the slide's key points are: the point in one line and 2–5 short key points. Only hard ideas get a short explanation and a concrete example. No filler. In 中文 mode the explanation is in Chinese and subject terms stay in English. Generate one page, a range, a whole deck or **a whole course in one click**, regenerate, or edit by hand. |
 | 🧭 **Overview and summary pages** | Before slide 1, an overview page says what the deck is about, how it is split into parts (with page links), what each part covers and what it is for. After the last slide, a one-page summary sheet lists the knowledge points part by part, colour-marking terms, key points, likely exam points and easy mistakes, with comparison tables and an exam checklist, then lets you choose: take the quiz or read the next deck. In 中文 mode, terms, definitions and exam points are in English with a Chinese translation. |
+| 🖨️ **Export summaries as PDF** | Save one deck's summary page, a whole course, or any decks you tick as a single A4 or A3 PDF: portrait or landscape, normal or compact, colour or black and white. Several decks get a cover with a contents list and PDF bookmarks. |
+| 🎓 **Semesters** | Put courses into semester folders by dragging them. Mark one as the current semester; the others fold away. |
 | 🗂️ **Order by course planner** | Upload the course planner or syllabus (PDF, Word, Excel or text). The AI matches each deck to its week, then numbers and names the decks in teaching order ("Lecture 3 · Elasticity"). You check and edit a preview first, and can restore the original names. |
 | 💬 **Ask follow-up questions** | Still unsure after reading the notes? Ask the AI about the slide or paper page, or select a sentence and choose **Ask AI**, then keep asking: follow-ups are a real chat that remembers what you already asked. Answers stay under the notes, and you can add the useful parts to the notes with one click. |
 | 🔑 **Uses the AI you already have** | No API key needed. Use ChatGPT, Claude or Kimi in the browser (Lecta writes the prompt, you paste the reply back), or let an AI assistant such as Claude Code or Codex do the work from this folder. |
@@ -61,8 +66,9 @@ It was built for students who study in English as a second language, so it has t
 | 📝 **Quizzes** | Multiple-choice practice with explanations, key terms and a link back to the source slide. A start card, progress dots, instant feedback and a results page with your score, chapters and wrong answers to redo. **One quiz per deck in one go** for a whole selection. |
 | ☑️ **Bulk actions** | Select several decks and quizzes to move them to another course, delete them, write notes, make one quiz each, or pack them. |
 | 📦 **Resource packs** | Pack a course (decks, notes, quizzes, optionally your marks) into one `.zip`. Anyone with Lecta drops the zip on the home page and gets the same course, ready to study. |
-| 📄 **Read papers** | A separate paper library with folders. Add a PDF or an arXiv link; select any sentence to translate it, ask the AI about it, highlight and comment, or stick a note anywhere on the page. The AI guide explains the problem, the approach, the framework, translates the Abstract and Introduction, walks through the method section by section with its figures, and reads the framework figure part by part. |
-| 🖥️ **Use it from your other computer** | Run Lecta on one computer and open it in a browser on your others, from anywhere, through your own private [Tailscale](https://tailscale.com/) network. One library: answers, words and marks are saved once and show up everywhere. |
+| 📄 **Read papers** | A separate paper library with folders. The paper is split into its sections: the original on the left, the explanation of that section on the right, paragraph by paragraph. Ask in a box that stays in view; the answer becomes a short note under the paragraph it is about. Also translate a sentence, highlight, comment, or stick a note anywhere on the page. |
+| 🖥️ **All your devices, one private network** | Keep the library on one computer. Your other computers open it in a browser and your phone keeps its own copy, from anywhere, over your own encrypted [Tailscale](https://tailscale.com/) network. Answers, words and marks show up on every device, and nobody else can connect. |
+| 📱 **An app on your phone** | Add Lecta to the iPhone Home Screen and keep every course on the phone. It opens full screen from its icon with the computer off and no internet. Quiz answers, word reviews, new words and marks sync when the computer is reachable again. |
 | 📚 **Word book** | Every saved word remembers where you found it: which slide or question, and the sentence. A daily plan (due reviews plus a set number of new words), a goal, a streak and a study heatmap. Search, filter, sort by difficulty, bulk move/reset/delete, export to CSV. |
 | 🔁 **Spaced review (FSRS)** | Scheduled by [FSRS](https://github.com/open-spaced-repetition/fsrs4anki), the algorithm used by Anki. Three ways to practise: flashcards, spelling and multiple choice. Each grade button shows when you'll see the word next. |
 | 🌏 **中文 / English** | Pick a study language on first launch and switch any time. Each word stores both a Chinese meaning and an English definition, so switching needs no new lookups. |
@@ -74,7 +80,7 @@ It was built for students who study in English as a second language, so it has t
 
 | | |
 |---|---|
-| <img src="docs/images/en-home.png" alt="Home page with course cards and recent decks"> <br> **Home.** Your courses with note progress, and where you left off. | <img src="docs/images/en-course.png" alt="A course page with stats and its decks"> <br> **Course page.** Stats, decks and quizzes of one course. |
+| <img src="docs/images/en-home.png" alt="Home page with course cards and recent decks"> <br> **Home.** Courses in semester folders with their note progress, and where you left off. | <img src="docs/images/en-course.png" alt="A course page with stats and its decks"> <br> **Course page.** Stats, decks and quizzes of one course. |
 | <img src="docs/images/en-quiz-start.png" alt="Quiz start screen"> <br> **Quiz start.** Chapters, length and keyboard keys at a glance. | <img src="docs/images/en-quiz.png" alt="Quiz feedback after a wrong answer"> <br> **Quiz feedback.** Explanation, key terms, the slide's notes and a link to the slide. |
 | <img src="docs/images/en-quiz-done.png" alt="Quiz results"> <br> **Results.** Score by chapter and the questions you missed. | <img src="docs/images/en-words.png" alt="Word book grouped by lecture"> <br> **Word book.** Grouped by lecture, with today's plan, streak and heatmap. |
 | <img src="docs/images/en-word.png" alt="Word details panel"> <br> **Word details.** Where it came from, its review history and **Review this word**. | <img src="docs/images/en-review.png" alt="Flashcard review with four grades"> <br> **Review.** FSRS flashcards; each grade shows its next interval. |
@@ -189,7 +195,13 @@ Press ← on slide 1 (or click **Overview** at the start of the thumbnail strip)
 
 | | |
 |---|---|
-| <img src="docs/images/zh-overview.png" alt="Overview page: what the deck is about, a map of its parts, and a card per part"> <br> **Overview.** What the deck is about, its parts and what each part covers. | <img src="docs/images/zh-summary.png" alt="Summary sheet with a colour key, TL;DR and colour-marked knowledge points"> <br> **Summary.** A one-page sheet: terms, key points, exam points and traps in their own colours. |
+| <img src="docs/images/en-overview.png" alt="Overview page: what the deck is about, a map of its parts, and a card per part"> <br> **Overview.** What the deck is about, its parts and what each part covers. | <img src="docs/images/en-summary.png" alt="Summary sheet with a colour key, TL;DR and colour-marked knowledge points"> <br> **Summary.** A one-page sheet: terms, key points, exam points and traps in their own colours. |
+
+**Print them.** Click **Export PDF** on a summary page, or use a course's ⋯ menu. Tick the decks, choose A4 or A3 and the layout, and get one PDF.
+
+<p align="center">
+  <img src="docs/images/en-export.png" alt="Export dialog: tick decks, choose paper size, layout, text size and colour" width="80%">
+</p>
 
 ### Order decks by the course planner
 
@@ -201,12 +213,12 @@ Most people won't need one. If you do have a key, Lecta works with Claude (Anthr
 
 ## Ask follow-up questions
 
-Under every slide's notes (and at the end of a paper's AI guide) there is an **Ask the AI** box.
+Under every slide's notes there is an **Ask the AI** box. In a paper, the box stays at the bottom of the explanation and asks about the section you are reading.
 
 - **Ask about the page.** Type a question, or pick a suggested one ("Give me a concrete example", "How might this come up in an exam?"). The AI sees the slide text, the speaker notes and the notes already written, so it answers about *this* slide.
 - **Ask about a sentence.** Select text on the slide or paper and choose **Ask AI**. The sentence is quoted in the box; send it without a question to have it explained.
 - **Keep asking.** The box continues the latest conversation on the page, shown as a chat: the AI gets your earlier questions and answers, so "why?" or "give an example of that" just work. **New chat** starts fresh (the AI still knows what you asked on this page before). Older conversations fold away.
-- **Add it to the notes.** Under any answer, **Add to notes** opens a preview: trim the text, choose *key points* or *exam tip* (for papers: a part of the guide or a method section), and see the result before saving. The notes stay yours; nothing is changed until you click **Add**.
+- **Add it to the notes.** Under any answer, **Add to notes** opens a preview: trim the text, choose *key points* or *exam tip*, and see the result before saving. The notes stay yours; nothing is changed until you click **Add**. In a paper this happens by itself: each answer is shortened to a note under the paragraph it belongs to, with the full conversation one click away.
 - **Any AI mode.** With Claude Code or an API key the answer appears by itself. With a web chatbot, **Ask** copies the question with the page's context, and you paste the answer back.
 - In a paper, method sections show how many questions you asked about them, and the guide's contents bar has a **Q&A** link.
 
@@ -279,10 +291,19 @@ Packs contain the slides, so only share them where the course material allows it
 
 The **Papers** tab is a library of research papers, kept apart from your courses.
 
+<p align="center">
+  <img src="docs/images/en-paper.png" alt="A paper section on the left and its explanation on the right, with a typeset equation, a worked example and a comparison table" width="100%">
+</p>
+
 - **Add**: drop in a PDF, or paste an arXiv id or a PDF link (`2504.15278`, `https://arxiv.org/abs/2504.15278`). Lecta reads the title, authors and abstract, and cuts out every numbered figure and table.
 - **Organise**: make folders, drag papers into them, and write a note on each paper ("why I saved this").
 - **Read**: the paper scrolls on the left. Click a word to look it up; select a sentence to see its translation, then highlight it, comment on it, or ask the AI to explain it in context. Press **N** (or the **Note** button) to pin a note anywhere on the page. All comments and notes are listed in **My notes**.
-- **AI guide**: on the right, in this order: what problem the paper solves, how it solves it, the overall framework (input → modules → output), the full translation of the Abstract and Introduction, the method section by section with its figures and key formulas, a deep, part-by-part reading of the framework figure, the other figures and tables, results, limitations and questions to think about. Make it with a web chatbot (copy the prompt, paste the reply), with Claude Code or an API key in one click, or let an AI assistant do it from this folder (`prompt paper` / `save paper`).
+- **Section by section**: the paper is split into its sections. The left side shows only the section you are reading (switch to full pages at any time); the right side explains it. Point at an explanation to see which paragraph it is about.
+- **Explanations in three depths**: *Skim* shows each point in one sentence, *Read* adds the details, and *Think* opens the questions behind them: why this way, what if not, does the evidence hold. Equations are typeset with KaTeX right where the text needs them, with what they say and what each symbol means. Every section ends with a critical reading and a self-check.
+- **Reflowed text**: the original is re-typeset to fill the window instead of keeping the PDF's narrow columns; **A−** / **A+** change its size, and a click on a figure opens it full screen.
+- **Questions land where they belong**: ask in the box at the bottom, about the section, one paragraph or a selected sentence. The answer is kept as a short note under that part of the explanation.
+- **Overview tab**: the problem, the approach, the framework, a part-by-part reading of the framework figure, results, limitations and questions to think about.
+- Write both with a web chatbot (copy the prompt, paste the reply), with Claude Code or an API key in one click, or let an AI assistant do it from this folder (`prompt section` / `save section`, `prompt paper` / `save paper`).
 
 ```bash
 python -m kejian paper add https://arxiv.org/abs/2504.15278 --folder "3D reconstruction"
@@ -290,17 +311,26 @@ python -m kejian prompt paper <paper-id> --out prompt.md     # the brief, the fi
 python -m kejian save paper <paper-id> --file reply.md
 ```
 
-## Use it from your other computer
+## All your devices, one private network
 
 <p>
   <a href="https://tailscale.com/"><img alt="Tailscale" src="https://img.shields.io/badge/Tailscale-private%20network-242424?logo=tailscale&logoColor=white"></a>
 </p>
 
-Keep your library on one computer and open Lecta from your other computers, at home, in the library or anywhere else, through [Tailscale](https://tailscale.com/): a free private network that links only your own devices. The other computer doesn't need Lecta, Python or your slides. It only needs Tailscale and a browser. Both computers use the same library, so quiz answers, the word book, marks and notes are saved once and show up on both.
+Your library stays on one computer. Your other computers and your phone reach it through [Tailscale](https://tailscale.com/), a free private network that links only your own devices, at home, in the library or on the train. Lecta has no account and no server of its own, so there is nothing to sign up for and the library isn't uploaded anywhere.
 
 <p align="center">
-  <img src="docs/images/remote-en.svg" alt="This PC runs Lecta and keeps the library; your other PC opens it in a browser through a private, encrypted Tailscale network; strangers on Wi-Fi, LAN or the Internet are refused" width="100%">
+  <img src="docs/images/remote-en.svg" alt="Your computer runs Lecta and keeps the one library. Your other computer opens it live in a browser, and your phone keeps its own offline copy that syncs both ways. Everything runs inside your private, encrypted Tailscale network; everyone else has no access" width="100%">
 </p>
+
+| | Your computer | Your other computers | Your phone |
+|---|---|---|---|
+| **Needs** | Lecta and the library | Tailscale and a browser | Tailscale and the Lecta icon on the Home Screen |
+| **Works without the library computer** | – | No, it opens the library live | Yes, with everything you kept on the phone |
+| **Your changes** | Saved in the library | Saved straight into the library | Saved on the phone, then synced both ways |
+| **Gets in with** | – | Your Tailscale account, plus an access code if you set one | A QR code, scanned once |
+
+### Other computers
 
 1. Install [Tailscale](https://tailscale.com/download) on both computers and sign in to the same account.
 2. On the computer that has your library, start Lecta like this:
@@ -312,10 +342,42 @@ Keep your library on one computer and open Lecta from your other computers, at h
    It prints the address to open, for example `http://100.101.102.103:8770`. You can also find this computer's `100.x.x.x` address in the Tailscale menu.
 3. On the other computer, open that address in a browser.
 
-- **Only your devices can connect.** In this mode Lecta accepts connections from this computer and from Tailscale addresses (`100.64.0.0/10`) only. Someone on the same Wi-Fi, the LAN or the Internet is refused, and so are requests sent by other websites or under an unknown host name.
-- **The library computer has to stay on**, with Lecta running.
-- The first time, Windows may ask whether Python may use the network. Allow it.
-- **Set an access code.** In **Settings → Data → Remote access code** (only on the library computer), or `python -m kejian config remote_pin <code>`. Other devices then ask for it once (it is remembered for 30 days); this computer never does. After 5 wrong tries an address is locked out for 10 minutes.
+The library computer has to stay on, with Lecta running. The first time, Windows may ask whether Python may use the network. Allow it.
+
+### Your phone
+
+Install it once, then use it anywhere, even with the computer off.
+
+<p align="center">
+  <img src="docs/images/en-phone.png" alt="Five phone screens: courses by semester, a slide with its notes, a quiz, a paper and the page showing that everything is on this phone" width="100%">
+</p>
+
+1. Install [Tailscale](https://tailscale.com/download) (free) on the computer and on the phone, and sign in to the same account on both.
+2. On the computer, click **Connect phone** at the bottom of the sidebar. The **Install on phone** tab ticks off each step by itself. It suggests a neutral name for the computer before turning on the secure (HTTPS) address, because that name stays in public certificate records; your slides never do.
+3. Scan the QR code with the iPhone camera, tap **Connect**, then in Safari tap Share → **Add to Home Screen**.
+4. Open Lecta from the Home Screen and choose **Keep everything**. New decks are added on their own later.
+
+<p align="center">
+  <img src="docs/images/en-connect.png" alt="Connect a phone: a QR code and five steps that tick themselves off" width="80%">
+</p>
+
+From then on it opens from its icon, and what is on the phone shows at once. Whenever the computer is reachable, Lecta syncs in the background:
+
+- Quiz answers, word reviews, new words and marks go to the computer; new decks and notes come to the phone. A page marked on both devices is merged.
+- Questions you ask the AI while offline are saved and asked later.
+- **Me** shows the last sync and anything still waiting. Don't remove the icon before that has synced, because the phone's copy goes with it.
+
+To look up words offline, download `ecdict.csv` from the open [ECDICT](https://github.com/skywind3000/ECDICT) dictionary and run `python -m kejian dict path/to/ecdict.csv` once. It keeps the words used in your slides plus common ones.
+
+**Just a quick look:** the **Quick look on Wi-Fi** tab works on the same Wi-Fi without Tailscale, as long as the computer is on. It can't work offline, because Safari only stores HTTPS pages.
+
+The computer has to be on for anything you haven't downloaded, and for the AI to answer.
+
+### Who can get in
+
+- **Computers:** with `--host tailscale`, Lecta accepts connections from this computer and from Tailscale addresses (`100.64.0.0/10`) only. Someone on the same Wi-Fi, the LAN or the Internet is refused, and so are requests sent by other websites or under an unknown host name.
+- **Phones:** the phone gets its own address and its own sign-in. Nothing is visible without pairing, a phone can't change the AI settings or connect other phones, and you can remove it in the dialog at any time.
+- **Set an access code** for other computers in **Settings → Data → Remote access code** (only on the library computer), or with `python -m kejian config remote_pin <code>`. They then ask for it once (it is remembered for 30 days); this computer never does. After 5 wrong tries an address is locked out for 10 minutes.
 - Even with a code, never open Lecta to a network you don't trust with `--host 0.0.0.0`.
 
 ## For AI assistants
@@ -348,6 +410,8 @@ Using a chatbot in the browser instead? The **For AI** button on the home page c
 ```bash
 python -m kejian                                        # start (same as: serve)
 python -m kejian serve --port 8770 --no-browser
+python -m kejian term add "2026/2027 Semester 1" --current   # semesters: list, assign, rename, delete
+python -m kejian prompt section <paper-id> [--sec ids]        # explain a paper section by section, then save section
 python -m kejian serve --host tailscale                # also open to your own Tailscale devices
 python -m kejian import lecture3.pptx --title "Lecture 3" --course econ101
 python -m kejian list                                   # courses → decks / quizzes
@@ -390,7 +454,7 @@ library/
     pages/ thumbs/
 ```
 
-- **Everything stays on your computer.** By default the server listens on `127.0.0.1` only; `--host tailscale` also lets in your own Tailscale devices (see [Use it from your other computer](#use-it-from-your-other-computer)). Move the `library/` folder to move your data, or set `KEJIAN_LIBRARY` to keep it elsewhere.
+- **Everything stays on your computer.** By default the server listens on `127.0.0.1` only; `--host tailscale` also lets in your own Tailscale devices (see [All your devices, one private network](#all-your-devices-one-private-network)). **Connect phone** opens a separate port that only phones you paired can use. Move the `library/` folder to move your data, or set `KEJIAN_LIBRARY` to keep it elsewhere.
 - **What leaves your computer:** slide text (and slide images, if enabled) goes to the AI provider *you* choose when you generate notes or ask a follow-up question, and words you look up go to the dictionary (Youdao; in English mode also [Free Dictionary API](https://dictionaryapi.dev/)). Sentences typed into the floating dictionary go to Youdao's translator, or [MyMemory](https://mymemory.translated.net/) if that fails.
 - **Copyright.** Lecture slides usually belong to your lecturer or a publisher. Import only material you have the right to use, and **never commit `library/` to a public repository**. It is in `.gitignore` for that reason. The example deck and every screenshot here use original demo content.
 
@@ -406,6 +470,11 @@ kejian/
   package.py     resource packs: pack a course into a .zip and install one safely
   srs.py         FSRS spaced-repetition scheduler for the word book
   planner.py     course planner: read the file, order, number and name the decks
+  paper_split.py    splits a paper into sections, paragraphs and page strips
+  paper_flow.py     re-typesets a section so its lines fill the window
+  paper_sections.py section explanations; answers → short notes
+  printer.py     summary pages → PDF with the installed Edge / Chrome
+  phone.py       phone: pairing, its own port, Tailscale HTTPS
   server.py      HTTP layer: security checks, access code, static files (ETag, gzip, Range)
   api.py         JSON API: one route table (@route), one function per endpoint
   progress.py    quiz answers and the single rule for right / wrong / unanswered
@@ -439,6 +508,8 @@ KEJIAN_DEBUG=1 python -m kejian serve --no-browser    # log requests
 
 The backend is the Python standard library plus PyMuPDF; the frontend is plain JavaScript ES modules in `kejian/web/app/`. GitHub Actions runs both test suites on every push. Edit and reload, no build needed. AI coding agents should read [`AGENTS.md`](AGENTS.md) first.
 
+**Versions.** Lecta uses [semantic versioning](https://semver.org/). [`CHANGELOG.md`](CHANGELOG.md) lists what changed, and every version is a [release](https://github.com/chenjinxian1/Lecta/releases). To update, run `git pull` and restart Lecta; `python -m kejian --version` shows what you have.
+
 Issues and pull requests are welcome.
 
 ## Roadmap
@@ -450,4 +521,4 @@ Issues and pull requests are welcome.
 
 ## License
 
-[MIT](LICENSE) © Lecta contributors
+[MIT](LICENSE) © Lecta contributors. Includes [KaTeX](https://katex.org) ([MIT](kejian/web/vendor/katex/LICENSE)).

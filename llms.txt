@@ -20,14 +20,16 @@ An AI assistant can do all the "AI" work itself, with no API key: it reads the s
 ## Main commands
 
 - `python -m kejian course add NAME --code CODE`, `python -m kejian import FILE --course ID`, `python -m kejian list`
+- `python -m kejian term add NAME [--current]`, `term list`, `term assign TERM-ID COURSE-ID…` group courses into semesters
 - `python -m kejian prompt notes|quiz|words DECK-ID… [--pages] [--count] [--focus]` prints the brief, slide text and output format
 - `python -m kejian save notes|quiz|words DECK-ID… --file REPLY.json` validates and saves the reply, linking it to the course, deck pages and word book
 - `python -m kejian prompt guide DECK-ID` / `save guide DECK-ID --file REPLY.json` writes the deck's overview page (before slide 1) and summary page (after the last slide): what the deck is about and what each part covers, then a colour-marked cheat sheet with comparison tables and exam points
 - `python -m kejian vocab collect|add|where|list`
-- `python -m kejian paper add PDF|ARXIV-ID|URL --folder NAME`, then `prompt paper PAPER-ID` / `save paper PAPER-ID --file REPLY.md` writes the paper reading guide (problem, framework, translated abstract and introduction, method with figures, framework-figure reading)
+- `python -m kejian paper add PDF|ARXIV-ID|URL --folder NAME`; `prompt section PAPER-ID [--sec IDS]` / `save section PAPER-ID --file REPLY.md` explains the paper section by section, paragraph by paragraph; `prompt paper PAPER-ID` / `save paper PAPER-ID --file REPLY.md` writes the overview (problem, framework, framework-figure reading, results)
 - `python -m kejian export DECK-ID|QUIZ-ID|vocab`, `python -m kejian manifest` print the user's material and study history for analysis
 - `python -m kejian trash [restore KEY|empty]`, `python -m kejian backup [--list]`, `python -m kejian restore ZIP`: deleted items stay in the trash for 30 days, and notes, marks, quizzes and words are backed up daily
 - `python -m kejian serve --host tailscale` with `python -m kejian config remote_pin CODE` opens Lecta to your other devices behind an access code
+- In the app: **Export PDF** saves summary pages as A4/A3, and **Connect phone** pairs a phone by QR code for reading, also offline
 
 ## Optional
 

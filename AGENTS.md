@@ -23,6 +23,7 @@ python -m kejian doctor              # checks Python, PyMuPDF, PPT→PDF convert
 - Ask which language they study in: `python -m kejian config language zh` (Chinese notes and meanings) or `python -m kejian config language en` (English only).
 - Start the app **in the background**: `python -m kejian serve --no-browser` (Windows users can double-click `启动.bat` instead). Then tell the user to open <http://127.0.0.1:8770>. If 8770 is busy the server picks the next free port and prints it.
 - To open Lecta from the user's other computer: install Tailscale on both and sign in to the same account, then run `python -m kejian serve --host tailscale`. It accepts only this PC and Tailscale addresses (100.64.0.0/10) and prints the URL to open. Suggest an access code for the other devices: `python -m kejian config remote_pin <code>` (this PC never needs it). Even then, never expose Lecta with `--host 0.0.0.0` on an untrusted network.
+- To read on a phone, the user clicks **Connect phone** in the app's sidebar and scans the QR code. This opens a second port (8771+) that only paired phones can use. The **Install on phone** tab walks them through Tailscale, a neutral computer name (it ends up in public certificate records) and HTTPS; after Add to Home Screen, Lecta works with the computer off. Don't run `tailscale set`, `tailscale serve` or change their Tailscale settings without asking. For looking up words offline: `python -m kejian dict path/to/ecdict.csv` (from the open ECDICT dictionary; ask before downloading it).
 - `.pptx` / `.ppt` import needs PowerPoint (Windows) or LibreOffice. If `doctor` finds neither, ask the user to export PDFs instead.
 
 ## 2. Build a course
@@ -34,6 +35,8 @@ python -m kejian list                                                         # 
 ```
 
 Import every file the user gives you into the course it belongs to. Deck ids are printed after each import and by `list`.
+
+Courses can be grouped into semesters: `python -m kejian term add "2026/2027 Semester 1" --current`, `term list`, `term assign <term-id> <course-id>…` (`none` takes a course out), `term rename`, `term current`, `term delete` (the courses stay).
 
 If the user has a course planner or syllabus, use it to order, number and name the decks:
 
@@ -116,20 +119,28 @@ python -m kejian paper note <paper-id> "why I saved this"
 python -m kejian paper figures <paper-id>       # list (and re-detect) the cropped figures and tables
 ```
 
-Write the reading guide (the right-hand "AI guide" panel):
+The app splits a paper into its sections and shows the original of one section next to its explanation. There are two things to write.
+
+**The explanation of each section** (the main reading view):
+
+```bash
+python -m kejian prompt section <paper-id>                          # lists the sections and their ids; ✓ = already explained
+python -m kejian prompt section <paper-id> --sec abstract,introduction --out tmp-sec-prompt.md    # 1–3 sections at a time
+python -m kejian save section <paper-id> --file tmp-sec.md          # one ```json block per section
+```
+
+Follow the original paragraph by paragraph: each block names the paragraphs (`"p": [1, 2]`, from the `[P1]` marks) it explains. Explain rather than translate, and cover every paragraph. Look at the section's figures before you write about them, and check every formula against the page image: text extracted from a PDF loses subscripts and hats.
+
+The explanation has layers, so never write one long paragraph. `key` is the block's point in one sentence and must make sense alone. `body` is the details in reading order: text, an equation right after the sentence that needs it (with what it says and every symbol), steps, a worked example with numbers, a small comparison, a figure with where to look. `deep` is the thinking: why this way, what if not, does it hold. `critique` and `check` close the section. Say what is the authors' claim and what is your inference.
+
+**The overview** (the "Overview" tab):
 
 ```bash
 python -m kejian prompt paper <paper-id> --out tmp-paper-prompt.md
-```
-
-1. Read the prompt file: the brief, the figure/table list (★ marks the likely framework figure), the paper text, and the paths of the PDF and of each cropped figure. **Look at the figure images**, above all the framework figure, before you write about them.
-2. Write the two ```json blocks it asks for: block 1 is the problem, solution, framework, a part-by-part reading of the framework figure, other figures, results, limitations and questions; block 2 is the full translation of the Abstract and Introduction and a detailed, section-by-section explanation of the method with its figures and key formulas.
-3. Refer to figures as `"2"` and tables as `"T1"`.
-4. Save it. You can save the two blocks separately; later saves fill in what is missing:
-
-```bash
 python -m kejian save paper <paper-id> --file tmp-paper-brief.md
 ```
+
+The prompt has the brief, the figure/table list (★ marks the likely framework figure), the paper text, and the paths of the PDF and of each cropped figure. **Look at the figure images**, above all the framework figure. Write the one ```json block it asks for: the problem, solution, framework, a part-by-part reading of the framework figure, other figures, results, limitations and questions. Refer to figures as `"2"` and tables as `"T1"`. A later save fills in what is missing.
 
 `python -m kejian export <paper-id>` gives the paper's text with the user's note, highlights, comments, sticky notes and follow-up questions, for questions like "what did I mark in this paper?".
 
@@ -145,6 +156,7 @@ python -m kejian save ask <id> --thread <thread-id> --q "And when does it expire
 ```
 
 - Follow-ups are a real conversation: with `--thread`, the prompt carries the earlier turns of that thread (numbered `[1] Q: … A: …`), so "why?" refers to them. A new thread also sees the last questions asked on the same page, so don't repeat those answers.
+- For a paper, use `--sec <section-id>` instead of `--page`: the prompt then carries that section and its explanation, and asks for a short note after `---NOTE---`. Keep that part in the file you save; Lecta shows the note under the paragraph it belongs to.
 - `--quote "text"` attaches a passage; `--quote` without `--q` means "explain this passage".
 - `export <id>` lists the Q&A with each thread id. `prompt quiz` adds the questions the user asked, so the quiz checks what they found unclear.
 - Answer in the study language. The first sentence is the answer; no restating the question, no repeating earlier turns, no filler. Short paragraphs, `**bold**` for key words, `- ` lines for lists, no headings or JSON.
@@ -157,6 +169,7 @@ python -m kejian save ask <id> --thread <thread-id> --q "And when does it expire
 | "Explain this lecture" | `python -m kejian export <deck-id>`: slide text, notes and the user's own stars, notes and highlights |
 | "Quiz me on what I got wrong" | Read the wrong questions, then `prompt quiz` with `--focus` on those concepts |
 | "Make a revision sheet" | Use the starred pages and highlights from `export <deck-id>`; write Markdown for the user, not into `library/` |
+| "Print / PDF of the summaries" | In the app: **Export PDF** on a summary page, or in the course's ⋯ menu (A4 / A3, any decks in one file) |
 | "Pack this course for a classmate" | `python -m kejian pack <course-id> --out <name>.zip` (add `--marks`, `--pdf`, `--no-qa`, or `--decks a,b --quizzes q1`); they run `python -m kejian unpack <name>.zip --course <their-course>` or use **Import package** in the app |
 | "Send this quiz to my friend" | `python -m kejian export <quiz-id> --share --out <name>.lecta-quiz.json` (questions, answers, explanations, slide notes); the friend runs `python -m kejian quiz <file>` or uses Import quiz in the app |
 
@@ -177,5 +190,7 @@ python -m kejian save ask <id> --thread <thread-id> --q "And when does it expire
 
 - Python standard library + PyMuPDF; frontend is plain JavaScript ES modules in `kejian/web/app/` with no build step (`main.js` imports core → features → views → router; a module that must change another module's variable calls its `setX()` function).
 - Tests: `python -m unittest discover -s tests -v` (all tests share one temporary library set up by `tests/_env.py`; `test_ui_smoke.py` drives a real browser with Playwright and is skipped without it) and `node --test tests/js/*.test.mjs`. CI: `.github/workflows/test.yml`.
-- Map: `importer.py` (PPTX/PDF → pages, word boxes, notes) · `ai.py` (note generation engines) · `manual.py` (notes prompt and reply parsing) · `guide.py` (a deck's overview and summary pages: prompt, parsing, next steps) · `studio.py` (quiz and word prompts, linking words to slides and questions) · `papers.py` (paper library, folders, figure cropping, reading-guide prompt and parsing) · `qa.py` (follow-up questions: prompts, threads, merging answers into notes or the guide) · `planner.py` (course planner: reading the file, ordering and naming decks) · `quiz.py` · `userdata.py` (courses, word book, marks, progress) · `server.py` (HTTP layer: host/origin checks, access code, static files) · `api.py` (every JSON endpoint, registered with `@route`) · `progress.py` (quiz answers, right/wrong rule) · `trash.py` (recycle bin) · `backup.py` (daily backups) · `__main__.py` (CLI)
+- Map: `importer.py` (PPTX/PDF → pages, word boxes, notes) · `ai.py` (note generation engines) · `manual.py` (notes prompt and reply parsing) · `guide.py` (a deck's overview and summary pages: prompt, parsing, next steps) · `studio.py` (quiz and word prompts, linking words to slides and questions) · `papers.py` (paper library, folders, figure cropping, reading-guide prompt and parsing) · `paper_split.py` (finds a paper's sections, paragraphs and page strips) · `paper_flow.py` (re-typesets a section as wrapping text, with small image crops for formulas; its docstring has the format) · `paper_sections.py` (section explanations, notes from answers; its docstring has the format, `web/app/components/explain-html.js` renders it) · `printer.py` (summary pages → PDF with headless Edge/Chrome) · `phone.py` (pairing, the phone port, Tailscale name and HTTPS) · `web/sw.js` + `web/app/core/offline.js` (the phone's local copy: cache first, queued changes, downloads, sync) · `dictionary.py` (word lookup, offline word list) · `qa.py` (follow-up questions: prompts, threads, merging answers into notes or the guide) · `planner.py` (course planner: reading the file, ordering and naming decks) · `quiz.py` · `userdata.py` (courses, word book, marks, progress) · `server.py` (HTTP layer: host/origin checks, access code, static files) · `api.py` (every JSON endpoint, registered with `@route`) · `progress.py` (quiz answers, right/wrong rule) · `trash.py` (recycle bin) · `backup.py` (daily backups) · `__main__.py` (CLI)
+- Formulas are set with KaTeX, shipped in `kejian/web/vendor/katex/` (MIT, woff2 fonts only, no network). Text goes through `md()` / `tex()` in `components/text.js`; invalid LaTeX is shown as source.
 - UI strings are written as `L('中文', 'English')`; keep both languages in sync.
+- **Releasing a version** (only when the user asks): raise `__version__` in `kejian/__init__.py` (new features raise the middle number, fixes only the last), add a section at the top of `CHANGELOG.md` with an English part and a 中文 part plus its compare link, update the READMEs and screenshots, and run both test suites. Commit, push, then `git tag -a vX.Y.Z -m "Lecta X.Y.Z"` and `git push origin vX.Y.Z`: `.github/workflows/release.yml` publishes that section as the GitHub release. Screenshots show original demo content only, never the user's slides.

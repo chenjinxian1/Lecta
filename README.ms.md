@@ -7,6 +7,7 @@
 </p>
 
 <p align="center">
+  <a href="CHANGELOG.md"><img alt="Latest release" src="https://img.shields.io/github/v/release/chenjinxian1/Lecta?color=0e5d6f&label=release"></a>
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-0e5d6f">
   <img alt="Berjalan secara lokal" src="https://img.shields.io/badge/berjalan-secara%20lokal-2e7d4f">
   <img alt="Tiada langkah build" src="https://img.shields.io/badge/frontend-tiada%20build-847e72">
@@ -26,6 +27,8 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
   <img src="docs/images/en-reader.png" alt="Pembaca: slaid di kiri, nota AI di kanan, kamus di atas perkataan" width="100%">
 </p>
 
+**Baharu dalam 0.2.0:** belajar pada telefon walaupun komputer ditutup, kertas penyelidikan diterangkan bahagian demi bahagian, ringkasan sebagai PDF, dan folder semester. Lihat [log perubahan](CHANGELOG.md).
+
 ## Kandungan
 
 - [Ciri-ciri](#ciri-ciri)
@@ -39,7 +42,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 - [Kuiz](#kuiz)
 - [Tindakan pukal dan pakej sumber](#tindakan-pukal-dan-pakej-sumber)
 - [Membaca kertas penyelidikan](#membaca-kertas-penyelidikan)
-- [Guna dari komputer lain](#guna-dari-komputer-lain)
+- [Semua peranti anda, satu rangkaian peribadi](#semua-peranti-anda-satu-rangkaian-peribadi)
 - [Untuk pembantu AI](#untuk-pembantu-ai)
 - [Baris arahan](#baris-arahan)
 - [Data, privasi dan hak cipta](#data-privasi-dan-hak-cipta)
@@ -55,6 +58,8 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | 📥 **Import slaid** | Seret masuk `.pptx`, `.ppt` atau `.pdf`. Lecta memaparkan setiap halaman, membuat gambar kecil, dan merekod kedudukan tepat setiap perkataan serta nota penceramah. |
 | ✨ **Nota AI bagi setiap slaid** | Setiap slaid mendapat kad ringkas yang menerangkan isi penting slaid itu: intinya dalam satu ayat dan 2–5 isi penting yang pendek. Hanya idea yang sukar mendapat penerangan pendek dan satu contoh konkrit. Tanpa ayat kosong. Jana satu halaman, satu julat, keseluruhan dek atau **seluruh kursus dengan satu klik**, jana semula, atau sunting sendiri. |
 | 🗂️ **Susun ikut perancang kursus** | Muat naik perancang kursus atau silibus (PDF, Word, Excel atau teks). AI memadankan setiap dek dengan minggunya, lalu menomborkan dan menamakannya mengikut urutan pengajaran. Anda semak pratonton dahulu dan boleh memulihkan nama asal. |
+| 🖨️ **Eksport ringkasan ke PDF** | Simpan halaman ringkasan satu dek, seluruh kursus, atau dek yang anda pilih sebagai satu PDF A4 atau A3. |
+| 🎓 **Semester** | Seret kursus ke dalam folder semester. Tandakan satu sebagai semester semasa; yang lain dilipat. |
 | 💬 **Tanya soalan susulan** | Masih keliru selepas membaca nota? Tanya AI tentang slaid atau halaman kertas itu, atau pilih satu ayat dan klik **Ask AI**, kemudian terus bertanya: soalan susulan ialah perbualan sebenar yang mengingati apa yang sudah anda tanya. Jawapan kekal di bawah nota, dan bahagian yang berguna boleh ditambah ke nota dengan satu klik. |
 | 🔑 **Guna AI yang anda sudah ada** | Tidak perlu kunci API. Gunakan ChatGPT, Claude atau Kimi dalam pelayar (Lecta menulis prompt, anda tampal semula jawapannya), atau biar pembantu AI seperti Claude Code atau Codex membuat kerja itu terus dari folder ini. |
 | 🔗 **Semuanya berpaut** | Nota AI, kuiz dan perkataan semuanya berada di bawah kursus yang sama. Setiap soalan memaut kembali ke slaidnya. Perkataan dalam buku perkataan digariskan pada slaid, dan setiap satu menyenaraikan semua slaid dan soalan dalam kursus yang menggunakannya. |
@@ -64,8 +69,9 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | 📝 **Kuiz** | Latihan aneka pilihan dengan penerangan, istilah utama dan pautan kembali ke slaid sumber. Kad permulaan, titik kemajuan, maklum balas segera dan halaman keputusan dengan markah, bab dan jawapan salah untuk diulang. **Satu kuiz bagi setiap dek** sekali gus. |
 | ☑️ **Tindakan pukal** | Pilih beberapa dek dan kuiz untuk dipindahkan ke kursus lain, dipadam, dijana nota, dibuat satu kuiz setiap satu, atau dibungkus. |
 | 📦 **Pakej sumber** | Bungkus satu kursus (dek, nota, kuiz, dan tanda anda jika mahu) dalam satu `.zip`. Sesiapa yang ada Lecta hanya seret zip itu ke halaman utama dan mendapat kursus yang sama, sedia untuk belajar. |
-| 📄 **Baca kertas penyelidikan** | Perpustakaan kertas yang berasingan, dengan folder. Tambah PDF atau pautan arXiv; pilih mana-mana ayat untuk menterjemahkannya, bertanya kepada AI, menyerlah dan mengulas, atau tampal nota di mana-mana pada halaman. Panduan AI menerangkan masalah, pendekatan dan rangka kerja, menterjemah Abstrak dan Pengenalan, menghuraikan kaedah bahagian demi bahagian bersama rajahnya, dan membaca rajah rangka kerja secara terperinci. |
-| 🖥️ **Guna dari komputer lain** | Jalankan Lecta pada satu komputer dan bukanya dalam pelayar pada komputer anda yang lain, dari mana-mana sahaja, melalui rangkaian peribadi [Tailscale](https://tailscale.com/) anda sendiri. Satu perpustakaan: jawapan, perkataan dan tanda disimpan sekali dan kelihatan di semua komputer. |
+| 📄 **Baca kertas penyelidikan** | Perpustakaan kertas yang berasingan, dengan folder. Kertas dibahagikan mengikut bahagiannya: teks asal di kiri, penerangan bahagian itu di kanan, perenggan demi perenggan. Kotak soalan sentiasa kelihatan; jawapan menjadi nota pendek di bawah perenggan yang berkaitan. Anda juga boleh menterjemah ayat, menyerlah, mengulas dan menampal nota. |
+| 🖥️ **Semua peranti anda, satu rangkaian peribadi** | Simpan perpustakaan pada satu komputer. Komputer lain membukanya dalam pelayar dan telefon menyimpan salinannya sendiri, dari mana-mana sahaja, melalui rangkaian [Tailscale](https://tailscale.com/) anda yang disulitkan. Jawapan, perkataan dan tanda kelihatan pada setiap peranti, dan orang lain tidak boleh menyambung. |
+| 📱 **Aplikasi pada telefon** | Tambah Lecta ke Home Screen iPhone dan simpan semua kursus pada telefon. Ia dibuka dari ikonnya walaupun komputer ditutup dan tiada internet; jawapan, perkataan dan tanda anda disegerakkan kemudian. |
 | 📚 **Buku perkataan** | Setiap perkataan yang disimpan mengingati tempat anda menjumpainya: slaid atau soalan mana, dan ayatnya. Pelan harian (ulang kaji yang tiba + perkataan baharu), sasaran, rentetan hari dan peta haba. Cari, tapis, isih ikut kesukaran, pindah / set semula / padam secara pukal, eksport ke CSV. |
 | 🔁 **Ulang kaji berjarak (FSRS)** | Dijadualkan oleh [FSRS](https://github.com/open-spaced-repetition/fsrs4anki), algoritma yang digunakan oleh Anki. Tiga cara berlatih: kad imbas, ejaan dan aneka pilihan. Setiap butang penilaian menunjukkan bila perkataan itu muncul semula. |
 | 🌏 **中文 / English** | Pilih bahasa pembelajaran semasa pelancaran pertama dan tukar bila-bila masa. Setiap perkataan menyimpan makna Cina dan definisi Inggeris. |
@@ -191,7 +197,13 @@ Tekan ← pada slaid 1 (atau klik **Overview** di awal jalur lakaran kecil) untu
 
 | | |
 |---|---|
-| <img src="docs/images/zh-overview.png" alt="Halaman gambaran keseluruhan"> <br> **Gambaran keseluruhan.** Tentang apa dek itu, bahagiannya dan isi setiap bahagian. | <img src="docs/images/zh-summary.png" alt="Helaian ringkasan berwarna"> <br> **Ringkasan.** Satu halaman: istilah, isi utama, isi peperiksaan dan kesilapan biasa dalam warna masing-masing. |
+| <img src="docs/images/en-overview.png" alt="Halaman gambaran keseluruhan"> <br> **Gambaran keseluruhan.** Tentang apa dek itu, bahagiannya dan isi setiap bahagian. | <img src="docs/images/en-summary.png" alt="Helaian ringkasan berwarna"> <br> **Ringkasan.** Satu halaman: istilah, isi utama, isi peperiksaan dan kesilapan biasa dalam warna masing-masing. |
+
+**Cetak.** Klik **Export PDF** pada halaman ringkasan, atau guna menu ⋯ kursus. Tandakan dek, pilih A4 atau A3 dan susun atur, dan dapatkan satu PDF.
+
+<p align="center">
+  <img src="docs/images/en-export.png" alt="Dialog eksport: pilih dek, saiz kertas, susun atur dan warna" width="80%">
+</p>
 
 ### Susun dek ikut perancang kursus
 
@@ -203,12 +215,12 @@ Kebanyakan orang tidak memerlukannya. Jika anda ada kunci, Lecta menyokong Claud
 
 ## Tanya soalan susulan
 
-Di bawah nota setiap slaid (dan di hujung panduan AI sesebuah kertas) ada kotak **Ask the AI**.
+Di bawah nota setiap slaid ada kotak **Ask the AI**. Dalam kertas penyelidikan, kotak itu kekal di bawah penerangan dan bertanya tentang bahagian yang sedang anda baca.
 
 - **Tanya tentang halaman itu.** Taip soalan, atau pilih soalan cadangan. AI melihat teks slaid, nota penceramah dan nota yang sudah ditulis, jadi jawapannya tentang slaid *ini*.
 - **Tanya tentang satu ayat.** Pilih teks pada slaid atau kertas dan klik **Ask AI**. Ayat itu dipetik dalam kotak; hantar tanpa soalan untuk mendapatkan penerangannya.
 - **Terus bertanya.** Kotak soalan menyambung perbualan terkini pada halaman itu, dipaparkan sebagai sembang: AI menerima soalan dan jawapan sebelumnya, jadi "kenapa?" atau "beri contoh" terus berfungsi. **New chat** memulakan perbualan baharu (AI masih tahu apa yang pernah anda tanya pada halaman ini).
-- **Tambah ke nota.** Di bawah setiap jawapan, **Add to notes** membuka pratonton: pendekkan teks, pilih *key points* atau *exam tip* (untuk kertas: satu bahagian panduan atau bahagian kaedah), dan lihat hasilnya sebelum disimpan. Nota asal tidak diubah, hanya ditambah.
+- **Tambah ke nota.** Di bawah setiap jawapan, **Add to notes** membuka pratonton: pendekkan teks, pilih *key points* atau *exam tip*, dan lihat hasilnya sebelum disimpan. Nota asal tidak diubah, hanya ditambah. Dalam kertas, jawapan diringkaskan secara automatik menjadi nota di bawah perenggan yang berkaitan.
 - **Semua mod AI.** Dengan Claude Code atau kunci API, jawapan muncul sendiri. Dengan chatbot web, **Ask** menyalin soalan bersama konteks halaman, dan anda tampal jawapannya semula.
 
 | | |
@@ -280,28 +292,44 @@ Pakej mengandungi slaid, jadi kongsikan hanya jika bahan kursus membenarkannya.
 
 Tab **Papers** ialah perpustakaan kertas penyelidikan, berasingan daripada kursus anda.
 
+<p align="center">
+  <img src="docs/images/en-paper.png" alt="Satu bahagian kertas di kiri dan penerangannya di kanan, dengan persamaan, contoh dan jadual perbandingan" width="100%">
+</p>
+
 - **Tambah**: seret masuk PDF, atau tampal ID atau pautan arXiv atau pautan PDF (`2504.15278`, `https://arxiv.org/abs/2504.15278`). Lecta membaca tajuk, pengarang dan abstrak, serta memotong setiap rajah dan jadual yang bernombor.
 - **Susun**: buat folder, seret kertas ke dalamnya, dan tulis nota pada setiap kertas.
 - **Baca**: kertas ditatal di sebelah kiri. Klik perkataan untuk mencarinya; pilih ayat untuk melihat terjemahannya, kemudian serlahkan, ulas, atau minta AI menerangkannya mengikut konteks. Tekan **N** untuk menampal nota di mana-mana pada halaman. Semua ulasan dan nota disenaraikan dalam **My notes**.
-- **Panduan AI**: di sebelah kanan: masalah yang diselesaikan, cara penyelesaian, rangka kerja keseluruhan, terjemahan penuh Abstrak dan Pengenalan, kaedah bahagian demi bahagian bersama rajah dan formula utama, bacaan mendalam rajah rangka kerja, rajah dan jadual lain, keputusan, batasan dan soalan untuk difikirkan.
+- **Bahagian demi bahagian**: kiri menunjukkan bahagian yang sedang dibaca, kanan menerangkannya dalam tiga tahap: inti sahaja, penuh, atau dengan soalan yang lebih mendalam. Formula dipaparkan dengan KaTeX di tempat ia diperlukan, bersama maksud setiap simbol. Teks disusun semula supaya memenuhi tetingkap; **A−** / **A+** menukar saiznya, dan rajah boleh dibuka skrin penuh.
+- **Overview**: masalah, pendekatan, rangka kerja, bacaan rajah rangka kerja, keputusan dan batasan.
 
 ```bash
 python -m kejian paper add https://arxiv.org/abs/2504.15278 --folder "3D reconstruction"
+python -m kejian prompt section <id-kertas> --sec abstract,introduction --out prompt.md
+python -m kejian save section <id-kertas> --file reply.md
 python -m kejian prompt paper <id-kertas> --out prompt.md
 python -m kejian save paper <id-kertas> --file reply.md
 ```
 
-## Guna dari komputer lain
+## Semua peranti anda, satu rangkaian peribadi
 
 <p>
   <a href="https://tailscale.com/"><img alt="Tailscale" src="https://img.shields.io/badge/Tailscale-private%20network-242424?logo=tailscale&logoColor=white"></a>
 </p>
 
-Simpan perpustakaan anda pada satu komputer dan buka Lecta dari komputer anda yang lain, di rumah, di perpustakaan atau di mana-mana sahaja, melalui [Tailscale](https://tailscale.com/): rangkaian peribadi percuma yang menghubungkan peranti anda sendiri sahaja. Komputer yang satu lagi tidak memerlukan Lecta, Python atau slaid anda. Ia hanya perlukan Tailscale dan pelayar. Kedua-dua komputer menggunakan perpustakaan yang sama, jadi jawapan kuiz, buku perkataan, tanda dan nota disimpan sekali dan kelihatan pada kedua-duanya.
+Perpustakaan anda kekal pada satu komputer. Komputer lain dan telefon anda mencapainya melalui [Tailscale](https://tailscale.com/), rangkaian peribadi percuma yang menghubungkan peranti anda sendiri sahaja. Lecta tiada akaun dan tiada pelayan sendiri, jadi tiada apa yang perlu didaftarkan dan perpustakaan tidak dimuat naik ke mana-mana.
 
 <p align="center">
-  <img src="docs/images/remote-en.svg" alt="Komputer ini menjalankan Lecta dan menyimpan perpustakaan; komputer lain membukanya dalam pelayar melalui rangkaian Tailscale yang peribadi dan disulitkan; orang lain di Wi-Fi, LAN atau Internet ditolak" width="100%">
+  <img src="docs/images/remote-en.svg" alt="Komputer anda menjalankan Lecta dan menyimpan satu-satunya perpustakaan. Komputer lain membukanya secara langsung dalam pelayar, dan telefon menyimpan salinan luar talian yang disegerakkan dua hala. Semuanya dalam rangkaian Tailscale yang peribadi dan disulitkan; orang lain tiada akses" width="100%">
 </p>
+
+| | Komputer anda | Komputer lain | Telefon anda |
+|---|---|---|---|
+| **Perlu** | Lecta dan perpustakaan | Tailscale dan pelayar | Tailscale dan ikon Lecta pada Home Screen |
+| **Berfungsi tanpa komputer perpustakaan** | – | Tidak, ia membuka perpustakaan secara langsung | Ya, dengan semua yang disimpan pada telefon |
+| **Perubahan anda** | Disimpan dalam perpustakaan | Disimpan terus dalam perpustakaan | Disimpan pada telefon, kemudian disegerakkan dua hala |
+| **Masuk dengan** | – | Akaun Tailscale anda, dan kod akses jika ditetapkan | Kod QR, diimbas sekali |
+
+### Komputer lain
 
 1. Pasang [Tailscale](https://tailscale.com/download) pada kedua-dua komputer dan log masuk ke akaun yang sama.
 2. Pada komputer yang menyimpan perpustakaan anda, mulakan Lecta begini:
@@ -313,9 +341,35 @@ Simpan perpustakaan anda pada satu komputer dan buka Lecta dari komputer anda ya
    Ia memaparkan alamat untuk dibuka, contohnya `http://100.101.102.103:8770`. Anda juga boleh melihat alamat `100.x.x.x` komputer ini dalam menu Tailscale.
 3. Pada komputer yang satu lagi, buka alamat itu dalam pelayar.
 
-- **Hanya peranti anda boleh menyambung.** Dalam mod ini Lecta hanya menerima sambungan daripada komputer ini dan alamat Tailscale (`100.64.0.0/10`). Orang lain di Wi-Fi yang sama, LAN atau Internet ditolak, begitu juga permintaan daripada laman web lain atau dengan nama hos yang tidak dikenali.
-- **Komputer yang menyimpan perpustakaan mesti terus hidup**, dengan Lecta berjalan.
-- Kali pertama, Windows mungkin bertanya sama ada Python dibenarkan menggunakan rangkaian. Benarkan.
+Komputer yang menyimpan perpustakaan mesti terus hidup, dengan Lecta berjalan. Kali pertama, Windows mungkin bertanya sama ada Python dibenarkan menggunakan rangkaian. Benarkan.
+
+### Telefon anda
+
+Pasang sekali, kemudian guna di mana-mana, walaupun komputer ditutup.
+
+<p align="center">
+  <img src="docs/images/en-phone.png" alt="Lima skrin telefon: kursus mengikut semester, slaid dengan nota, kuiz, kertas, dan halaman yang menunjukkan semuanya ada pada telefon" width="100%">
+</p>
+
+1. Pasang [Tailscale](https://tailscale.com/download) (percuma) pada komputer dan telefon, dengan akaun yang sama.
+2. Pada komputer, klik **Connect phone** di bawah bar sisi dan ikut langkah dalam tab **Install on phone**. Ia mencadangkan nama yang neutral untuk komputer sebelum menghidupkan alamat selamat (HTTPS), kerana nama itu kekal dalam rekod sijil awam; slaid anda tidak.
+3. Imbas kod QR dengan kamera iPhone, ketik **Connect**, kemudian dalam Safari ketik Share → **Add to Home Screen**.
+4. Buka Lecta dari Home Screen dan pilih **Keep everything**. Dek baharu ditambah sendiri kemudian.
+
+<p align="center">
+  <img src="docs/images/en-connect.png" alt="Sambung telefon: kod QR dan lima langkah yang ditanda sendiri" width="80%">
+</p>
+
+Selepas itu ia dibuka dari ikonnya dan terus menunjukkan kandungan pada telefon. Apabila komputer dapat dicapai, Lecta menyegerak di latar belakang: jawapan, ulang kaji, perkataan baharu dan tanda pergi ke komputer, dek dan nota baharu datang ke telefon. Soalan kepada AI semasa luar talian disimpan dan ditanya kemudian. Jangan buang ikon sebelum **Me** menunjukkan semuanya sudah disegerakkan.
+
+Untuk mencari perkataan di luar talian, muat turun `ecdict.csv` daripada kamus terbuka [ECDICT](https://github.com/skywind3000/ECDICT) dan jalankan `python -m kejian dict laluan/ecdict.csv` sekali.
+
+Untuk lihat sekejap pada Wi-Fi yang sama, guna tab **Quick look on Wi-Fi**. Komputer perlu hidup untuk kandungan yang belum dimuat turun dan untuk jawapan AI.
+
+### Siapa yang boleh masuk
+
+- **Komputer:** dengan `--host tailscale`, Lecta hanya menerima sambungan daripada komputer ini dan alamat Tailscale (`100.64.0.0/10`). Orang lain di Wi-Fi yang sama, LAN atau Internet ditolak, begitu juga permintaan daripada laman web lain atau dengan nama hos yang tidak dikenali.
+- **Telefon:** telefon ada alamat dan log masuknya sendiri. Tiada apa-apa kelihatan tanpa padanan, dan anda boleh membuangnya pada bila-bila masa.
 - **Tetapkan kod akses.** Dalam **Tetapan → Data → Kod akses jauh** (hanya pada komputer pustaka), atau `python -m kejian config remote_pin <kod>`. Peranti lain akan memintanya sekali (diingat 30 hari); komputer ini tidak pernah. Selepas 5 cubaan salah, alamat itu dikunci 10 minit.
 - Walaupun ada kod, jangan sekali-kali membuka Lecta kepada rangkaian yang tidak dipercayai dengan `--host 0.0.0.0`.
 
@@ -389,7 +443,7 @@ library/
     pages/ thumbs/
 ```
 
-- **Semuanya kekal di komputer anda.** Secara lalai pelayan hanya mendengar pada `127.0.0.1`; `--host tailscale` turut membenarkan peranti Tailscale anda sendiri (lihat [Guna dari komputer lain](#guna-dari-komputer-lain)). Pindahkan folder `library/` untuk memindahkan data anda, atau tetapkan `KEJIAN_LIBRARY` untuk menyimpannya di tempat lain.
+- **Semuanya kekal di komputer anda.** Secara lalai pelayan hanya mendengar pada `127.0.0.1`; `--host tailscale` turut membenarkan peranti Tailscale anda sendiri (lihat [Semua peranti anda, satu rangkaian peribadi](#semua-peranti-anda-satu-rangkaian-peribadi)). Pindahkan folder `library/` untuk memindahkan data anda, atau tetapkan `KEJIAN_LIBRARY` untuk menyimpannya di tempat lain.
 - **Apa yang keluar dari komputer anda:** teks slaid (dan imej slaid, jika dihidupkan) dihantar kepada penyedia AI yang *anda* pilih semasa menjana nota atau bertanya soalan susulan, dan perkataan yang anda cari dihantar ke kamus (Youdao; dalam mod English juga [Free Dictionary API](https://dictionaryapi.dev/)). Ayat yang ditaip dalam kamus terapung dihantar ke penterjemah Youdao, atau [MyMemory](https://mymemory.translated.net/) jika gagal.
 - **Hak cipta.** Slaid kuliah biasanya milik pensyarah atau penerbit anda. Import hanya bahan yang anda berhak gunakan, dan **jangan sekali-kali commit `library/` ke repositori awam**. Ia ada dalam `.gitignore` atas sebab ini. Dek contoh dan setiap tangkapan skrin di sini menggunakan kandungan demo asli.
 
@@ -438,6 +492,8 @@ KEJIAN_DEBUG=1 python -m kejian serve --no-browser    # log permintaan
 
 Backend ialah pustaka standard Python serta PyMuPDF; frontend ialah modul ES JavaScript biasa dalam `kejian/web/app/`. GitHub Actions menjalankan kedua-dua set ujian pada setiap push. Sunting dan muat semula, tiada build diperlukan. Ejen pengekodan AI patut membaca [`AGENTS.md`](AGENTS.md) dahulu.
 
+**Versi.** Lecta menggunakan [versi semantik](https://semver.org/). [`CHANGELOG.md`](CHANGELOG.md) menyenaraikan perubahan, dan setiap versi ialah satu [release](https://github.com/chenjinxian1/Lecta/releases). Untuk mengemas kini, jalankan `git pull` dan mulakan semula Lecta.
+
 Isu dan *pull request* dialu-alukan.
 
 ## Pelan pembangunan
@@ -449,4 +505,4 @@ Isu dan *pull request* dialu-alukan.
 
 ## Lesen
 
-[MIT](LICENSE) © Lecta contributors
+[MIT](LICENSE) © Lecta contributors. Termasuk [KaTeX](https://katex.org) ([MIT](kejian/web/vendor/katex/LICENSE)).

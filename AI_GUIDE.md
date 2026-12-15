@@ -48,7 +48,7 @@ python -m kejian export <ID> --out 文件.md
 
 ```
 library/
-  _courses.json                 课程列表
+  _courses.json                 课程列表，以及学期 terms / current_term
   _planners/<课程ID>.json        课程计划（course planner）的文字 {name, text, at}
   _vocab.json                   单词本
   _vocab_log.json               背单词的每日记录 {"days": {"YYYY-MM-DD": {n 复习次数, new 新学, again 忘了}}}（打卡、热力图用）
@@ -75,8 +75,11 @@ library/
 
 ```json
 {"courses": [{"id": "econ101", "name": "Principles of Microeconomics", "code": "ECON101",
-              "color": "#0e5d6f", "desc": "", "created": 1764000000}]}
+              "color": "#0e5d6f", "desc": "", "created": 1764000000, "term": "2026-2027-1"}],
+ "terms": [{"id": "2026-2027-1", "name": "2026/2027 学期一", "created": 1764000000}], "current_term": "2026-2027-1"}
 ```
+
+`term` 是课程所在的学期，没有就是“未归学期”。用命令改：`python -m kejian term add|list|current|rename|assign|delete`（删除学期不会删课程）。
 
 课件和题库属于哪门课，写在它们自己的 `"course"` 字段里（`deck.json` / 题库 JSON）。没有这个字段就是“未分类”。
 
@@ -255,7 +258,7 @@ python -m kejian quiz 题库.lecta-quiz.json                             # 同�
 
 ## 6. 论文库
 
-论文和课件分开放：网页顶部的「论文」页，按文件夹收藏。每篇论文可以写备注、在论文上高亮 + 批注、贴便签，右边有 AI 解读（研究问题、解决思路、整体框架、摘要和引言全文翻译、方法逐节图文详解、框架图精读、实验结论等）。
+论文和课件分开放：网页顶部的「论文」页，按文件夹收藏。每篇论文可以写备注、在论文上高亮 + 批注、贴便签，右边是讲解。论文按小节拆开：左边是这一节的原文，右边是这一节的**分段讲解**；另有一页**全文概览**（研究问题、解决思路、整体框架、框架图精读、实验结论等）。
 
 ```bash
 python -m kejian paper add 2504.15278 --folder "3D 重建"     # arXiv 编号 / arXiv 链接 / PDF 链接 / 本地 PDF
@@ -264,8 +267,11 @@ python -m kejian paper folders ["新文件夹"]
 python -m kejian paper move <论文ID> <文件夹名或ID|none>
 python -m kejian paper note <论文ID> ["备注内容"]
 python -m kejian paper figures <论文ID>                       # 重新识别并裁剪图表
-python -m kejian prompt paper <论文ID> --out 提示词.md         # 解读提示词（含全文、图表清单、PDF 和图片路径）
-python -m kejian save paper <论文ID> --file 回复.md            # 保存两个 ```json 代码块；可以分两次存，后存的补上缺的
+python -m kejian prompt section <论文ID>                       # 列出各节和编号，✓ 是已经有讲解的
+python -m kejian prompt section <论文ID> --sec abstract,introduction --out 提示词.md   # 分段讲解，一次 1–3 节
+python -m kejian save section <论文ID> --file 回复.md          # 每节一个 ```json 代码块
+python -m kejian prompt paper <论文ID> --out 提示词.md         # 全文概览（含全文、图表清单、PDF 和图片路径）
+python -m kejian save paper <论文ID> --file 回复.md            # 一个 ```json 代码块；再存一次会补上缺的
 python -m kejian export <论文ID>                               # 全文 + 备注 + 高亮批注 + 便签 + 解读摘要
 ```
 
@@ -279,9 +285,30 @@ library/
                                 "meta" {authors, year, venue, arxiv, url, abstract}、"toc"（PDF 目录）
     figs.json                   自动裁出来的图表 [{kind: "figure"|"table", id: "2", page, caption, rect, img: "figs/figure-2.png"}]
     figs/                       图表图片（rect 是 PDF 坐标，72dpi）
-    brief.json                  AI 解读（格式见下）
+    brief.json                  全文概览（格式见下）
+    sections.json               分段讲解 {v: 1, secs: {小节编号: {gist, from, to, blocks, critique, check, terms, ask, by, at}}}（格式见下）
+    split.json                  程序拆出来的小节、段落和位置（缓存，删掉会重新生成）。每节的 flow 是重新排版用的正文，
+                                格式见 kejian/paper_flow.py 开头
     marks.json                  和课件相同，另有便签 "pins": [{id, x, y, text, color, at}]（x、y 是页面坐标，和 hl 的 rects 一样）
 ```
+
+`sections.json` 里一节讲解的字段（`python -m kejian prompt section` 的提示词里有完整格式和写法要求）：
+
+| 字段 | 内容 |
+|---|---|
+| `gist` | 这一节的结论，两三句话 |
+| `from`、`to` | 接着前面的什么、留给后面什么，各一句（可空） |
+| `blocks` | 一块讲一件事：`{h: 标题, p: [段落号], key: 一句结论, body: [...], deep: [...]}` |
+| `blocks[].body` | 按阅读顺序排，公式和图放在用到它的那句话后面。每一项是下面的一种：`{t}` 文字；`{eq, say, where: [{s, d}]}` 公式、它在说什么、每个符号；`{steps: [...]}` 步骤；`{eg}` 带具体数字的例子；`{cmp: {cols, rows}}` 对比表；`{fig: "5" 或 "T1", t}` 图表和看哪里 |
+| `blocks[].deep` | 往深处想的问题 `[{k, q, a}]`，`k` 是 `why`（为什么这样）、`whatif`（换掉会怎样）、`doubt`（站得住吗）、`link`（和别的比） |
+| `critique` | 批判地读 `[{k, t}]`，`k` 是 `assume`（默认了什么）、`evidence`（证据够不够）、`missing`（没说清的） |
+| `check` | 自测 `[{q, a}]`，答案默认收起 |
+| `terms`、`ask` | 术语 `[{en, zh, d}]`、可以接着问的问题 |
+
+- 公式一律写 LaTeX：行内 `$\\alpha_i$`，独立公式写进 `eq`（不带 `$`）。JSON 里反斜杠要写两个；只写一个时，保存会尽量补上。网页用 KaTeX 排版，写错的公式会显示 LaTeX 原文。
+- 网页的三档：**速读**只显示 `gist`、`h`、`key`；**精读**加上 `body`；**深读**把 `deep` 也展开。所以 `key` 要能单独读懂。
+- 区分作者说的和你推断的：推断、补充的背景写明“（推断）”“（补充）”。自己编的示例数字也要写明。
+- 旧格式 `blocks: [{h, p, t}]` 加 `formulas`、`figures` 仍然能显示。
 
 `brief.json` 的字段（`python -m kejian prompt paper` 的提示词里有完整格式）：
 
@@ -290,9 +317,9 @@ library/
 | `title`、`one_line` | 中文标题、一句话概括 |
 | `problem`、`solution` | `{summary, points: [...]}`：研究问题 / 解决思路 |
 | `framework` | `{summary, steps: [{name, input, does, output}]}`：从输入到输出的整体框架 |
-| `abstract` | 摘要全文翻译（段落数组） |
-| `introduction` | `[{page, text}]`：引言逐段翻译 |
-| `method` | `[{section, page, figures: ["5", "T1"], text, formulas: [{tex, meaning}]}]`：方法逐节详解，配图和关键公式 |
+| `abstract` | 旧格式：摘要翻译。新的概览不再写，网页会把它当作“摘要”一节的讲解 |
+| `introduction` | 旧格式 `[{page, text}]`，同上 |
+| `method` | 旧格式，同上：`[{section, page, figures: ["5", "T1"], text, formulas: [{tex, meaning}]}]`：方法逐节详解，配图和关键公式 |
 | `figure` | 框架图精读 `{id, summary, parts: [{name, explain}], flow, design, details}` |
 | `figures` | 其他图表 `[{id, explain}]` |
 | `results`、`limitations`、`questions` | 字符串数组 |
@@ -310,6 +337,7 @@ library/
                          "merged": {"to": "points", "at": 1764000100}}]}]}
 ```
 
+- 论文的对话还有 `sec`（小节编号）和 `note` `{at: 放在哪一部分下面, title, text}`：回答浓缩成的补充，网页把它显示在对应那段讲解的下面。
 - `merged` 表示这轮回答已经被用户并进了讲解（`points` 要点 / `tip` 考点）或论文解读（`problem` / `solution` / `framework` / `method:<序号>`）。
 - `export <ID>` 会带上追问：课件在每页的“我的追问”下，论文在“我的追问”一节，每段对话都标出对话 ID。
 - `prompt quiz` 会自动带上学生在这些课件上问过的问题，让题目多检查这些没弄懂的地方。
@@ -322,6 +350,8 @@ python -m kejian prompt ask <课件或论文ID> --page 19 --q "这里的 session
 python -m kejian save ask <课件或论文ID> --page 19 --q "这里的 session 和 cookie 有什么区别？" --file tmp-answer.md
 python -m kejian save ask <ID> --thread t3f9a1c2b7d --q "那过期时间呢？" --file tmp-answer2.md   # 接着这段对话问
 ```
+
+论文用 `--sec <小节编号>` 代替 `--page`：提示词会带上这一节的原文和讲解，并要求在回答后面用 `---NOTE---` 另起一段补充，保存时原样留着，程序会自己拆开。
 
 `--quote "原文"` 带上选中的一段；只给 `--quote` 不给 `--q`，就是让 AI 解释这段。回答用学习语言，短段落，`**加粗**`，“- ” 开头的行是列表，不要标题和 JSON。
 
@@ -343,4 +373,7 @@ python -m kejian save ask <ID> --thread t3f9a1c2b7d --q "那过期时间呢？" 
   - 论文：`GET /api/papers`（论文和文件夹）、`GET|PUT|DELETE /api/papers/<id>` `{"title", "folder", "note", "meta"}`、
     `POST /api/papers/import`（请求体是 PDF，请求头 `X-Filename`、`X-Folder`）、`POST /api/papers/fetch` `{"url", "folder"}`、
     `GET|POST /api/folders`、`PUT|DELETE /api/folders/<id>`、`POST /api/papers/<id>/<brief|ask>/<prompt|save|run>`、
-    `DELETE /api/papers/<id>/brief`、`POST /api/translate` `{"q"}`（划句翻译）
+    `GET /api/papers/<id>/sections`、`POST /api/papers/<id>/sections/<prompt|save|run>` `{"secs": [...], "text"}`、`DELETE /api/papers/<id>/brief`、`POST /api/translate` `{"q"}`（划句翻译）
+  - 学期：`GET|POST /api/terms`、`PUT|DELETE /api/terms/<id>`；`PUT /api/courses/<id>` `{"term": 学期ID 或 null}`
+  - 总结导出 PDF：`POST /api/print` `{"decks": [...], "paper": "A4|A3", "orient": "portrait|landscape", "density": "normal|compact", "color", "intro"}` → `{"id"}`，再 `GET /api/print/<id>` 下载（用本机的 Edge / Chrome 打印）
+  - 手机：`GET|POST /api/phone`、`POST /api/phone/code`、`POST /api/phone/name`（改这台电脑在 Tailscale 里的名字）、`DELETE /api/phone/devices/<id>`，只能在这台电脑上调用。手机走单独的端口（8771 起），配对过的才能访问；登记的手机存在设置文件旁边的 `phone.local.json`（只存哈希）。手机同步用 `GET /api/sync`（每份内容的版本和大小）；`PUT /api/decks/<id>/marks/<页>` 带上 `base`（改之前的这一页）时，会和别的设备改过的内容合并；`GET /api/dict/mini` 是离线小词典（`python -m kejian dict <ecdict.csv>` 生成）
