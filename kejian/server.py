@@ -16,6 +16,7 @@ import ipaddress
 import json
 import mimetypes
 import os
+import re
 import socket
 import socketserver
 import subprocess
@@ -26,7 +27,7 @@ import urllib.parse
 import webbrowser
 from pathlib import Path
 
-from . import api, backup, config, library, trash
+from . import api, backup, config, library, phone, printer, trash
 from .api import MAX_UPLOAD, ApiError  # noqa: F401  (旧代码和测试从这里导入)
 
 _parse_pages = api.parse_pages           # __main__.py 用
@@ -111,17 +112,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_header("Content-Type", r.ctype)
                 self.send_header("Content-Length", str(size))
                 self.send_header("Content-Disposition",
-                                 f"attachment; filename=\"lecta.zip\"; filename*=UTF-8''{urllib.parse.quote(r.name)}")
+                                 f"{'inline' if r.inline else 'attachment'}; filename=\"lecta{Path(r.name).suffix}\"; filename*=UTF-8''{urllib.parse.quote(r.name)}")
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 with open(r.path, "rb") as f:
                     while chunk := f.read(CHUNK):
                         self.wfile.write(chunk)
             finally:
-                try:
-                    os.unlink(r.path)
-                except OSError:
-                    pass
+                if not r.keep:
+                    try:
+                        os.unlink(r.path)
+                    except OSError:
+                        pass
             return
         if isinstance(r, tuple):
             return self._json(r[0], r[1])
@@ -129,7 +131,57 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ 安全
     def _client_local(self) -> bool:
-        return _is_loopback(self.client_address[0])
+        # 手机端口上的请求一律不算本机：tailscale serve 转发来的也是 127.0.0.1
+        return not self.server.phone and _is_loopback(self.client_address[0])
+
+    def _cookie(self, name: str) -> str:
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == name:
+                return v
+        return ""
+
+    def _phone_gate(self, method, path, qs) -> bool:
+        """手机端口：没配对的只能看到配对页和图标。返回 True 表示已经回复完了。"""
+        https = self.headers.get("X-Forwarded-Proto") == "https"
+        token = self._cookie(phone.COOKIE)
+        get = method in ("GET", "HEAD")
+        if path == "/manifest.webmanifest" and get:
+            body = json.dumps(phone.manifest(token), ensure_ascii=False).encode("utf-8")
+            self._send(200, body, "application/manifest+json; charset=utf-8", {"Cache-Control": "no-store"})
+            return True
+        if path.startswith("/icons/") and get:
+            self._static(config.WEB_DIR, path.lstrip("/"))
+            return True
+        if path == "/api/phone/pair" and method == "POST":
+            n = api.Req(self, "POST", {}).length(10_000, allow_empty=True)
+            try:
+                body = json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                body = {}
+            time.sleep(0.3)
+            new = phone.pair(body.get("code"), str(body.get("name") or ""))
+            self._json({"ok": True}, headers={"Set-Cookie": phone.cookie(new, https)})
+            return True
+        app = (qs.get("app") or [""])[0]
+        if app and get and path == "/":                # 从主屏幕第一次打开：把地址里的令牌换成 Cookie
+            head = {"Location": "/", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+            if phone.device_of(app):
+                head["Set-Cookie"] = phone.cookie(app, https)
+            self._send(302, b"", "text/plain", head)
+            return True
+        if not phone.device_of(token):
+            if path.startswith("/api/") or not get:
+                raise ApiError(401, "这台手机还没有配对，或者已经在电脑上移除")
+            code, to = (qs.get("c") or [""])[0], (qs.get("to") or ["/"])[0]
+            self._send(200 if path == "/pair" else 401, phone.pair_page(code, to).encode("utf-8"), "text/html; charset=utf-8",
+                       {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+            return True
+        if path == "/pair":                             # 已经配对过，又扫了一次码：直接去要看的地方
+            to = (qs.get("to") or ["/"])[0]
+            self._send(302, b"", "text/plain", {"Location": urllib.parse.quote(to, safe="/#?=&%:") if re.match(r"^/(?![/\\\\])", to) else "/", "Cache-Control": "no-store"})
+            return True
+        return False
 
     def _check_write_origin(self):
         """拒绝其它网站（包括本机其它端口上的网页）发来的写请求（防 CSRF）。
@@ -150,11 +202,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pin = config.load_settings().get("remote_pin") or ""
         if not pin:
             return True
-        cookies = {}
-        for part in (self.headers.get("Cookie") or "").split(";"):
-            k, _, v = part.strip().partition("=")
-            cookies[k] = v
-        return hmac.compare_digest(cookies.get(AUTH_COOKIE, ""), _auth_token(pin))
+        return hmac.compare_digest(self._cookie(AUTH_COOKIE), _auth_token(pin))
 
     def _login(self):
         """POST /api/auth {"pin": "…"}：口令对了发 Cookie。同一 IP 10 分钟内错 5 次就暂时锁住。"""
@@ -186,14 +234,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise ApiError(403, "forbidden host")
             if method not in ("GET", "HEAD"):
                 self._check_write_origin()
-            if path == "/api/auth" and method == "POST":
+            if self.server.phone:
+                if self._phone_gate(method, path, qs):
+                    return
+            elif path == "/api/auth" and method == "POST":
                 return self._login()
-            if not self._authorized():
+            elif not self._authorized():
                 if path.startswith("/api/"):
                     raise ApiError(401, "需要先输入远程访问口令")
                 return self._send(401, LOGIN_PAGE.encode("utf-8"), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
             if path.startswith("/api/"):
-                req = api.Req(self, "GET" if method == "HEAD" else method, qs, local=self._client_local())
+                req = api.Req(self, "GET" if method == "HEAD" else method, qs, local=self._client_local(), phone=self.server.phone)
                 return self._result(api.dispatch(req, path[5:]))
             if method not in ("GET", "HEAD"):
                 raise ApiError(405, "method not allowed")
@@ -201,6 +252,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._static(config.LIBRARY, path[len("/library/"):])
             if path.startswith("/examples/"):
                 return self._static(config.EXAMPLES, path[len("/examples/"):])
+            if path.startswith("/print/"):
+                return self._send(200, printer.page_html(path[7:]).encode("utf-8"), "text/html; charset=utf-8", {"Cache-Control": "no-store"})
+            if path == "/manifest.webmanifest":
+                return self._send(200, json.dumps(phone.manifest(None), ensure_ascii=False).encode("utf-8"),
+                                  "application/manifest+json; charset=utf-8", {"Cache-Control": "no-cache"})
+            if path == "/sw.js":
+                return self._send(200, _service_worker(), "application/javascript; charset=utf-8", {"Cache-Control": "no-cache"})
             if path in ("/", "/index.html") or path.startswith(SPA_PREFIXES):
                 return self._static(config.WEB_DIR, "index.html")
             return self._static(config.WEB_DIR, path.lstrip("/"))
@@ -293,6 +351,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 left -= len(chunk)
 
 
+def _service_worker() -> bytes:
+    """sw.js 里填上界面文件清单和它们的版本：任何一个文件改了，手机就会整套更新，不会新旧混用。"""
+    files = sorted(p for p in config.WEB_DIR.rglob("*") if p.is_file() and p.suffix in (".js", ".css", ".html", ".png", ".woff2")
+                   and p.name not in ("sw.js", "print.html", "print.css", "print.js"))
+    ver = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}{p.stat().st_size}" for p in files + [config.WEB_DIR / "sw.js"]).encode()).hexdigest()[:12]
+    names = ["/" + p.relative_to(config.WEB_DIR).as_posix() for p in files]
+    src = (config.WEB_DIR / "sw.js").read_text(encoding="utf-8")
+    return src.replace("'__VERSION__'", json.dumps(ver)).replace("['__FILES__']", json.dumps(names)).encode("utf-8")
+
+
 def _gzipped(path: Path, etag: str) -> bytes:
     key = (str(path), etag)
     with _gz_lock:
@@ -331,6 +399,8 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     allow_reuse_address = False
     # 前端是 20 多个 ES 模块，浏览器会同时发很多请求；默认排队上限 5，Windows 上超出就直接拒绝连接
     request_queue_size = 128
+    phone = False        # 手机端口：只认配对过的手机（见 phone.py）
+    main_port = None
     allowed_nets = None  # None = 不限来源 IP；否则只接受这些网段
 
     def verify_request(self, request, client_address):
@@ -443,6 +513,9 @@ def serve(port: int = 8770, open_browser: bool = True, host: str = "127.0.0.1"):
         print("其它设备可以打开：" + "  ".join(f"http://{ip}:{p}/" for ip in addrs))
         print("其它设备需要输入远程访问口令。" if pin else
               "注意：没有设置远程访问口令，能连上这个地址的人都能查看和修改课件库。")
+    phone.attach(Server, Handler, p)
+    if phone.running():
+        print(f"手机访问已打开（端口 {phone.running()}），只有配对过的手机能用")
     _housekeeping()
     print("按 Ctrl+C 退出")
     if open_browser:

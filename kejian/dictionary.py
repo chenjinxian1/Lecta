@@ -1,8 +1,12 @@
-"""划词查词：通过有道词典查中文释义与英式音标（浏览器直接请求会被跨域拦截，所以由本地服务转发）。"""
+"""划词查词：通过有道词典查中文释义与英式音标（浏览器直接请求会被跨域拦截，所以由本地服务转发）。
+另有一份离线小词典（library/_dict.json），手机没网时用：从开源词典 ECDICT 里挑出课件里出现过的词和常用词。"""
+import csv
 import json
 import re
 import urllib.parse
 import urllib.request
+
+from . import library
 
 _UA = {"User-Agent": "Mozilla/5.0"}
 _cache: dict[str, dict] = {}
@@ -133,3 +137,49 @@ def translate(q: str) -> dict:
             _tcache[q] = res
             return res
     raise RuntimeError("翻译服务暂时连不上，请检查网络")
+
+
+# ---------------------------------------------------------------- 离线小词典
+_IPA = str.maketrans({"'": "ˈ", ",": "ˌ", ":": "ː", "ә": "ə", ".": ""})      # ECDICT 的音标用了相近的普通字符
+COMMON = 15000            # 词频排在前面这么多的词，课件里没出现过也收
+
+
+def _mini_file():
+    return library.LIBRARY / "_dict.json"
+
+
+def mini() -> dict:
+    return library._read(_mini_file(), {})
+
+
+def course_words() -> set[str]:
+    """课件、论文的原文和单词本里出现过的英文词（小写）。"""
+    out = set()
+    for d in library.LIBRARY.iterdir():
+        for x in library._read(d / "words.json", []) if (d / "words.json").is_file() else []:
+            out.update(w.lower() for w in re.findall(r"[A-Za-z][A-Za-z'-]+", json.dumps(x)))
+    for v in library._read(library.LIBRARY / "_vocab.json", {}).get("words", []):
+        out.add(str(v.get("w") or "").lower())
+    return out
+
+
+def build_mini(csv_file) -> dict:
+    """从 ECDICT 的 ecdict.csv 做一份小词典。返回 {"words": 收了几个词, "bytes": 大小}。"""
+    want, out = course_words(), {}
+
+    def rank(r):
+        n = [int(r[k]) for k in ("bnc", "frq") if (r.get(k) or "").isdigit() and int(r[k])]
+        return min(n) if n else 10 ** 9
+
+    with open(csv_file, encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            w, zh = (r.get("word") or "").strip(), (r.get("translation") or "").strip()
+            if not w or not zh or (w.lower() not in want and rank(r) > COMMON):
+                continue
+            lines = [x.strip() for x in zh.replace("\\n", "\n").split("\n") if x.strip() and not x.startswith("[网络]")]
+            if lines and (w.lower() not in out or w == w.lower()):
+                out[w.lower()] = [(r.get("phonetic") or "").strip().translate(_IPA), [x[:90] for x in lines[:4]]]
+    if not out:
+        raise ValueError("这个文件里没有找到词条。需要 ECDICT 的 ecdict.csv")
+    library._write(_mini_file(), out)
+    return {"words": len(out), "bytes": _mini_file().stat().st_size}

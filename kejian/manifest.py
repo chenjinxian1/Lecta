@@ -6,9 +6,10 @@
   export_vocab()      单词本（Markdown 表格）
   check()             自检：找出坏掉的引用（课件被删、课程不存在等）
 """
+import os
 import time
 
-from . import config, guide, library, papers, qa, quiz, userdata
+from . import config, guide, library, papers, progress, qa, quiz, userdata
 
 SCHEMA_VERSION = 2
 
@@ -40,6 +41,7 @@ def manifest() -> dict:
         "language": config.load_settings().get("language", "zh"),
         "generated": time.time(),
         "library": str(library.LIBRARY),
+        "terms": userdata.list_terms(),
         "courses": out,
         "unassigned": {"decks": [deck_brief(d) for d in decks if d.get("course") not in known],
                        "quizzes": [quiz_brief(z) for z in quizzes if z.get("course") not in known]},
@@ -49,6 +51,33 @@ def manifest() -> dict:
                    | {"authors": p["meta"].get("authors", [])[:6], "year": p["meta"].get("year", ""), "note": p["note"][:300]}
                    for p in papers.list_papers()],
     }
+
+
+def versions() -> dict:
+    """每份课件 / 论文 / 题目的 {v: 文字版本, img: 图片版本, size: 要下载的字节数}。只看文件时间和大小，不读内容。"""
+    def stamp(files):
+        n = size = 0
+        for f in files:
+            st = f.stat()
+            n, size = (n * 31 + st.st_mtime_ns + st.st_size) % (1 << 52), size + st.st_size
+        return n, size
+
+    def folder(d):
+        text = sorted((f for f in os.scandir(d) if f.name.endswith(".json") and f.is_file()), key=lambda f: f.name)
+        img = [f for sub in ("pages", "thumbs", "figs") if (d / sub).is_dir()
+               for f in sorted(os.scandir(d / sub), key=lambda f: f.name) if f.is_file()]
+        v, a = stamp(text)
+        i, b = stamp(img)
+        return {"v": v, "img": i, "size": a + b}
+
+    items = {}
+    for d in [*library.list_decks(), *papers.list_papers()]:
+        if not d.get("example"):
+            items[d["id"]] = folder(library.deck_dir(d["id"]))
+    for z in quiz.list_quizzes():
+        v, size = stamp(p for p in (quiz.quiz_path(z["id"]), progress.path(z["id"])) if p.is_file())
+        items[z["id"]] = {"v": v, "img": 0, "size": size}
+    return {"items": items}
 
 
 def _rel(d) -> str:

@@ -4,6 +4,8 @@ import { L, pl } from '../core/i18n.js';
 import { APP } from '../core/prefs.js';
 import { $, $$, esc, icon, pad2, pad3, store } from '../core/util.js';
 import { COURSE_JOBS, batchQuizDialog, bindCourseJobBars, collectTerms, copyText, courseGenDialog, courseJobBar, plannerDialog, studioDialog, trackCourseJob } from '../features/ai-tasks.js';
+import { printDialog } from '../features/print-dialog.js';
+import { byTerm, termDialog, termHTML, termOptions, wireTerms } from '../features/terms.js';
 import { isDue, loadVocab } from '../features/vocab-data.js';
 import { cleanup, pageBar, refreshNav, setCleanup, sideFromManifest, sideRefresh, wireBar } from '../router.js';
 import { PL, importPaper } from './papers.js';
@@ -40,6 +42,8 @@ function pushRecent(id) {
   r.unshift({ id, at: Date.now() });
   store.set('recent', r.slice(0, 12));
 }
+// 手机列表里：上次读到哪
+const readAt = d => { const at = store.get('page.' + d.id, 0); return at ? `<span class="rd">${at === 'intro' ? L('读到导读', 'At overview') : at === 'summary' ? L('读到总结', 'At summary') : L(`读到第 ${at} 页`, `At p. ${at}`)}</span>` : ''; };
 function deckCard(d) {
   const pct = d.pages ? Math.round(d.noted / d.pages * 100) : 0;
   const href = `#/deck/${encodeURIComponent(d.id)}`;
@@ -50,8 +54,8 @@ function deckCard(d) {
     ${d.example ? '' : `<button class="ibtn menu" data-dmenu="${esc(d.id)}" title="${L('课件设置', 'Deck settings')}">${icon('dots')}</button>`}
     <div class="body">
       <h3><a href="${href}">${esc(d.title)}</a></h3>
-      <div class="meta">${d.example ? `<span class="badge">${L('示例', 'Sample')}</span>` : ''}<span>${L(`${d.pages} 页`, `${d.pages} pages`)}</span>
-        <span class="meter" title="${L('已有讲解', 'Notes')} ${d.noted}/${d.pages}"><i style="width:${pct}%"></i></span><span>${L('讲解', 'Notes')} ${d.noted}/${d.pages}</span>
+      <div class="meta ${pct === 100 ? 'full' : ''}">${d.example ? `<span class="badge">${L('示例', 'Sample')}</span>` : ''}<span>${L(`${d.pages} 页`, `${d.pages} pages`)}</span>${readAt(d)}
+        <span class="meter" title="${L('已有讲解', 'Notes')} ${d.noted}/${d.pages}"><i style="width:${pct}%"></i></span><span class="np">${L('讲解', 'Notes')} ${d.noted}/${d.pages}</span>
         ${d.marks ? `<span class="mk" title="${L(`${d.marks} 页有标注`, `${d.marks} annotated pages`)}">${icon('edit')}${d.marks}</span>` : ''}</div>
     </div></article>`;
 }
@@ -106,9 +110,11 @@ async function renderHome() {
 const notePct = ds => { const p = ds.reduce((a, d) => a + (d.pages || 0), 0); return p ? Math.round(ds.reduce((a, d) => a + (d.noted || 0), 0) / p * 100) : 0; };
 // 把文件拖到某门课（卡片或课程页）上，就导入到那门课
 function dropToCourse(node, course) {
-  node.addEventListener('dragover', e => { e.preventDefault(); node.classList.add('over'); });
+  const files = e => e.dataTransfer.types.includes('Files');      // 拖的是课程卡片（归学期）就不管
+  node.addEventListener('dragover', e => { if (!files(e)) return; e.preventDefault(); node.classList.add('over'); });
   node.addEventListener('dragleave', e => { if (!node.contains(e.relatedTarget)) node.classList.remove('over'); });
   node.addEventListener('drop', e => {
+    if (!files(e)) return;
     e.preventDefault(); e.stopPropagation(); node.classList.remove('over');
     [...e.dataTransfer.files].forEach(f => startImport(f, course || null));
   });
@@ -124,7 +130,7 @@ function renderOverview(el, m, groups, words) {
   const card = g => {
     const ds = g.decks.slice().sort(byChapter), nW = g.loose ? 0 : words.filter(v => v.course === g.id).length, pct = notePct(ds);
     const thumbs = ds.slice(0, 3).map(d => `<img src="${d.base}thumbs/001.jpg" alt="" loading="lazy" width="320" height="180">`).join('');
-    return `<a class="ccard" href="#/course/${encodeURIComponent(g.id)}" data-course="${esc(g.key)}" style="--cc:${esc(g.color)}">
+    return `<a class="ccard" href="#/course/${encodeURIComponent(g.id)}" data-course="${esc(g.key)}" ${g.loose ? '' : `data-cid="${esc(g.id)}"`} style="--cc:${esc(g.color)}">
       <div class="cc-cover ${thumbs ? '' : 'none'}">${thumbs || `<span>${esc((g.code || g.name).slice(0, 4))}</span>`}</div>
       <div class="cc-body">
         <div class="cc-t"><i></i><b>${esc(g.name)}</b>${g.code ? `<small>${esc(g.code)}</small>` : ''}</div>
@@ -132,10 +138,12 @@ function renderOverview(el, m, groups, words) {
         ${ds.length ? `<div class="cc-prog"><span class="meter"><i style="width:${pct}%"></i></span><small>${L('讲解', 'Notes')} ${pct}%</small></div>` : ''}
       </div></a>`;
   };
+  const add = `<button class="ccard add" id="addCourse"><span class="big">${icon('plus')}</span><b>${L('新建课程', 'New course')}</b><small>${L('之后把课件拖到课程卡片上就能导入', 'Then drop slides onto a course card to import them')}</small></button>`;
   el.innerHTML = `
     <div class="lib-head">
       <div><h1>${L('我的课程', 'My courses')}</h1><p>${real.length ? L(`${m.courses.length} 门课 · ${nDecks} 份课件 · ${nQuiz} 套题`, `${pl(m.courses.length, 'course')} · ${pl(nDecks, 'deck')} · ${pl(nQuiz, 'quiz', 'quizzes')}`) : L('按课程整理课件、讲解、题库和生词。', 'Slides, notes, quizzes and words, organised by course.')}</p></div>
       <div class="row"><button class="btn" id="pkgBtn" title="${L('导入同学发来的 .lecta.zip 资源包（课件、讲解、题库）', 'Import a .lecta.zip package from a classmate (slides, notes, quizzes)')}">${icon('upload')}${L('导入资源包', 'Import package')}</button>
+        <button class="btn" id="newTerm">${icon('folder')}${L('新建学期', 'New semester')}</button>
         <button class="btn primary" id="newCourse">${icon('plus')}${L('新建课程', 'New course')}</button></div>
     </div>
     ${recent.length || due ? `<section class="h-sec"><h2>${L('继续学习', 'Pick up where you left off')}</h2><div class="recent">
@@ -146,11 +154,13 @@ function renderOverview(el, m, groups, words) {
           <span class="meter"><i style="width:${Math.round(pg / (d.pages || 1) * 100)}%"></i></span></span></a>`; }).join('')}
       ${due ? `<a class="rcard rc-words" href="#/vocab/review"><span class="rc-icon">${icon('cards')}</span><span class="rc-body"><b>${L(`${due} 个单词待复习`, `${pl(due, 'word')} due`)}</b><small>${L('点这里开始今天的复习', 'Start today’s review')}</small></span></a>` : ''}
     </div></section>` : ''}
-    <section class="h-sec"><h2>${L('课程', 'Courses')}</h2>
-      <div class="cgrid">${real.map(card).join('')}
-        <button class="ccard add" id="addCourse"><span class="big">${icon('plus')}</span><b>${L('新建课程', 'New course')}</b><small>${L('之后把课件拖到课程卡片上就能导入', 'Then drop slides onto a course card to import them')}</small></button></div>
+    <section class="h-sec terms"><h2>${m.terms?.length ? L('学期', 'Semesters') : L('课程', 'Courses')}</h2>
+      ${m.terms?.length ? byTerm(m.terms, real).map(t => termHTML(t, m.terms, card, t.current ? add : '')).join('') + (m.terms.some(t => t.current) ? '' : `<div class="cgrid">${add}</div>`)
+        : `<div class="cgrid">${real.map(card).join('')}${add}</div>`}
     </section>`;
   $('#newCourse').onclick = $('#addCourse').onclick = () => courseDialog();
+  $('#newTerm').onclick = () => termDialog(null, renderHome, m.terms || []);
+  wireTerms(el, m.terms || [], renderHome);
   $('#pkgBtn').onclick = () => $('#pkgFile').click();
   $$('.ccard[data-course]', el).forEach(c => dropToCourse(c, c.dataset.course));
   m.courses.forEach(c => { if (c.job && !COURSE_JOBS.has(c.id)) trackCourseJob(c.id, c.job); });
@@ -180,6 +190,7 @@ function renderCoursePage(el, m, g, words) {
             <div class="menu-pop" id="cpMenu" hidden>
               ${ds.some(d => !d.example) ? `<button data-genall="${esc(g.id)}">${icon('book')}<span>${L('一键生成讲解', 'Write all notes')}<small>${L('为这门课所有课件写 AI 讲解', 'AI notes for every deck')}</small></span></button>
                 <button data-plan="${esc(g.id)}">${icon('cards')}<span>${L('按课程计划排序', 'Order by planner')}<small>${L('AI 给课件排顺序、编号、起名', 'AI orders, numbers and names decks')}</small></span></button>` : ''}
+              ${ds.some(d => d.guide) ? `<button data-cprint="${esc(g.id)}">${icon('printer')}<span>${L('导出总结 PDF', 'Export summaries')}<small>${L('整门课合成一个 PDF，也可以自选', 'One PDF for the course, or pick decks')}</small></span></button>` : ''}
               <button data-cpack="${esc(g.id)}">${icon('download')}<span>${L('打包整门课', 'Pack course')}<small>${L('导出 .zip 发给同学', 'Export a .zip for classmates')}</small></span></button>
               <button data-cedit="${esc(g.id)}">${icon('edit')}<span>${L('课程设置', 'Course settings')}<small>${L('名称、代码、颜色，或删除', 'Name, code, colour, or delete')}</small></span></button>
             </div></div>`}
@@ -223,6 +234,7 @@ function renderCoursePage(el, m, g, words) {
   $$('[data-squiz]', el).forEach(b => b.onclick = () => studioDialog('quiz', ds, ds.filter(d => d.noted).map(d => d.id), g.loose ? null : g.id));
   $$('[data-cedit]', el).forEach(b => b.onclick = () => courseDialog(m.courses.find(c => c.id === b.dataset.cedit)));
   $$('[data-cpack]', el).forEach(b => b.onclick = () => packDialog({ course: g.id, title: g.name }));
+  $$('[data-cprint]', el).forEach(b => b.onclick = () => printDialog({ course: g.id }));
   $$('[data-plan]', el).forEach(b => b.onclick = () => plannerDialog(m.courses.find(c => c.id === b.dataset.plan)));
   $$('[data-genall]', el).forEach(b => b.onclick = () => courseGenDialog(m.courses.find(c => c.id === b.dataset.genall)));
   $$('.menu-pop button', el).forEach(b => b.addEventListener('click', () => { $('#cpMenu').hidden = true; }));
@@ -276,6 +288,7 @@ function renderBulkBar() {
       <option value="__">${L('移动到…', 'Move to…')}</option>${courseOptions(courses, '__none__')}</select>
     <button class="btn sm" id="bkGen" ${decks.length ? '' : 'disabled'} title="${L('为选中的课件生成 AI 讲解', 'Write AI notes for the selected decks')}">${icon('book')}${L('生成讲解', 'Write notes')}</button>
     <button class="btn sm" id="bkQuiz" ${decks.length ? '' : 'disabled'} title="${L('每份课件各出一套题', 'One quiz for each selected deck')}">${icon('spark')}${L('每份出一套题', 'A quiz per deck')}</button>
+    <button class="btn sm" id="bkPrint" ${decks.some(d => d.guide) ? '' : 'disabled'} title="${L('把选中课件的总结合成一个 PDF', 'Put the selected summaries in one PDF')}">${icon('printer')}${L('导出总结', 'Summaries')}</button>
     <button class="btn sm" id="bkPack" ${n ? '' : 'disabled'} title="${L('把选中的打包成 .lecta.zip 发给同学', 'Pack the selection into a .lecta.zip to share')}">${icon('download')}${L('打包', 'Pack')}</button>
     <button class="btn sm danger ghost" id="bkDel" ${n ? '' : 'disabled'}>${icon('trash')}${L('删除', 'Delete')}</button>
     <button class="btn sm ghost" id="bkDone">${L('完成', 'Done')}</button>`;
@@ -283,6 +296,7 @@ function renderBulkBar() {
   $('#bkMove', bar).onchange = e => { const v = e.target.value; e.target.value = '__'; if (v !== '__') bulkRun('move', v || null); };
   $('#bkDel', bar).onclick = () => bulkRun('delete');
   $('#bkPack', bar).onclick = () => packDialog({ decks: decks.map(d => d.id), quizzes: quizzes.map(z => z.id) });
+  $('#bkPrint', bar).onclick = () => printDialog({ decks: decks.map(d => d.id), course: decks[0]?.course || '' });
   $('#bkGen', bar).onclick = () => {
     const cs = [...new Set(decks.map(d => d.course || ''))];
     if (cs.length !== 1 || !cs[0]) return toast(L('一次请只选同一门课里的课件（未分类的课件先移到某门课）', 'Pick decks from one course at a time (move unsorted decks into a course first)'));
@@ -526,8 +540,11 @@ async function quizMenu(z, after) {
 }
 
 const SWATCHES = ['#0e5d6f', '#a63d2f', '#6b4fa0', '#2e7d4f', '#b8791f', '#3d5a99', '#8a5a44', '#4a463e'];
-function courseDialog(c) {
+async function courseDialog(c) {
   const dlg = $('#dlg');
+  let terms = [];
+  try { terms = (await api('terms')).terms; } catch {}
+  let term = c ? c.term || '' : terms.find(t => t.current)?.id || '';
   let color = c?.color || SWATCHES[0];
   dlg.innerHTML = `<form method="dialog">
     <div class="dlg-head"><h2>${c ? L('课程设置', 'Course settings') : L('新建课程', 'New course')}</h2><button class="ibtn" value="cancel" aria-label="${L('关闭', 'Close')}">${icon('x')}</button></div>
@@ -537,6 +554,7 @@ function courseDialog(c) {
         <label class="field"><span>${L('课程代码', 'Course code')}</span><input type="text" id="cCode" value="${esc(c?.code || '')}" placeholder="${L('例如', 'e.g.')} ECON101"></label>
         <div class="field"><span>${L('颜色', 'Colour')}</span><div class="swatches" id="cSw">${SWATCHES.map(s => `<button type="button" data-c="${s}" style="background:${s}" class="${s === color ? 'on' : ''}"></button>`).join('')}</div></div>
       </div>
+      <label class="field"><span>${L('学期', 'Semester')}</span><select id="cTerm">${termOptions(terms, term)}</select></label>
       <label class="field"><span>${L('备注', 'Note')}</span><input type="text" id="cDesc" value="${esc(c?.desc || '')}" placeholder="${L('教材、老师、考试时间…（可空）', 'Textbook, lecturer, exam date… (optional)')}"></label>
       ${c ? `<div class="note-box">${L('课程 ID', 'Course ID')}: <code>${esc(c.id)}</code>${L('（AI 导入课件时用', ' (AI uses')} <code>--course ${esc(c.id)}</code>${L('）', ' when importing)')}</div>` : ''}
     </div>
@@ -544,9 +562,16 @@ function courseDialog(c) {
       <button class="btn ghost" type="button" id="cPack">${icon('download')}${L('打包整门课', 'Pack course')}</button>` : ''}
       <span class="spacer"></span><button class="btn" value="cancel">${L('取消', 'Cancel')}</button><button class="btn primary" id="cSave">${c ? L('保存', 'Save') : L('创建', 'Create')}</button></div></form>`;
   $('#cSw').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#cSw button').forEach(x => x.classList.toggle('on', x === b)); };
+  $('#cTerm').onchange = async e => {
+    if (e.target.value === '__new') {
+      const t = await termDialog(null, null, terms);
+      if (t) { terms.forEach(x => { x.current = x.current && !t.current; }); terms.unshift(t); term = t.id; }
+      $('#cTerm').innerHTML = termOptions(terms, term);
+    } else term = e.target.value;
+  };
   $('#cSave').onclick = async e => {
     e.preventDefault();
-    const body = { name: $('#cName').value, code: $('#cCode').value, desc: $('#cDesc').value, color };
+    const body = { name: $('#cName').value, code: $('#cCode').value, desc: $('#cDesc').value, color, term: term || null };
     let saved;
     try { saved = await api(c ? 'courses/' + encodeURIComponent(c.id) : 'courses', { method: c ? 'PUT' : 'POST', json: body }); }
     catch (err) { return toast(err.message); }

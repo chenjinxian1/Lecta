@@ -9,7 +9,7 @@ const pad2 = n => String(n).padStart(2, '0');
 const icon = id => `<svg class="icon"><use href="#i-${id}"/></svg>`;
 const store = {
   get(k, d) { try { const v = localStorage.getItem('kj.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('kj.' + k, JSON.stringify(v)); } catch {} },
+  set(k, v) { try { localStorage.setItem('kj.' + k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 
 export { $, $$, esc, pad3, pad2, icon, store };

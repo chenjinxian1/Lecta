@@ -4,9 +4,11 @@ import { L, LANG } from '../core/i18n.js';
 import { $, $$, esc, icon } from '../core/util.js';
 import { copyText } from './ai-tasks.js';
 import { hidePop, lookup, placePop, pop, popToken, setPopToken, snapToWords } from './lookup.js';
-import { hlDots, qaAskAbout } from './qa.js';
+import { pAskAbout } from './paper-study.js';
+import { hlDots } from './qa.js';
 import { copyExport } from '../views/home.js';
-import { P, pPage, pReveal } from '../views/paper.js';
+import { P, pPages, pReveal, secAt, stripBox } from '../views/paper.js';
+import { flowMarks, flowSentence, flowWords, wordsOf } from './paper-flow.js';
 import { paperDialog } from '../views/papers.js';
 
 /* ---------- 论文上的高亮、批注、便签 ---------- */
@@ -28,15 +30,21 @@ function updatePCount() {
   $('#mcount') && ($('#mcount').textContent = c);
 }
 function pRenderMarks(n) {
-  const pg = pPage(n); if (!pg || !P.built.has(n)) return;
-  const page = P.paper.pages[n - 1], W = page.w, H = page.h, pad = 0.6, m = P.marks[n] || {};
-  $('.hl', pg).innerHTML = (m.hl || []).map(h => h.rects.map(([x0, y0, x1, y1]) =>
+  pPages(n).filter(pg => P.built.has(pg)).forEach(pg => renderMarksOn(pg, n));
+  flowMarks();
+}
+function renderMarksOn(pg, n) {
+  const page = P.paper.pages[n - 1], W = page.w, H = page.h, pad = 0.6, m = P.marks[n] || {}, box = stripBox(pg);
+  // 分段模式：只画落在这一条原文里的
+  const here = (x, y) => !box || (x >= box[0] - 2 && x <= box[2] + 2 && y >= box[1] - 2 && y <= box[3] + 2);
+  const rs = h => h.rects.filter(r => here((r[0] + r[2]) / 2, (r[1] + r[3]) / 2));
+  $('.hl', pg).innerHTML = (m.hl || []).map(h => rs(h).map(([x0, y0, x1, y1]) =>
     `<i class="c-${h.color}" data-hid="${esc(h.id)}" style="left:${(x0 - pad) / W * 100}%;top:${(y0 - pad) / H * 100}%;width:${(x1 - x0 + 2 * pad) / W * 100}%;height:${(y1 - y0 + 2 * pad) / H * 100}%"></i>`).join('')).join('');
   $('.pins', pg).innerHTML = (m.hl || []).map(h => {
-    const r = h.rects[h.rects.length - 1];
+    const r = h.rects[h.rects.length - 1]; if (!rs(h).includes(r)) return '';
     return `<button class="hlmark c-${h.color} ${h.note ? 'has' : ''}" data-hmark="${esc(h.id)}" style="left:${Math.min(r[2] + 1, W - 4) / W * 100}%;top:${r[1] / H * 100}%"
       ${h.note ? `data-tip="${esc(h.note.slice(0, 160))}"` : `title="${L('写批注', 'Add a comment')}"`}>${h.note ? icon('note') : ''}</button>`;
-  }).join('') + (m.pins || []).map(p => `<button class="pin c-${p.color}" data-pin="${esc(p.id)}" style="left:${p.x / W * 100}%;top:${p.y / H * 100}%" ${p.text ? `data-tip="${esc(p.text.slice(0, 160))}"` : ''}>${icon('note')}</button>`).join('');
+  }).join('') + (m.pins || []).filter(p => here(p.x, p.y)).map(p => `<button class="pin c-${p.color}" data-pin="${esc(p.id)}" style="left:${p.x / W * 100}%;top:${p.y / H * 100}%" ${p.text ? `data-tip="${esc(p.text.slice(0, 160))}"` : ''}>${icon('note')}</button>`).join('');
 }
 function setPinMode(on) {
   P.pinMode = on;
@@ -50,16 +58,16 @@ function pageXY(pg, e) {
 }
 function onPageClick(e) {
   const mk = e.target.closest('[data-hmark], [data-pin]');
-  if (mk) { e.stopPropagation(); const n = +mk.closest('.ppage').dataset.n; return mk.dataset.pin ? editPin(n, mk.dataset.pin, mk) : editHl(n, mk.dataset.hmark, mk); }
+  if (mk) { e.stopPropagation(); const n = +(mk.dataset.n || mk.closest('.ppage').dataset.n); return mk.dataset.pin ? editPin(n, mk.dataset.pin, mk) : editHl(n, mk.dataset.hmark, mk); }
   if (!P.pinMode) return;
-  const pg = e.target.closest('.ppage'); if (!pg) return;
-  const n = +pg.dataset.n, { x, y } = pageXY(pg, e);
+  const fw = e.target.closest('.fw'), w = fw && wordsOf(fw)[0], pg = fw || e.target.closest('.ppage'); if (!pg) return;
+  const { n, x, y } = w ? { n: w.n, x: (w.box[0] + w.box[2]) / 2, y: (w.box[1] + w.box[3]) / 2 } : { n: +pg.dataset.n, ...pageXY(pg, e) };
   const pin = { id: 'p' + Date.now().toString(36), x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text: '', color: 'yellow', at: Date.now() / 1000 };
   const m = pMarks(n); (m.pins = m.pins || []).push(pin);
   setPinMode(false);
   getSelection()?.removeAllRanges();
   pRenderMarks(n);
-  editPin(n, pin.id, $(`[data-pin="${pin.id}"]`, pg), true);
+  editPin(n, pin.id, $(`#pscroll [data-pin="${pin.id}"]`) || pg, true);
 }
 // 在论文上直接写批注的小窗（高亮批注和便签共用）
 function noteEditor({ title, quote, text, color, at, onText, onColor, onDelete, onDone }) {
@@ -99,11 +107,26 @@ function editPin(n, pid, anchor, fresh) {
 }
 function refreshPMarks() { if (P?.tab === 'pmarks') renderPMarks(); updatePCount(); }
 
-// 论文里的选区：换算成页面坐标的高亮矩形
-function pSelHighlight(range, pg) {
-  const n = +pg.dataset.n, ws = P.words[n - 1] || [];
-  const boxes = $$('.tl span', pg).filter(s => range.intersectsNode(s)).map(s => ws[+s.dataset.i]).filter(Boolean);
-  if (!boxes.length) return null;
+// 论文里的选区 → 高亮。一句话可能跨栏、跨页：同一页的合在一起，别的页放在 more 里
+function pSelHighlight(range) {
+  const parts = {};
+  if (P.flow) for (const w of flowWords(range)) {
+    const p = parts[w.n] = parts[w.n] || { page: w.n, text: '', boxes: [] };
+    if (w.text) p.text = (p.text + ' ' + w.text).trim().slice(0, 500);
+    p.boxes.push(w.box);
+  }
+  Object.values(parts).forEach(p => { p.rects = lineRects(p.boxes); delete p.boxes; });
+  $$('#pscroll .ppage').filter(pg => range.intersectsNode(pg)).forEach(pg => {
+    const n = +pg.dataset.n, ws = P.words[n - 1] || [], boxes = $$('.tl span', pg).filter(s => range.intersectsNode(s)).map(s => ws[+s.dataset.i]).filter(Boolean);
+    if (!boxes.length) return;
+    const p = parts[n] = parts[n] || { page: n, text: '', rects: [] };
+    p.text = (p.text + ' ' + pText(range, pg)).replace(/(\w)- (\w)/g, '$1$2').trim().slice(0, 500);
+    p.rects.push(...lineRects(boxes));
+  });
+  const list = Object.values(parts).sort((a, b) => a.page - b.page); if (!list.length) return null;
+  return { ...list[0], full: list.map(p => p.text).join(' ').slice(0, 3000), more: list.slice(1) };
+}
+function lineRects(boxes) {
   const rects = [];
   for (const [x0, y0, x1, y1] of boxes) {
     const last = rects[rects.length - 1], h = y1 - y0;
@@ -111,7 +134,7 @@ function pSelHighlight(range, pg) {
       last[1] = Math.min(last[1], y0); last[2] = Math.max(last[2], x1); last[3] = Math.max(last[3], y1);
     } else rects.push([x0, y0, x1, y1]);
   }
-  return { page: n, text: pText(range, pg).slice(0, 500), rects };
+  return rects;
 }
 function pText(range, pg) {
   return $$('.tl span', pg).filter(s => range.intersectsNode(s)).map(s => {
@@ -122,6 +145,7 @@ function pText(range, pg) {
 function pAddHighlight(hl, color, withNote) {
   const n = hl.page, h = { id: 'h' + Date.now().toString(36), text: hl.text, rects: hl.rects, color, note: '', at: Date.now() / 1000 };
   pMarks(n).hl.push(h);
+  (hl.more || []).forEach((m, i) => { pMarks(m.page).hl.push({ id: h.id + 'x' + i, text: m.text, rects: m.rects, color, note: '', at: h.at }); pSave(m.page); pRenderMarks(m.page); });
   pSave(n); getSelection()?.removeAllRanges(); hidePop(); pRenderMarks(n); refreshPMarks();
   if (withNote) { const mk = $(`[data-hmark="${h.id}"]`); if (mk) editHl(n, h.id, mk); }
   return h;
@@ -154,7 +178,7 @@ async function transPop(text, at, hl) {
   if (hl) $$('[data-hl]', pop).forEach(b => b.onclick = () => pAddHighlight(hl, b.dataset.hl));
   $('[data-t="copy"]', pop).onclick = async () => { await copyText(text); toast(L('已复制', 'Copied')); };
   if (hl) $('[data-t="note"]', pop).onclick = () => pAddHighlight(hl, 'yellow', true);
-  $('[data-t="ai"]', pop).onclick = () => qaAskAbout(text, hl?.page || P.cur);
+  $('[data-t="ai"]', pop).onclick = () => pAskAbout(text, P.mode === 'sec' ? P.sec : hl && secAt(hl.page, hl.rects[0][1] + 2));
   if (!zh) return;
   try {
     const r = await api('translate', { method: 'POST', json: { q: text } });
@@ -171,7 +195,8 @@ async function transPop(text, at, hl) {
 function paperSelection(sel, wordSpan, moved, detail) {
   if (P.pinMode) return;
   if (wordSpan && !moved && detail === 1 && (!sel || sel.isCollapsed)) {
-    const tn = wordSpan.firstChild, m = tn.data.match(/[A-Za-z][A-Za-z'’-]*[A-Za-z]|[A-Za-z]/);
+    if (wordSpan.dataset.figref) return;                       // “Fig. 3”：点了是去看图
+    const tn = wordSpan.firstChild, m = tn.data?.match(/[A-Za-z][A-Za-z'’-]*[A-Za-z]|[A-Za-z]/);
     if (!m) return;
     const r = document.createRange(); r.setStart(tn, m.index); r.setEnd(tn, m.index + m[0].length);
     sel.removeAllRanges(); sel.addRange(r);
@@ -179,15 +204,15 @@ function paperSelection(sel, wordSpan, moved, detail) {
   if (!sel || sel.isCollapsed) return;
   const range = sel.getRangeAt(0);
   const node = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
-  const pg = node?.closest('.ppage'); if (!pg) return;
+  const pg = node?.closest('.ppage'), fw = !pg && node?.closest('.flow'); if (!pg && !fw) return;
   snapToWords(sel);
-  const hl = pSelHighlight(range, pg);
+  const hl = pSelHighlight(range);
   const rect = range.getBoundingClientRect(), at = { x: rect.left, y: rect.bottom, top: rect.top };
-  const text = hl?.text || sel.toString().replace(/\s+/g, ' ').trim();
+  const text = hl?.full || sel.toString().replace(/\s+/g, ' ').trim();
   if (!text) return;
   const word = text.replace(/[‘’]/g, "'").replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '');
   if (word && /^[A-Za-z][A-Za-z'\- ]*$/.test(word) && word.split(' ').length <= 3 && word.length <= 40) {
-    P.lastCtx = { page: +pg.dataset.n, ctx: pSentence(pg, range) };
+    P.lastCtx = fw ? { page: hl?.page || P.cur, ctx: flowSentence(range) } : { page: +pg.dataset.n, ctx: pSentence(pg, range) };
     return lookup(word.replace(/'s$/i, ''), at, { hl });
   }
   transPop(text, at, hl);
@@ -233,7 +258,7 @@ function onPMarksClick(e) {
   if (b?.dataset.pm === 'delpin') { P.marks[n].pins = P.marks[n].pins.filter(p => p.id !== it.dataset.pid); pSave(n); pRenderMarks(n); return renderPMarks(); }
   if (e.target.closest('[data-jump]')) {
     const h = it.dataset.hid ? P.marks[n].hl.find(x => x.id === it.dataset.hid) : null, p = it.dataset.pid ? P.marks[n].pins.find(x => x.id === it.dataset.pid) : null;
-    pReveal(n, h ? h.rects[0][1] : p?.y);
+    pReveal(n, h ? (h.rects[0][1] + h.rects[0][3]) / 2 : p?.y, null, h ? (h.rects[0][0] + h.rects[0][2]) / 2 : p?.x);
     setTimeout(() => { const el = $(h ? `[data-hmark="${h.id}"]` : `[data-pin="${p?.id}"]`); if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); } }, 500);
   }
 }

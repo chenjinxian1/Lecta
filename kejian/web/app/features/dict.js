@@ -1,6 +1,7 @@
 /* 词典：查词、释义 */
 import { api } from '../core/api.js';
 import { LANG, forLang } from '../core/i18n.js';
+import { canOffline, isOffline } from '../core/offline.js';
 import { P } from '../views/paper.js';
 import { QZ, quizSrc } from '../views/quiz.js';
 import { R } from '../views/reader.js';
@@ -11,11 +12,21 @@ async function fetchDict(q) {
   const key = q.toLowerCase();
   if (dictCache.has(key)) { const c = dictCache.get(key); if (LANG === 'en') await ensureEnglish(c, q); return c; }
   let res = null;
+  if (canOffline() && (isOffline() || !navigator.onLine)) { res = await miniDict(q); if (res) return res; }       // 手机没连电脑：先查手机里的小词典
   try { res = await api('dict?q=' + encodeURIComponent(q)); } catch {}
+  if (canOffline() && (!res || res.error)) { const m = await miniDict(q); if (m) return m; }
   if (!res || res.error || (!res.zh?.length && !res.web?.length)) res = await fallbackDict(q);
   if (LANG === 'en') await ensureEnglish(res, q);
   dictCache.set(key, res);
   return res;
+}
+// 手机里的小词典（{词: [音标, [释义]]}）；查不到时试试词的原形
+let mini = null;
+async function miniDict(q) {
+  if (!mini) { try { mini = await api('dict/mini'); } catch { return null; } }
+  const k = q.toLowerCase().replace(/’/g, "'");
+  const hit = [k, k.replace(/'s$/, ''), k.replace(/ies$/, 'y'), k.replace(/(es|s)$/, ''), k.replace(/s$/, ''), k.replace(/(ed|ing)$/, ''), k.replace(/(ed|ing)$/, 'e'), k.replace(/(.)\1(ed|ing)$/, '$1'), k.replace(/ly$/, '')].find(x => Object.hasOwn(mini, x));
+  return hit ? { word: hit, uk: mini[hit][0], zh: mini[hit][1], web: [], en: [], offline: true } : null;
 }
 // 英文模式要英英释义：有道没给就再查一次 Free Dictionary
 async function ensureEnglish(res, q) {

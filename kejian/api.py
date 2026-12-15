@@ -12,8 +12,8 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from . import (ai, backup, config, dictionary, guide, jobs, library, manifest, manual, package, papers, planner, qa, quiz,
-               studio, trash, userdata)
+from . import (ai, backup, config, dictionary, guide, jobs, library, manifest, manual, package, paper_sections, papers, phone, planner, printer, qa,
+               quiz, studio, trash, userdata)
 
 MAX_UPLOAD = 400 * 1024 * 1024
 
@@ -30,9 +30,9 @@ class Text:
 
 
 class Download:
-    """把一个临时文件作为附件发出去，发完删除。"""
-    def __init__(self, path: str, name: str, ctype: str = "application/octet-stream"):
-        self.path, self.name, self.ctype = path, name, ctype
+    """把一个文件作为附件发出去；keep=False 时发完删除，inline=True 时在浏览器里直接打开。"""
+    def __init__(self, path: str, name: str, ctype: str = "application/octet-stream", keep: bool = False, inline: bool = False):
+        self.path, self.name, self.ctype, self.keep, self.inline = path, name, ctype, keep, inline
 
 
 OK = {"ok": True}
@@ -42,8 +42,8 @@ OK = {"ok": True}
 class Req:
     """一次 API 请求：读 JSON 正文、查询参数、请求头和上传的文件。"""
 
-    def __init__(self, handler, method: str, qs: dict, local: bool = True):
-        self.h, self.method, self.qs, self.local = handler, method, qs, local
+    def __init__(self, handler, method: str, qs: dict, local: bool = True, phone: bool = False):
+        self.h, self.method, self.qs, self.local, self.phone = handler, method, qs, local, phone
         self._body = None
 
     def header(self, name: str, default: str = "") -> str:
@@ -214,8 +214,10 @@ def deck_marks(req, deck_id):
 
 @route(("PUT", "DELETE"), "decks/{deck_id}/marks/{n:int}")
 def deck_page_marks(req, deck_id, n):
-    userdata.save_page_marks(deck_id, n, req.json() if req.method == "PUT" else None)
-    return OK
+    """PUT 里带 base（这台设备动手之前看到的这一页）时，和别的设备改过的内容合并。"""
+    b = req.json() if req.method == "PUT" else None
+    merge = bool(b) and "base" in b
+    return {"ok": True, "page": userdata.save_page_marks(deck_id, n, b, base=b["base"] if merge else None, merge=merge)}
 
 
 @route("GET", "decks/{deck_id}/export")
@@ -395,7 +397,13 @@ def backups_create(req):
 def qa_list(req, kind, item_id):
     if kind not in qa.KINDS:
         raise ApiError(404, "not found")
-    return {"threads": qa.load(kind, item_id)}
+    return {"threads": qa.load_for_paper(item_id) if kind == "paper" else qa.load(kind, item_id)}
+
+
+@route("PUT", "qa/paper/{item_id}/{thread}/note")
+def qa_note(req, item_id, thread):
+    """论文讲解里的一段补充：{"on": 收回 / 放回, "text", "title", "at": 挂在哪一块}。"""
+    return qa.update_note(item_id, thread, req.json())
 
 
 @route("DELETE", "qa/{kind}/{item_id}/{thread}")
@@ -414,20 +422,39 @@ def qa_action(req, kind, item_id, action):
         return qa.merge(kind, item_id, str(b.get("thread") or ""), b.get("turn"),
                         str(b.get("text") or ""), str(b.get("target") or ""))
     page, q, quote = b.get("page"), str(b.get("q") or ""), str(b.get("quote") or "")
-    thread = str(b["thread"]) if b.get("thread") else None
+    thread, sec = str(b["thread"]) if b.get("thread") else None, str(b.get("sec") or "")
+    if sec and kind == "paper":
+        page = page or paper_sections.find(item_id, sec)["page"]
     s = config.load_settings()
     lang = s.get("language", "zh")
     if action == "save":
         return qa.add(kind, item_id, page, q, str(b.get("text", "")), by=str(b.get("by") or "网页版 AI"),
-                      quote=quote, thread=thread, language=lang)
-    prompt = qa.build_prompt(kind, item_id, page, q, quote, thread, language=lang)
+                      quote=quote, thread=thread, language=lang, sec=sec)
+    prompt = qa.build_prompt(kind, item_id, page, q, quote, thread, language=lang, sec=sec)
     if action == "prompt":
         return {"prompt": prompt}
     if kind == "deck" and library.is_readonly(library.deck_dir(item_id)):
         raise ApiError(403, "示例课件是只读的")
     by = _by(s)
-    save = lambda text: qa.add(kind, item_id, page, q, text, by=by, quote=quote, thread=thread, language=lang)
+    save = lambda text: qa.add(kind, item_id, page, q, text, by=by, quote=quote, thread=thread, language=lang, sec=sec)
     return jobs.public(jobs.start_task("ask", prompt, save, label="AI 正在回答…", timeout=300))
+
+
+# ================================================================ 总结导出成 PDF
+@route("POST", "print")
+def print_make(req):
+    """{"decks": [...], "paper": "A4|A3", "orient": "portrait|landscape", "density": "normal|compact", "color": bool, "intro": bool}
+    → {"id", "name", "pages", "size"}，再 GET print/<id> 下载；本机没有 Edge / Chrome 时 → {"fallback": 打印页地址}。"""
+    b = req.json()
+    key = printer.prepare([str(x) for x in b.get("decks") or []], printer.options(b))
+    srv = req.h.server
+    return printer.render(key, f"http://127.0.0.1:{getattr(srv, 'main_port', None) or srv.server_address[1]}")
+
+
+@route("GET", "print/{key}")
+def print_get(req, key):
+    path, name = printer.get_file(key)
+    return Download(path, name, "application/pdf", keep=True, inline=req.q("inline") == "1")
 
 
 # ================================================================ 资源包、清单
@@ -461,6 +488,12 @@ def manifest_get(req):
     for c in m["courses"]:
         c["job"] = jobs.active_course(c["id"])     # 正在跑的“整门课一键生成”
     return m
+
+
+@route("GET", "sync")
+def sync_list(req):
+    """手机用：每份课件 / 论文 / 题目的版本和大小。和手机上存的一比，就知道哪些要补下、哪些要更新。"""
+    return {"at": time.time(), **manifest.versions()}
 
 
 # ================================================================ 论文库
@@ -535,6 +568,28 @@ def paper_figures(req, pid):
     """重新识别图表。"""
     papers.paper_dir(pid)
     return {"figs": papers.extract_figures(pid)}
+
+
+@route("GET", "papers/{pid}/sections")
+def paper_sections_get(req, pid):
+    """分段精读：各节的原文位置、段落和讲解。"""
+    return {**paper_sections.load(pid), "job": jobs.active_sections(pid)}
+
+
+@route("POST", "papers/{pid}/sections/{action}")
+def paper_sections_ai(req, pid, action):
+    """{"secs": [小节 id]}：prompt 取提示词；save（text）保存粘贴的回复；run 让 AI 逐节写（后台任务）。"""
+    b = req.json()
+    secs = [str(x) for x in b.get("secs") or []]
+    for x in secs:
+        paper_sections.find(pid, x)
+    if action == "prompt":
+        return {"prompt": paper_sections.prompt(pid, secs)}
+    if action == "save":
+        return paper_sections.save(pid, str(b.get("text") or ""), by=str(b.get("by") or "网页版 AI"), only=secs[0] if len(secs) == 1 else None)
+    if action == "run":
+        return jobs.public(jobs.start_sections(pid, secs, by=_by()))
+    raise ApiError(404, "not found")
 
 
 @route("DELETE", "papers/{pid}/brief")
@@ -650,7 +705,8 @@ def courses_list(req):
 @route("POST", "courses")
 def courses_add(req):
     b = req.json()
-    return userdata.add_course(str(b.get("name", "")), str(b.get("code", "")), str(b.get("color", "")), str(b.get("desc", "")))
+    return userdata.add_course(str(b.get("name", "")), str(b.get("code", "")), str(b.get("color", "")), str(b.get("desc", "")),
+                               term=b.get("term"))
 
 
 @route("PUT", "courses/{cid}")
@@ -663,6 +719,23 @@ def course_delete(req, cid):
     userdata.get_course(cid)
     userdata.delete_course(cid)
     return OK
+
+
+# ---- 学期：放课程的文件夹
+@route(("GET", "POST"), "terms")
+def terms_route(req):
+    if req.method == "GET":
+        return {"terms": userdata.list_terms()}
+    b = req.json()
+    return userdata.add_term(b.get("name"), b.get("current"))
+
+
+@route(("PUT", "DELETE"), "terms/{tid}")
+def term_route(req, tid):
+    if req.method == "DELETE":
+        userdata.delete_term(tid)
+        return OK
+    return userdata.update_term(tid, req.json())
 
 
 @route(("GET", "POST", "DELETE"), "courses/{cid}/planner")
@@ -847,7 +920,9 @@ def vocab_migrate(req):
 
 @route("POST", "vocab/{w}/review")
 def vocab_review(req, w):
-    return userdata.review_word(w, str(req.json().get("grade", "")))
+    b = req.json()
+    at = b.get("at")                          # 手机离线时复习的：按当时的时间排期
+    return userdata.review_word(w, str(b.get("grade", "")), float(at) if isinstance(at, (int, float)) else None)
 
 
 @route("PUT", "vocab/{w}")
@@ -872,27 +947,75 @@ def job_get(req, job_id):
     return jobs.public(job)
 
 
-def settings_public(s=None, local: bool = True) -> dict:
+def settings_public(s=None, local: bool = True, on_phone: bool = False) -> dict:
     out = config.public_settings(s)
     out["claude_cli"] = bool(ai.find_claude_cli())
+    out["phone"] = on_phone                   # 从手机端口来的：AI 设置只能在电脑上改
     out["local"] = local                       # 是否本机访问（远程访问口令只能在本机改）
     return out
 
 
 @route("GET", "settings")
 def settings_get(req):
-    return settings_public(local=req.local)
+    return settings_public(local=req.local, on_phone=req.phone)
 
 
 @route("PUT", "settings")
 def settings_put(req):
     b = req.json()
+    if req.phone and set(b) - {"language", "lang_chosen"}:
+        raise ApiError(403, "AI 设置请在电脑上改")
     patch = config.patch_from_request(b)
     if "remote_pin" in b:
         if not req.local:
             raise ApiError(403, "远程访问口令只能在这台电脑上修改")
         patch["remote_pin"] = str(b["remote_pin"] or "").strip()
-    return settings_public(config.save_settings(patch), local=req.local)
+    return settings_public(config.save_settings(patch), local=req.local, on_phone=req.phone)
+
+
+# ================================================================ 手机访问（只能在这台电脑上管理）
+def _only_here(req):
+    if not req.local:
+        raise ApiError(403, "请在电脑上操作")
+
+
+@route(("GET", "POST"), "phone")
+def phone_status(req):
+    _only_here(req)
+    if req.method == "POST":
+        phone.start() if req.json().get("on") else phone.stop()
+    return phone.status()
+
+
+@route("POST", "phone/code")
+def phone_code(req):
+    _only_here(req)
+    phone.start()
+    return phone.new_code()
+
+
+@route(("POST", "DELETE"), "phone/https")
+def phone_https(req):
+    _only_here(req)
+    if req.method == "DELETE":
+        phone.disable_https()
+        return OK
+    return phone.enable_https()
+
+
+@route("POST", "phone/name")
+def phone_name(req):
+    """改这台电脑在 Tailscale 里的名字（打开 HTTPS 前用：名字会进公开的证书记录）。"""
+    _only_here(req)
+    phone.rename(str(req.json().get("name") or ""))
+    return phone.status()
+
+
+@route("DELETE", "phone/devices/{dev}")
+def phone_device(req, dev):
+    _only_here(req)
+    phone.remove(dev)
+    return phone.status()
 
 
 @route("POST", "settings/test")
@@ -901,6 +1024,12 @@ def settings_test(req):
         return {"ok": True, "message": ai.test_connection(config.load_settings())}
     except ai.AIError as e:
         return {"ok": False, "message": str(e)}
+
+
+@route("GET", "dict/mini")
+def dict_mini(req):
+    """离线小词典 {词: [音标, 释义]}；没有做过就是空的。"""
+    return dictionary.mini()
 
 
 @route("GET", "dict")

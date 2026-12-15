@@ -1,7 +1,9 @@
 """用户数据：课程、单词本、课件标注、做题进度。全部是课件库里的普通 JSON 文件，人和 AI 都能直接读写。
 
 library/
-    _courses.json              {"courses": [{"id", "name", "code", "color", "desc", "created"}]}
+    _courses.json              {"courses": [{"id", "name", "code", "color", "desc", "created", "term"}],
+                                "terms": [{"id", "name", "created"}], "current_term": 学期ID或null}
+                               学期是放课程的文件夹（新的在前）；课程的 term 可空 = 未归学期
                                课件 / 题库属于哪门课，写在各自 deck.json / 题库 JSON 的 "course" 字段
     _vocab.json                {"words": [单词条目, ...]}，见 VOCAB_FIELDS
     _progress/<题库ID>.json     {"answers": {"<题号>": {"a": 选项下标, "at": 时间, "tries": 次数, "wrong": 答错次数}}}
@@ -52,13 +54,23 @@ def get_course(cid: str) -> dict:
 
 
 def _save_courses(courses: list[dict]):
-    library._write(_p("_courses.json"), {"courses": courses})
+    _save_book({**_book(), "courses": courses})
 
 
-def add_course(name: str, code: str = "", color: str = "", desc: str = "", cid: str = "") -> dict:
+def _book() -> dict:
+    return library._read(_p("_courses.json"), {})
+
+
+def _save_book(data: dict):
+    library._write(_p("_courses.json"), data)
+
+
+def add_course(name: str, code: str = "", color: str = "", desc: str = "", cid: str = "", term: str | None = None) -> dict:
+    """term 不给就不归学期；由界面决定要不要默认放进当前学期。"""
     name = (name or "").strip()[:80]
     if not name:
         raise ValueError("课程名称不能为空")
+    term = check_term(term)
     with library._lock:
         courses = list_courses()
         ids = {c["id"] for c in courses}
@@ -68,12 +80,15 @@ def add_course(name: str, code: str = "", color: str = "", desc: str = "", cid: 
             cid, i = f"{base}-{i}", i + 1
         c = {"id": cid, "name": name, "code": code.strip()[:30], "color": color or COLORS[len(courses) % len(COLORS)],
              "desc": desc.strip()[:500], "created": _now()}
+        if term:
+            c["term"] = term
         courses.append(c)
         _save_courses(courses)
         return c
 
 
 def update_course(cid: str, patch: dict) -> dict:
+    term = check_term(patch["term"]) if "term" in patch else None
     with library._lock:
         courses = list_courses()
         for c in courses:
@@ -83,6 +98,11 @@ def update_course(cid: str, patch: dict) -> dict:
                         c[k] = str(patch[k]).strip()[:500]
                 if not c["name"]:
                     raise ValueError("课程名称不能为空")
+                if "term" in patch:
+                    if term:
+                        c["term"] = term
+                    else:
+                        c.pop("term", None)
                 _save_courses(courses)
                 return c
     raise KeyError(cid)
@@ -112,6 +132,88 @@ def check_course(cid):
         return None
     get_course(cid)          # 不存在时抛 KeyError
     return cid
+
+
+# ================================================================ 学期（放课程的文件夹）
+def list_terms() -> list[dict]:
+    """学期列表，新的在前；当前学期带 current=True。"""
+    b = _book()
+    return [{**t, "current": t["id"] == b.get("current_term")} for t in b.get("terms", [])]
+
+
+def check_term(tid) -> str | None:
+    if tid in (None, ""):
+        return None
+    if not any(t["id"] == tid for t in list_terms()):
+        raise KeyError(tid)
+    return tid
+
+
+def _term_name(name, terms: list[dict], skip: str = "") -> str:
+    name = re.sub(r"\s+", " ", str(name or "")).strip()[:60]
+    if not name:
+        raise ValueError("学期名称不能为空")
+    if any(t["name"].lower() == name.lower() and t["id"] != skip for t in terms):
+        raise ValueError(f"已经有叫“{name}”的学期了")
+    return name
+
+
+def add_term(name: str, current: bool | None = None) -> dict:
+    """新建学期。第一个学期自动成为当前学期；current=True 时把它设为当前学期。"""
+    with library._lock:
+        b = _book()
+        terms = b.setdefault("terms", [])
+        name = _term_name(name, terms)
+        ids, base = {t["id"] for t in terms}, _slug(name)
+        base = "term" if base == "course" else base
+        tid, i = base, 2
+        while tid in ids:
+            tid, i = f"{base}-{i}", i + 1
+        t = {"id": tid, "name": name, "created": _now()}
+        terms.insert(0, t)
+        if current or (current is None and not b.get("current_term")):
+            b["current_term"] = tid
+        _save_book(b)
+        return {**t, "current": b.get("current_term") == tid}
+
+
+def update_term(tid: str, patch: dict) -> dict:
+    """patch：name 改名；current true/false 设为 / 取消当前学期；move -1 / 1 往前 / 往后挪一位。"""
+    with library._lock:
+        b = _book()
+        terms = b.get("terms", [])
+        i = next((k for k, t in enumerate(terms) if t["id"] == tid), None)
+        if i is None:
+            raise KeyError(tid)
+        if "name" in patch:
+            terms[i]["name"] = _term_name(patch["name"], terms, skip=tid)
+        if "current" in patch:
+            if patch["current"]:
+                b["current_term"] = tid
+            elif b.get("current_term") == tid:
+                b["current_term"] = None
+        if patch.get("move") in (-1, 1):
+            j = i + patch["move"]
+            if 0 <= j < len(terms):
+                terms[i], terms[j] = terms[j], terms[i]
+        _save_book(b)
+    return next(t for t in list_terms() if t["id"] == tid)
+
+
+def delete_term(tid: str):
+    """只删学期文件夹；里面的课程留下，变成“未归学期”。"""
+    with library._lock:
+        b = _book()
+        terms = b.get("terms", [])
+        if not any(t["id"] == tid for t in terms):
+            raise KeyError(tid)
+        b["terms"] = [t for t in terms if t["id"] != tid]
+        if b.get("current_term") == tid:
+            b["current_term"] = None
+        for c in b.get("courses", []):
+            if c.get("term") == tid:
+                c.pop("term")
+        _save_book(b)
 
 
 # ================================================================ 单词本
@@ -250,19 +352,26 @@ def bulk_words(action: str, ws: list[str], course: str | None = None) -> int:
     return len(hit)
 
 
-def review_word(w: str, grade: str) -> dict:
-    """grade: again（忘了）/ hard（模糊）/ good（认识）/ easy（太简单）。按 FSRS 排下次复习，并记进每日复习记录。"""
+def review_word(w: str, grade: str, at: float | None = None) -> dict:
+    """grade: again（忘了）/ hard（模糊）/ good（认识）/ easy（太简单）。按 FSRS 排下次复习，并记进每日复习记录。
+    at：什么时候复习的（手机离线时先记着，联网后补交）；超出最近 60 天或在将来的不认。"""
     if grade not in srs.GRADES:
         raise ValueError("grade 只能是 again / hard / good / easy")
+    now, sent = time.time(), at
+    at = min(now, at) if at and at > now - 60 * 86400 else now
     with library._lock:
         words = load_vocab()
         for v in words:
             if _key(v["w"]) != _key(w):
                 continue
+            last = float(srs.normalize(v.get("srs"))["last"] or 0)
+            if sent and abs(last - sent) < .001:          # 同一次复习交了两遍（第一遍的回应在路上丢了）
+                return with_preview(v)
+            at = max(at, last)
             was_new = srs.normalize(v.get("srs"))["state"] == "new"
-            v["srs"] = srs.schedule(v.get("srs"), grade)
+            v["srs"] = srs.schedule(v.get("srs"), grade, at)
             _save_vocab(words)
-            _log_review(was_new, grade)
+            _log_review(was_new, grade, at)
             return with_preview(v)
     raise KeyError(w)
 
@@ -284,9 +393,9 @@ def load_log() -> dict:
     return library._read(_p("_vocab_log.json"), {}).get("days", {})
 
 
-def _log_review(was_new: bool, grade: str):
+def _log_review(was_new: bool, grade: str, at: float | None = None):
     data = library._read(_p("_vocab_log.json"), {})
-    day = data.setdefault("days", {}).setdefault(_today(), {"n": 0, "new": 0, "again": 0})
+    day = data.setdefault("days", {}).setdefault(_today(at), {"n": 0, "new": 0, "again": 0})
     day["n"] += 1
     day["new"] += int(was_new)
     day["again"] += int(grade == "again")
@@ -331,10 +440,8 @@ def load_marks(deck_id: str) -> dict:
     return library._read(library.deck_dir(deck_id) / "marks.json", {})
 
 
-def save_page_marks(deck_id: str, page: int, data: dict | None):
-    d = library.deck_dir(deck_id)
-    if library.is_readonly(d):
-        raise PermissionError("示例课件是只读的")
+def _clean_page(data: dict | None) -> dict | None:
+    """整理一页的标注；什么都没有时返回 None。"""
     clean = None
     if data:
         hl = []
@@ -360,13 +467,50 @@ def save_page_marks(deck_id: str, page: int, data: dict | None):
             clean["pins"] = pins
         if not clean["star"] and not clean["note"].strip() and not hl and not pins:
             clean = None
+    return clean
+
+
+def merge_page(now: dict | None, base: dict | None, new: dict | None) -> dict | None:
+    """同一页在两台设备上都改过：按每一条标注合并。base 是发来修改的那台设备动手之前看到的样子。
+    只有一边改过的听那一边的；两边都改了同一条，听后交上来的；两边写了不同的页笔记，都留下。"""
+    now, base, new = now or {}, base or {}, new or {}
+    note, n0, n1 = new.get("note", ""), base.get("note", ""), now.get("note", "")
+    if note == n0:
+        note = n1
+    elif n1 != n0 and n1.strip() and n1.strip() not in note:
+        note = note + "\n" + n1 if note.strip() else n1
+    out = {"star": now.get("star", False) if new.get("star", False) == base.get("star", False) else new.get("star", False), "note": note}
+    for k in ("hl", "pins"):
+        was, mine = {x["id"]: x for x in base.get(k) or []}, {x["id"]: x for x in new.get(k) or []}
+        items, seen = [], set()
+        for x in now.get(k) or []:
+            i = x["id"]
+            seen.add(i)
+            if i in mine:
+                items.append(x if mine[i] == was.get(i) else mine[i])
+            elif i not in was or was[i] != x:          # 别的设备加的，或者这台删掉之后别的设备又改过
+                items.append(x)
+        items += [x for i, x in mine.items() if i not in seen and was.get(i) != x]
+        out[k] = items
+    return out
+
+
+def save_page_marks(deck_id: str, page: int, data: dict | None, base: dict | None = None, merge: bool = False) -> dict | None:
+    """保存一页的标注，返回存下来的样子。merge：和别的设备改过的内容合并（见 merge_page），否则整页替换。"""
+    d = library.deck_dir(deck_id)
+    if library.is_readonly(d):
+        raise PermissionError("示例课件是只读的")
+    clean = _clean_page(data)
     with library._lock:
         marks = library._read(d / "marks.json", {})
+        if merge:
+            clean = _clean_page(merge_page(_clean_page(marks.get(str(int(page)))), _clean_page(base), clean))
         if clean:
             marks[str(int(page))] = clean
         else:
             marks.pop(str(int(page)), None)
         library._write(d / "marks.json", marks)
+    return clean
 
 
 def marks_summary(deck_id: str) -> dict:

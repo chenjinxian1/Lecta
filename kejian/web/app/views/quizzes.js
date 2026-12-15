@@ -57,8 +57,9 @@ async function renderQuizzes() {
     <div class="qbank">${g.quizzes.map(z => {
       const st = z.stats, done = st.right + st.wrong, acc = done ? Math.round(st.right / done * 100) + '%' : '—';
       const href = `#/quiz/${encodeURIComponent(z.id)}`;
-      return `<article class="qb-card">
+      return `<article class="qb-card ${done ? '' : 'fresh'}">
         <div class="qb-top"><a href="${href}"><b>${esc(z.title)}</b></a><button class="ibtn" data-qmenu="${esc(z.id)}" title="${L('题库设置', 'Quiz settings')}">${icon('dots')}</button></div>
+        <small class="qb-line">${L(`${z.count} 题`, pl(z.count, 'question'))} · ${done ? L(`做了 ${done}`, `${done} done`) + (st.wrong ? ` · <span class="bad">${L(`错 ${st.wrong}`, `${st.wrong} wrong`)}</span>` : '') + ` · ${L('正确率', 'accuracy')} ${acc}` : L('还没做', 'not started')}</small>
         <div class="qb-chs">${z.chapters.map(c => `<span title="${esc(c.title)}">Ch.${esc(c.key)} ${esc(chTitle(c).replace(/^.*?·\s*/, ''))}</span>`).join('')}</div>
         <div class="qnums sm"><div><b class="ok">${st.right}</b><span>${L('答对', 'Right')}</span></div><div><b class="bad">${st.wrong}</b><span>${L('答错', 'Wrong')}</span></div>
           <div><b>${st.todo}</b><span>${L('未做', 'To do')}</span></div><div><b>${acc}</b><span>${L('正确率', 'Accuracy')}</span></div></div>

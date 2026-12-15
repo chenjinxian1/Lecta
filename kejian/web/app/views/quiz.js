@@ -65,7 +65,7 @@ async function openQuiz(id, n, f) {
   if (quiz.course) { try { cname = (await getCourses()).find(c => c.id === quiz.course)?.name || ''; } catch {} }
   await vocabReady;
   app.innerHTML = `
-    <header class="bar">${brandHTML()}${navHTML('quizzes')}
+    <header class="bar">${brandHTML()}${navHTML('quizzes')}<a class="mback" href="${quiz.course ? `#/course/${encodeURIComponent(quiz.course)}` : '#/quizzes'}" aria-label="${L('返回', 'Back')}">${icon('left')}</a>
       <div class="crumb"><span class="muted">/</span>${cname ? `<a href="#/course/${encodeURIComponent(quiz.course)}">${esc(cname)}</a><span class="muted">/</span>` : ''}<b title="${esc(quiz.title)}">${esc(quiz.title)}</b></div>
       <div class="progress"><i id="qbar"></i></div>
       <div class="tools">
@@ -88,6 +88,7 @@ async function openQuiz(id, n, f) {
         </div>
       </aside>
       <section class="qmain" id="qmain"></section>
+      <nav class="qbarm" aria-label="${L('题目', 'Questions')}"><button id="qmPrev" aria-label="${L('上一题', 'Previous')}">${icon('left')}</button><button id="qmNum"></button><button id="qmNext" aria-label="${L('下一题', 'Next')}">${icon('right')}</button></nav>
     </main>`;
   $('#themeBtn').onclick = toggleTheme;
   $('#langBtn').onclick = () => switchLang();
@@ -97,6 +98,9 @@ async function openQuiz(id, n, f) {
     zhBtn.setAttribute('aria-pressed', QZ.zh);
     zhBtn.onclick = () => { QZ.zh = !QZ.zh; store.set('quiz.zh', QZ.zh); zhBtn.setAttribute('aria-pressed', QZ.zh); renderQuestion(); };
   }
+  const side = on => document.body.classList.toggle('qside-open', on);
+  $('#qmPrev').onclick = () => step(-1); $('#qmNext').onclick = () => QZ.view === 'intro' ? gotoQ(QZ.idx) : step(1); $('#qmNum').onclick = () => side(!document.body.classList.contains('qside-open'));
+  $('.qside').addEventListener('click', e => { if (e.target.closest('[data-qi], .qside-foot button')) side(false); });
   $('#qgrid').onclick = e => { const b = e.target.closest('[data-qi]'); if (b) gotoQ(+b.dataset.qi); };
   $('#qfilters').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -136,7 +140,7 @@ async function openQuiz(id, n, f) {
     else if (k === 'ArrowLeft') { e.preventDefault(); step(-1); }
   };
   document.addEventListener('keydown', onKey);
-  setCleanup(() => { document.removeEventListener('keydown', onKey); QZ = null; });
+  setCleanup(() => { document.removeEventListener('keydown', onKey); side(false); QZ = null; });
   if (!n && !Object.keys(QZ.ans).length) { renderSide(); renderIntro(); }
   else gotoQ(QZ.idx, true);
 }
@@ -186,6 +190,7 @@ function renderSide() {
   const s = quizStats(qs, ans), done = s.right + s.wrong;
   const weak = qs.filter(q => everWrong(q) || (ans[q.n] != null && ans[q.n] !== q.ans)).length;
   const pct = done ? Math.round(s.right / done * 100) : 0;
+  $('#qmNum').textContent = `${QZ.idx + 1} / ${s.total}`;
   $('#qbar').style.width = (done / s.total * 100) + '%';
   const chRows = Object.entries(quiz.chapters).map(([k, c]) => {
     const cs = quizStats(qs.filter(q => q.chapter === k), ans);
@@ -298,7 +303,7 @@ function renderIntro() {
     <h1>${esc(quiz.title)}</h1>
     <p class="muted">${L(`${qs.length} 道选择题 · 大约 ${Math.max(1, Math.round(qs.length * 0.6))} 分钟`, `${pl(qs.length, 'question')} · about ${Math.max(1, Math.round(qs.length * 0.6))} min`)}${weak ? L(` · 之前错过 ${weak} 题`, ` · ${weak} got wrong before`) : ''}</p>
     ${chs ? `<ul class="qi-chs">${chs}</ul>` : ''}
-    <div class="qi-how">
+    <div class="qi-how keys">
       <span><kbd>A</kbd>–<kbd>D</kbd> ${L('作答', 'answer')}</span><span><kbd>←</kbd><kbd>→</kbd> ${L('换题', 'move')}</span><span><kbd>Enter</kbd> ${L('下一题', 'next')}</span>
     </div>
     <button class="btn primary lg" data-act="start">${L('开始答题', 'Start')}${icon('right')}</button>

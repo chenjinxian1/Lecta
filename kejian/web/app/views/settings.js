@@ -6,6 +6,7 @@ import { autoSpeak, setAutoSpeak } from '../core/speech.js';
 import { setDictBall } from '../features/dictball.js';
 import { $, $$, esc, icon, store } from '../core/util.js';
 import { vbGoal, vbNewPerDay } from '../features/vocab-data.js';
+import { phoneDialog } from '../features/phone-connect.js';
 import { pageBar, refreshNav, route, sideRefresh, wireBar } from '../router.js';
 import { aiDialog, importPackage } from './home.js';
 import { R, renderNotes } from './reader.js';
@@ -200,6 +201,7 @@ async function showSettings() {
             <div class="set-row set-col" id="set-trash"><div><b>${L('回收站', 'Trash')}</b><small>${L('删除的课件、论文和题库先放在这里，30 天后自动清除。', 'Deleted decks, papers and quizzes stay here for 30 days.')}</small></div>
               <div class="set-ctl"><button class="btn sm danger ghost" id="trEmpty" hidden>${icon('trash')}${L('清空回收站', 'Empty trash')}</button></div>
               <ul class="trash-list" id="trList"><li class="muted">${L('读取中…', 'Loading…')}</li></ul></div>
+            ${row(L('手机访问', 'Phone access'), L('扫码把 Lecta 连到手机；在同一个窗口里管理或移除手机', 'Scan a code to use Lecta on your phone; manage or remove phones in the same window'), `<button class="btn sm" id="setPhone">${icon('phone')}${L('连接手机', 'Connect a phone')}</button>`)}
             <div class="set-row set-col" id="set-remote"><div><b>${L('远程访问口令', 'Remote access code')}</b><small id="pinInfo">${L('用 --host tailscale 在另一台电脑打开 Lecta 时，需要先输入这个口令。本机访问不需要。', 'When you open Lecta from another computer (started with --host tailscale), it asks for this code first. This computer never needs it.')}</small></div>
               <div class="set-ctl" id="pinCtl"></div></div>
             ${row(L('恢复默认外观', 'Reset preferences'), L('把这台设备上的外观、阅读和单词本偏好恢复默认（不影响任何数据）', 'Reset appearance, reading and word book preferences on this device (your data is not touched)'), `<button class="btn sm danger ghost" id="setReset">${icon('redo')}${L('恢复默认', 'Reset')}</button>`)}
@@ -327,6 +329,7 @@ async function showSettings() {
   }
   paintBackups();
   paintTrash();
+  $('#setPhone').onclick = phoneDialog;
   $('#setAgent').onclick = aiDialog;
   $('#setPkg').onclick = () => $('#setPkgFile').click();
   $('#setPkgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPackage(f, null); };

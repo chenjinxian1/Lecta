@@ -8,6 +8,8 @@ import { $, $$, esc, icon, pad2, pad3, store } from '../core/util.js';
 import { openWebWizard } from '../features/ai-tasks.js';
 import { hasGuide, onDocClick, renderDoc } from '../features/deck-guide.js';
 import { hidePop, lookup } from '../features/lookup.js';
+import { phoneDialog } from '../features/phone-connect.js';
+import { commonItems, isPhone, pagesSheet, setupSlim, setupZoom, sheet } from '../features/phone-ui.js';
 import { flushNote, onMarksChange, onMarksClick, onMarksInput, qaLoad, qaSection, renderHl, renderMarks, setupSplit, setupTabs, showTab, toggleStar } from '../features/qa.js';
 import { loadVocab, shortTitle } from '../features/vocab-data.js';
 import { cleanup, setCleanup } from '../router.js';
@@ -45,7 +47,7 @@ async function openReader(id, page) {
   document.title = deck.title + ' · ' + APP();
 
   app.innerHTML = `
-    <header class="bar">${brandHTML()}
+    <header class="bar">${brandHTML()}<a class="mback" href="${course ? `#/course/${encodeURIComponent(course.id)}` : '#/'}" aria-label="${L('返回', 'Back')}">${icon('left')}</a>
       <div class="crumb"><span class="muted">/</span>${course ? `<a href="#/course/${encodeURIComponent(course.id)}" class="ccrumb" style="--cc:${esc(course.color)}">${esc(course.name)}</a><span class="muted">/</span>` : ''}<b title="${esc(deck.title)}">${esc(deck.title)}</b></div>
       <div class="progress"><i id="bar"></i></div>
       <div class="tools">
@@ -54,6 +56,7 @@ async function openReader(id, page) {
         ${deck.example ? '' : `<button class="chip-btn" id="genAll" title="${L('为还没有讲解的页面批量生成', 'Generate notes for pages without them')}">${icon('spark')}<span class="lbl">${L('AI 讲解', 'AI notes')}</span></button>`}
         <button class="chip-btn" id="autoSpeak" title="${L('划词后自动播放英式发音', 'Play British pronunciation after selecting a word')}">${icon('speak')}<span class="lbl">${L('自动发音', 'Auto-speak')}</span></button>
         ${langBtnHTML()}
+        <button class="chip-btn" id="phoneBtn" title="${L('在手机上看这份课件', 'Open this deck on your phone')}">${icon('phone')}</button>
         <button class="chip-btn" id="setBtn" title="${L('AI 设置', 'AI settings')}">${icon('gear')}</button>
         <button class="chip-btn" id="themeBtn" title="${L('切换深浅色', 'Light / dark')}">${icon('moon')}</button>
       </div>
@@ -82,20 +85,33 @@ async function openReader(id, page) {
       </aside>
       <nav class="mpager" aria-label="${L('翻页', 'Pages')}">
         <button class="btn sm" id="mPrev" aria-label="${L('上一页', 'Previous page')}">${icon('left')}</button>
-        <span id="mNum" aria-live="polite"></span>
+        <button class="mnum" id="mNum" aria-live="polite" title="${L('全部页面', 'All pages')}"></button>
         <button class="btn sm" id="mNext" aria-label="${L('下一页', 'Next page')}">${icon('right')}</button>
+        <button class="btn sm mx" id="mAsk" aria-label="${L('就这一页问 AI', 'Ask the AI about this slide')}">${icon('spark')}</button>
+        <button class="btn sm mx" id="mMore" aria-label="${L('更多', 'More')}">${icon('dots')}</button>
       </nav>
     </main>`;
 
-  const docBtn = (k, t, en) => `<button class="doc-th" data-doc="${k}" title="${t}"><span>${t}</span><small>${en}</small></button>`;
+  const docBtn = (k, t, en) => `<button class="doc-th" data-doc="${k}" title="${t}"><span>${t}</span>${t === en ? '' : `<small>${en}</small>`}</button>`;
   $('#strip').innerHTML = docBtn('intro', L('导读', 'Overview'), 'Overview') + deck.pages.map(p => `<button data-n="${p.n}" title="${esc(p.title)}"><img loading="lazy" src="${deck.base}thumbs/${pad3(p.n)}.jpg" alt="" style="aspect-ratio:${p.w}/${p.h}"><em>${p.n}</em><i class="st">${icon('star')}</i></button>`).join('') + docBtn('summary', L('总结', 'Summary'), 'Summary');
-  $('#strip').onclick = e => { const b = e.target.closest('button'); if (b) b.dataset.doc ? showDoc(b.dataset.doc) : go(+b.dataset.n); };
+  $('#strip').onclick = e => { const b = e.target.closest('button'); if (b) { b.dataset.doc ? showDoc(b.dataset.doc) : go(+b.dataset.n); pagesSheet(false); } };
   $('#prev').onclick = () => step(-1);
   $('#next').onclick = () => step(1);
   $('#mPrev').onclick = () => step(-1);
   $('#mNext').onclick = () => step(1);
+  $('#mNum').onclick = () => pagesSheet();
+  $('#mAsk').onclick = () => { if (R.doc) return sheetMore(); showTab('notes'); const q = $('#qa .qa-ask textarea'); (q || $('#notes').lastElementChild)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); q?.focus({ preventScroll: true }); };
+  const sheetMore = () => sheet(deck.title, [
+    !deck.example && !R.doc && { icon: 'star', label: R.marks[R.cur]?.star ? L('取消重点', 'Unmark key page') : L('标为重点页', 'Mark as key page'), on: !!R.marks[R.cur]?.star, fn: toggleStar },
+    !deck.example && !R.doc && R.notes[R.cur] && { icon: 'edit', label: L('编辑这一页的讲解', 'Edit these notes'), fn: () => { showTab('notes'); R.editing = true; renderNotes(); } },
+    { icon: 'book', label: L('导读', 'Overview'), fn: () => showDoc('intro') }, { icon: 'bulb', label: L('总结', 'Summary'), fn: () => showDoc('summary') },
+    !deck.example && { icon: 'spark', label: L('为缺的页写 AI 讲解', 'Write missing notes'), fn: () => generate('missing') }, ...commonItems()]);
+  $('#mMore').onclick = sheetMore;
+  $('#phoneBtn').onclick = phoneDialog;
+  const zoom = setupZoom($('.stage'), $('#slide'));
   $('#docpage').addEventListener('click', onDocClick);
-  setupSwipe($('#slide'));
+  $$('#reader .pane').forEach(p => setupSlim($('#reader'), p));
+  setupSwipe($('#slide'), () => zoom.zoomed()); setupSwipe($('#notes'), () => !isPhone());
   $('#setBtn').onclick = openSettings;
   $('#themeBtn').onclick = toggleTheme;
   $('#langBtn').onclick = () => switchLang();
@@ -121,7 +137,7 @@ async function openReader(id, page) {
     else if (e.key.toLowerCase() === 's' && !R.deck.example && !R.doc) toggleStar();
   };
   document.addEventListener('keydown', onKey);
-  setCleanup(() => { flushNote(); ro.disconnect(); document.removeEventListener('keydown', onKey); R?.stopPoll?.(); R?.stopGuide?.(); R = null; });
+  setCleanup(() => { flushNote(); ro.disconnect(); document.removeEventListener('keydown', onKey); zoom.destroy(); R?.stopPoll?.(); R?.stopGuide?.(); R = null; });
 
   if (startDoc) showDoc(startDoc, true); else go(R.cur, true);
   showTab(R.tab);
@@ -154,7 +170,7 @@ function go(n, first) {
   if (changed && !first) {
     replay($('#slide'), dir > 0 ? 'turn-next' : 'turn-prev');   // 往翻页方向滑入
     replay($('#notes'), 'swap');
-    $('#notes').scrollTop = 0;                         // 新的一页从讲解开头读
+    $('#notes').scrollTop = 0; $('#reader').classList.toggle('slim', false);                         // 新的一页从讲解开头读
     const top = $('#slide').getBoundingClientRect().top;  // 手机上讲解读到一半翻页：回到幻灯片
     if (matchMedia('(max-width: 900px)').matches && top < 0) $('#slide').scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
@@ -202,7 +218,7 @@ function showDoc(kind, first) {
 }
 
 /* 手机 / 平板：在幻灯片上左右滑动翻页（只认手指，鼠标拖动仍然是选字） */
-function setupSwipe(el) {
+function setupSwipe(el, skip = () => false) {
   let x0 = null, y0 = 0, t0 = 0;
   el.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && e.isPrimary) { x0 = e.clientX; y0 = e.clientY; t0 = Date.now(); } });
   el.addEventListener('pointercancel', () => { x0 = null; });
@@ -210,6 +226,7 @@ function setupSwipe(el) {
     if (x0 === null || e.pointerType !== 'touch') return;
     const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
     if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - t0 > 800) return;
+    if (skip() || e.target.closest?.('input, textarea, .tbl, table, pre')) return;
     if (String(getSelection() || '').trim()) return;     // 在选字，不是翻页
     step(dx < 0 ? 1 : -1);
   });

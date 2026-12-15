@@ -5,7 +5,8 @@
   python -m kejian serve --host tailscale          让自己的另一台电脑通过 Tailscale 访问
   python -m kejian import 课件.pptx --course econ101   导入课件（可直接放进某门课）
   python -m kejian quiz 题目.pptx|题目.json --course econ101   导入题库（PPT 或 AI 写好的 JSON）
-  python -m kejian course list | add 名称 [--code] | assign 课程ID 课件或题库ID...
+  python -m kejian course list | add 名称 [--code] [--term] | assign 课程ID 课件或题库ID...
+  python -m kejian term list | add 名称 | current 学期ID | assign 学期ID 课程ID... | delete 学期ID
   python -m kejian list [--json]                   列出课件库
   python -m kejian manifest                        整个课件库结构（JSON）
   python -m kejian export <课件ID|题库ID|vocab>      导出成 Markdown（给 AI 阅读）
@@ -19,7 +20,8 @@
   python -m kejian vocab list | add | collect | where     单词本
   python -m kejian paper add 论文.pdf|2504.15278|链接 [--folder 名称]   论文库：导入论文
   python -m kejian paper list | folders | move | note | figures         论文库：管理
-  python -m kejian prompt paper <论文ID> / save paper <论文ID> --file 解读.json   AI 解读论文
+  python -m kejian prompt paper <论文ID> / save paper <论文ID> --file 解读.json   论文总览
+  python -m kejian prompt section <论文ID> [--sec 节,节] / save section <论文ID> --file 回复.md   论文分段讲解（不写 --sec 列出各节）
   python -m kejian prompt ask <课件或论文ID> --page 5 --q "问题" / save ask … --file 回答.md   追问（--thread 接着问）
   python -m kejian trash [list | restore <key> | empty]     回收站（网页里删除的东西保留 30 天）
   python -m kejian backup [--list] / restore <备份.zip>     备份 / 恢复讲解、标注、题库、进度、单词本
@@ -32,7 +34,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import (__version__, ai, backup, config, guide, importer, jobs, library, manifest, manual, package, papers, planner, qa, quiz,
+from . import (__version__, ai, backup, config, dictionary, guide, importer, jobs, library, manifest, manual, package, paper_sections, papers, planner, qa, quiz,
                server, studio, trash, userdata)
 
 
@@ -106,6 +108,7 @@ def main(argv=None):
     ca.add_argument("--id", default="", help="自定义课程 ID（默认由代码或名称生成）")
     ca.add_argument("--color", default="")
     ca.add_argument("--desc", default="")
+    ca.add_argument("--term", help="放进哪个学期（学期 ID）")
     cs = csub.add_parser("assign", help="把课件 / 题库放进某门课（课程 ID 写 none 表示移出）")
     cs.add_argument("course")
     cs.add_argument("items", nargs="+", help="课件 ID 或题库 ID")
@@ -117,6 +120,23 @@ def main(argv=None):
     cg.add_argument("course")
     cg.add_argument("--overwrite", action="store_true", help="已有讲解也重写")
 
+    t = sub.add_parser("term", help="管理学期（放课程的文件夹）")
+    tsub = t.add_subparsers(dest="tcmd")
+    tsub.add_parser("list", help="列出学期和里面的课程")
+    ta = tsub.add_parser("add", help="新建学期")
+    ta.add_argument("name")
+    ta.add_argument("--current", action="store_true", help="设为当前学期")
+    tc = tsub.add_parser("current", help="设为当前学期")
+    tc.add_argument("term")
+    tr = tsub.add_parser("rename", help="改名")
+    tr.add_argument("term")
+    tr.add_argument("name")
+    ts = tsub.add_parser("assign", help="把课程放进学期（学期 ID 写 none 表示移出）")
+    ts.add_argument("term")
+    ts.add_argument("courses", nargs="+")
+    td = tsub.add_parser("delete", help="删除学期文件夹（课程保留）")
+    td.add_argument("term")
+
     sub.add_parser("manifest", help="输出整个课件库结构（JSON，给 AI 读）")
     ex = sub.add_parser("export", help="导出成 Markdown：课件 ID / 题库 ID / vocab")
     ex.add_argument("item")
@@ -125,8 +145,8 @@ def main(argv=None):
                     help="题库导出成可以发给同学的 .lecta-quiz.json（题目、答案、解析、对应课件页的讲解），对方用 `quiz 文件` 导入")
     sub.add_parser("check", help="自检课件库（坏引用、题库格式错误）")
 
-    pr = sub.add_parser("prompt", help="打印给 AI 的提示词：notes 讲解 / quiz 出题 / words 提取生词 / paper 论文解读 / ask 追问")
-    pr.add_argument("kind", choices=["notes", "quiz", "words", "paper", "ask", "planner", "guide"])
+    pr = sub.add_parser("prompt", help="打印给 AI 的提示词：notes 讲解 / quiz 出题 / words 提取生词 / paper 论文总览 / section 论文分段讲解 / ask 追问")
+    pr.add_argument("kind", choices=["notes", "quiz", "words", "paper", "section", "ask", "planner", "guide"])
     pr.add_argument("ids", nargs="+", help="课件 ID（quiz 可以给多份课件）；paper 是论文 ID；ask 是课件或论文 ID；planner 是课程 ID")
     pr.add_argument("--pages", default="", help="页码范围，如 1-8；notes 默认 missing（还没有讲解的页）")
     pr.add_argument("--count", type=int, default=0, help="题数 / 生词数")
@@ -135,7 +155,7 @@ def main(argv=None):
     _ask_args(pr)
 
     sv = sub.add_parser("save", help="把 AI 写好的回复（JSON）存进课件库")
-    sv.add_argument("kind", choices=["notes", "quiz", "words", "paper", "ask", "planner", "guide"])
+    sv.add_argument("kind", choices=["notes", "quiz", "words", "paper", "section", "ask", "planner", "guide"])
     sv.add_argument("ids", nargs="+", help="课件 ID（和 prompt 时一样）")
     sv.add_argument("--file", required=True, help="回复文件；- 表示从标准输入读；ask 是回答的 Markdown")
     _ask_args(sv)
@@ -202,6 +222,8 @@ def main(argv=None):
     bk.add_argument("--list", action="store_true", help="列出已有的备份")
     rs = sub.add_parser("restore", help="用备份包恢复（会先自动备份当前状态）")
     rs.add_argument("file", help="备份包：library/_backups/lecta-YYYY-MM-DD.zip")
+    dc = sub.add_parser("dict", help="做离线词典：手机没网时查词用。需要开源词典 ECDICT 的 ecdict.csv")
+    dc.add_argument("file", nargs="?", help="ecdict.csv；不写则显示现在的离线词典有多少词")
     sub.add_parser("doctor", help="检查运行环境")
     cf = sub.add_parser("config", help="查看 / 修改设置（API Key 不在这里显示）")
     cf.add_argument("key", nargs="?")
@@ -294,9 +316,11 @@ def main(argv=None):
     elif cmd == "course":
         if a.ccmd == "add":
             try:
-                cobj = userdata.add_course(a.name, a.code, a.color, a.desc, a.id)
+                cobj = userdata.add_course(a.name, a.code, a.color, a.desc, a.id, a.term)
             except ValueError as e:
                 ap.error(str(e))
+            except KeyError:
+                ap.error(f"学期 {a.term!r} 不存在。先运行：python -m kejian term list")
             print(f"已新建课程：{cobj['id']}  {cobj['name']}")
         elif a.ccmd == "assign":
             course = None if a.course.lower() == "none" else _course_arg(ap, a.course)
@@ -347,6 +371,34 @@ def main(argv=None):
         else:
             for cobj in userdata.list_courses():
                 print(f"{cobj['id']:<20} {cobj.get('code', ''):<10} {cobj['name']}")
+    elif cmd == "term":
+        try:
+            if a.tcmd == "add":
+                t = userdata.add_term(a.name, a.current or None)
+                print(f"已新建学期：{t['id']}  {t['name']}" + ("（当前学期）" if t["current"] else ""))
+            elif a.tcmd == "current":
+                print(f"当前学期：{userdata.update_term(a.term, {'current': True})['name']}")
+            elif a.tcmd == "rename":
+                print(f"已改名：{userdata.update_term(a.term, {'name': a.name})['name']}")
+            elif a.tcmd == "delete":
+                userdata.delete_term(a.term)
+                print("已删除学期；里面的课程保留，变成“未归学期”")
+            elif a.tcmd == "assign":
+                term = None if a.term.lower() == "none" else userdata.check_term(a.term)
+                for cid in a.courses:
+                    print(f"  {userdata.update_course(cid, {'term': term})['name']} → {term or '未归学期'}")
+            else:
+                courses = userdata.list_courses()
+                for t in [*userdata.list_terms(), {"id": None, "name": "未归学期"}]:
+                    mine = [c for c in courses if c.get("term") == t["id"]]
+                    if t["id"] or mine:
+                        print(f"{t['name']}" + (f"  [{t['id']}]" if t["id"] else "") + ("  ← 当前学期" if t.get("current") else ""))
+                        for c in mine:
+                            print(f"    {c['id']:<20} {c['name']}")
+        except KeyError as e:
+            ap.error(f"找不到：{e.args[0]}（学期用 python -m kejian term list 查看，课程用 course list）")
+        except ValueError as e:
+            ap.error(str(e))
     elif cmd == "quiz":
         course = _course_arg(ap, a.course)
         p = Path(a.file)
@@ -397,6 +449,12 @@ def main(argv=None):
     elif cmd == "restore":
         r = backup.restore(a.file)
         print(f"已恢复 {r['restored']} 个文件。恢复前的状态另存为 {r['safety']}")
+    elif cmd == "dict":
+        if not a.file:
+            print(f"离线词典有 {len(dictionary.mini())} 个词")
+            return 0
+        r = dictionary.build_mini(a.file)
+        print(f"离线词典做好了：{r['words']} 个词，{r['bytes'] / 1e6:.1f} MB。手机下次同步时会带上")
     elif cmd == "doctor":
         return _doctor()
     elif cmd == "config":
@@ -516,6 +574,7 @@ def _ask_args(p):
     g.add_argument("--page", type=int, help="ask：在第几页提问")
     g.add_argument("--q", default="", help="ask：问题（只给 --quote 不给问题，就是让 AI 解释这段）")
     g.add_argument("--quote", default="", help="ask：选中的原文")
+    g.add_argument("--sec", default="", help="section：讲哪几节，逗号分隔（不写就列出各节）；ask：问的是论文的哪一节")
     g.add_argument("--thread", help="ask：接着哪段对话问（对话 ID，见 export）；页码和引用沿用那段对话的")
 
 
@@ -524,8 +583,13 @@ def _ask_target(ap, a):
     kind = _kind(item)
     if kind not in ("deck", "paper"):
         ap.error(f"找不到课件或论文：{item}")
+    if a.sec and kind == "paper" and not a.page:
+        try:
+            a.page = paper_sections.find(item, a.sec)["page"]
+        except KeyError:
+            ap.error(f"这篇论文没有这一节：{a.sec}（python -m kejian prompt section {item} 列出各节）")
     if not a.thread and not a.page:
-        ap.error("ask 需要 --page（或用 --thread 接着一段对话问）")
+        ap.error("ask 需要 --page，或者论文的 --sec（或用 --thread 接着一段对话问）")
     return kind, item
 
 
@@ -540,10 +604,29 @@ def _prompt(ap, a):
     if a.kind == "ask":
         kind, item = _ask_target(ap, a)
         try:
-            _emit(qa.build_prompt(kind, item, a.page, a.q, a.quote, a.thread), a.out)
+            _emit(qa.build_prompt(kind, item, a.page, a.q, a.quote, a.thread, sec=a.sec), a.out)
         except (ValueError, KeyError) as e:
             print(f"出错了：{e}")
             return 1
+        return 0
+    if a.kind == "section":
+        pid = _paper_id(ap, a.ids[0])
+        sids = [x.strip() for x in a.sec.split(",") if x.strip()]
+        if not sids:
+            done = paper_sections.explained(pid)
+            for s in paper_sections.paper_split.sections(pid):
+                print(f"  {'✓' if s['id'] in done else '·'} {s['id']:<28} p{s['page']:<4} {(s['num'] + ' ' + s['title']).strip()}")
+            print("用 --sec 选要讲的小节（逗号分隔，一次 1–3 节比较合适）。✓ 是已经有讲解的。")
+            return 0
+        try:
+            text = paper_sections.prompt(pid, sids)
+        except KeyError as e:
+            print(e.args[0])
+            return 1
+        figs = [p for x in sids for p in paper_sections.images(pid, x)]
+        if figs:
+            text += "\n\n(If you can read images, look at these figures before writing: " + ", ".join(Path(str(p)).as_posix() for p in figs) + ")"
+        _emit(text, a.out)
         return 0
     if a.kind == "paper":
         pid = _paper_id(ap, a.ids[0])
@@ -595,11 +678,20 @@ def _save(ap, a):
     if a.kind == "ask":
         kind, item = _ask_target(ap, a)
         try:
-            t = qa.add(kind, item, a.page, a.q, text, by="AI assistant", quote=a.quote, thread=a.thread)
+            t = qa.add(kind, item, a.page, a.q, text, by="AI assistant", quote=a.quote, thread=a.thread, sec=a.sec)
         except (ValueError, KeyError, PermissionError) as e:
             print(f"保存失败：{e}")
             return 1
         print(f"已保存追问：第 {t['page']} 页，对话 {t['id']}（共 {len(t['turns'])} 轮）。网页里刷新就能看到。")
+        return 0
+    if a.kind == "section":
+        sids = [x.strip() for x in a.sec.split(",") if x.strip()]
+        try:
+            r = paper_sections.save(_paper_id(ap, a.ids[0]), text, by="AI assistant", only=sids[0] if len(sids) == 1 else None)
+        except ValueError as e:
+            print(f"保存失败：{e}")
+            return 1
+        print("已保存这几节的讲解：" + ", ".join(r["saved"]))
         return 0
     if a.kind == "paper":
         try:

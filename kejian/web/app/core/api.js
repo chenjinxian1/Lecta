@@ -1,5 +1,6 @@
 /* 和服务器通信：api()、toast 提示、后台任务轮询 */
 import { L, LANG } from './i18n.js';
+import { JOBS, canOffline, canQueue, flush, freshHeader, isOffline, overlay, queue, setOffline, setUnpaired, touch, unsent } from './offline.js';
 import { $, esc } from './util.js';
 
 // 服务器返回的导入进度是中文，英文模式下翻一下
@@ -17,12 +18,46 @@ function srvMsg(m) {
   if ((x = m.match(/正在处理第 (\d+) \/ (\d+) 页/))) return `Processing page ${x[1]} / ${x[2]}`;
   return m;
 }
+// 每一页标注“动手之前的样子”：保存时一起交上去，服务器就能和别的设备改过的内容合并，而不是整页覆盖
+const SEEN = new Map(), MARKS = /^(decks\/[^/]+\/marks)\/(\d+)$/;
 async function api(path, opts = {}) {
-  const init = { method: opts.method || 'GET', headers: { ...(opts.headers || {}) } };
+  const mk = opts.method && path.match(MARKS), seen = mk && SEEN.get(mk[1]);
+  const remember = out => { if (seen) { const { base: _b, ...pg } = opts.json; seen[mk[2]] = structuredClone(pg); } return out; };
+  if (seen) opts = { method: 'PUT', json: { ...(opts.json || { star: false, note: '', hl: [] }), base: seen[mk[2]] || null } };
+  const init = { method: opts.method || 'GET', headers: { ...(opts.headers || {}) } }, get = init.method === 'GET', later = !get && canQueue(path, init.method);
+  if (get) Object.assign(init.headers, freshHeader());
+  if (later && path.endsWith('/review') && !opts.json.at) opts = { ...opts, json: { ...opts.json, at: Date.now() / 1000 } };      // 交两遍时服务器认得出是同一次
+  if (later && isOffline()) { const saved = await queue(path, opts); if (saved !== undefined) return remember(saved); }
+  if (!get && unsent().length) await flush();                                                              // 按先后顺序交
+  if (later) init.signal = AbortSignal.timeout(12000);
   if (opts.json !== undefined) { init.body = JSON.stringify(opts.json); init.headers['Content-Type'] = 'application/json'; }
   if (opts.body) init.body = opts.body;
-  const r = await fetch('/api/' + path, init);
-  const data = await r.json().catch(() => ({}));
+  let r;
+  try {
+    r = await fetch('/api/' + path, init);
+    if (canOffline() && [502, 503, 504].includes(r.status)) throw new Error('away');                    // 电脑开着、Lecta 没开
+  } catch {
+    if (canOffline()) setOffline(true);
+    const saved = await queue(path, opts); if (saved !== undefined) return remember(saved);             // 先记下来，连上后补交
+    throw new Error(L('连不上电脑', 'Cannot reach the computer') + (init.method === 'GET' ? L('，这部分也没有下载过', ', and this was not downloaded') : ''));
+  }
+  const local = r.headers.get('X-Lecta-Cache') === '1';                       // 手机里存的：连没连上由 sw.js 在后台告诉我们
+  if (!local && r.status !== 401) setOffline(false);
+  if (r.status === 401 && canOffline()) {                                      // 登录失效：手机里的照样能看，修改先记着
+    setUnpaired();
+    const saved = await queue(path, opts); if (saved !== undefined) return remember(saved);
+    throw new Error(L('要重新连接电脑才能用这个', 'Reconnect to your computer to use this'));
+  }
+  if (r.status === 401 && document.documentElement.dataset.phoneLink) { location.href = '/pair?to=' + encodeURIComponent('/' + location.hash); return new Promise(() => {}); }
+  let data = await r.json().catch(() => ({}));
+  if (r.ok && get) {
+    if (/^decks\/[^/]+\/marks$/.test(path)) SEEN.set(path, structuredClone(data));
+    data = overlay(path, data);
+    const job = path.startsWith('jobs/') && data.status === 'done' && JOBS.get(path.slice(5)); if (job) { JOBS.delete(path.slice(5)); touch(job); }
+  } else if (r.ok) {
+    remember(); touch(path);
+    if (data?.id && data.status === 'running') JOBS.set(data.id, path);
+  }
   if (!r.ok) throw new Error(data.error || L(`请求失败 (${r.status})`, `Request failed (${r.status})`));
   return data;
 }

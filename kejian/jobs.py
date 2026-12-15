@@ -5,7 +5,7 @@ import traceback
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from . import ai, config, importer, library, papers, studio
+from . import ai, config, importer, library, paper_sections, papers, studio
 
 JOBS: dict[str, dict] = {}
 _lock = threading.Lock()
@@ -267,6 +267,56 @@ def start_task(kind: str, prompt: str, save, label: str = "", images: list | Non
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             job.update(status="error", message=f"{type(e).__name__}: {e}")
+
+    _spawn(job, run)
+    return job
+
+
+def active_sections(pid: str) -> dict | None:
+    return next((public(j) for j in JOBS.values() if j.get("paper") == pid and j["kind"] == "sections" and j["status"] == "running"), None)
+
+
+def start_sections(pid: str, secs: list[str], by: str = "") -> dict:
+    """论文分段精读：一节一次调用，写好一节存一节。finished 是写好的小节。"""
+    settings = config.load_settings()
+    _check_engine(settings)
+    if ai.engine_of(settings) == "outline":
+        raise ValueError("当前是网页版模式，请用“复制提示词 → 粘贴回复”的方式")
+    if not secs:
+        raise ValueError("没有选小节")
+    if active_sections(pid):
+        raise ValueError("这篇论文正在写讲解，等它写完再点")
+    job = _new("sections", paper=pid, secs=secs, finished=[])
+    job.update(total=len(secs), message="AI 正在读…")
+
+    def one(sid):
+        if job["cancel"]:
+            return
+        text = ai.complete_text(settings, paper_sections.prompt(pid, [sid]), timeout=600, images=paper_sections.images(pid, sid))
+        paper_sections.save(pid, text, by=by, only=sid)
+        job["finished"].append(sid)
+
+    def run():
+        workers = 2 if ai.engine_of(settings) == "claude-cli" else max(1, min(4, int(settings.get("concurrency", 3))))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = {pool.submit(one, s): s for s in secs}
+            for f in as_completed(futs):
+                try:
+                    f.result()
+                except Exception as e:  # noqa: BLE001  一节失败不影响别的
+                    if not isinstance(e, (ai.AIError, ValueError)):
+                        traceback.print_exc()
+                    job["errors"].append({"sec": futs[f], "error": str(e)})
+                    if str(e) in ai.FATAL:
+                        job["cancel"] = job["fatal"] = True
+                job["done"] += 1
+                job["message"] = f"已完成 {job['done']} / {job['total']} 节"
+        if job.get("fatal") or (job["errors"] and not job["finished"]):
+            job.update(status="error", message=job["errors"][0]["error"])
+        elif job["cancel"]:
+            job.update(status="cancelled", message="已取消")
+        else:
+            job["status"] = "done"
 
     _spawn(job, run)
     return job

@@ -176,7 +176,7 @@ class PapersTest(unittest.TestCase):
     def test_save_brief_in_two_parts(self):
         papers.delete_brief(self.pid)
         r = papers.save_brief(BRIEF_1, self.pid, by="test")
-        self.assertIn("method", r["missing"])
+        self.assertEqual(r["missing"], [])                   # 摘要、引言、方法改由分段讲解负责
         b = r["brief"]
         self.assertEqual(b["solution"], {"summary": "用三个模块。", "points": []})
         self.assertEqual(b["framework"]["steps"][1], {"does": "B 直接写成字符串"})

@@ -1,0 +1,128 @@
+/* 打印页：A4 / A3 总结。字号用 pt；颜色按白纸选，不跟随界面主题。 */
+:root {
+  --ink: #16181a; --ink-2: #33373b; --muted: #6d7276; --line: #cfd3d5; --accent: #0e5d6f; --marker: #f6dc8c; --marker-soft: #fbeab0;
+  --m-exam: #bf3327; --m-trap: #7340b0; --m-code: #1b56ad; --m-often: #a8620a;
+  --serif: Georgia, "Times New Roman", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", serif;
+  --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+}
+@page {
+  margin: 12mm 12mm 13mm;
+  @bottom-left { font: 7.5pt "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; color: #6d7276; }
+  @bottom-right { content: counter(page) " / " counter(pages); font: 7.5pt "Segoe UI", sans-serif; color: #6d7276; }
+}
+* { box-sizing: border-box; font-variant-numeric: lining-nums !important; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { --fs: 8.6pt; --gap: 7mm; margin: 0; color: var(--ink); font: var(--fs)/1.5 var(--sans); }
+body.compact { --fs: 7.4pt; --gap: 5.5mm; line-height: 1.4; }
+body.p-A3 { --fs: 9pt; --gap: 8mm; }
+body.p-A3.compact { --fs: 7.8pt; --gap: 6mm; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+i { font-style: normal; }
+.icon { display: none; }
+
+/* 封面 + 目录 */
+.cover { page: cover; }
+.cover h1 { font: 700 30pt/1.2 var(--serif); margin: 2mm 0 3mm; letter-spacing: -.01em; text-wrap: balance; }
+.cover-m { color: var(--muted); font-size: 10pt; margin-bottom: 7mm; }
+.cover .legend { font-size: 9pt; margin-bottom: 6mm; }
+.cover h2 { font: 700 12pt/1.3 var(--serif); color: var(--accent); margin: 7mm 0 1mm; break-after: avoid; }
+.eyebrow { font: 700 8pt/1.3 var(--sans); letter-spacing: .04em; color: var(--accent); }
+.toc-i { display: flex; align-items: baseline; gap: 4mm; padding: 2.6mm 0; border-bottom: .3pt solid var(--line); color: inherit; text-decoration: none; break-inside: avoid; }
+.toc-n { font: 600 11pt/1 var(--serif); color: var(--accent); min-width: 7mm; }
+.toc-t { flex: 1; min-width: 0; }
+.toc-t b { display: block; font: 600 11pt/1.35 var(--serif); }
+.toc-t small { color: var(--muted); font-size: 8.2pt; line-height: 1.5; }
+.toc-p { min-width: 12mm; }
+
+/* 每份课件 */
+.pd-head { display: flex; align-items: flex-end; gap: 6mm; padding-bottom: 2.2mm; margin-bottom: 3mm; border-bottom: 1.4pt solid var(--ink); }
+.pd-head div { flex: 1; }
+.pd-head h1 { font: 700 1.95em/1.25 var(--serif); margin-top: .6mm; }
+.pd-head em { font-style: normal; color: var(--muted); font-size: .92em; white-space: nowrap; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 1mm 4mm; margin-bottom: 2.6mm; font-size: .95em; }
+.lg-h { color: var(--muted); font-size: .88em; }
+.tldr { display: flex; gap: 2.5mm; align-items: baseline; padding: 2mm 3mm; margin-bottom: 3mm; background: #fdf6df; border-left: 2pt solid #dcb449; }
+.tldr-k { font: 700 .78em/1 var(--sans); letter-spacing: .08em; color: #6b5410; white-space: nowrap; }
+.tldr p { line-height: 1.55; font-size: 1.04em; }
+.flow-cols { columns: var(--cols); column-gap: var(--gap); column-rule: .3pt solid var(--line); orphans: 2; widows: 2; }
+.cs { margin-bottom: 3.2mm; }
+.cs-h { font-size: 1em; font-weight: 400; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.6mm; padding-bottom: .9mm; margin-bottom: 1.2mm; border-bottom: .9pt solid var(--accent); break-after: avoid; break-inside: avoid; }
+.cs-n { font: 700 1.2em/1.2 var(--serif); color: var(--accent); }
+.cs-h b { flex: 1 1 78%; min-width: 0; font: 700 1.2em/1.3 var(--serif); }
+.zh-t { color: var(--muted); font-size: .9em; font-weight: 400; }
+.pg { margin-left: auto; color: var(--muted); font-size: .8em; white-space: nowrap; }
+.cs-why { font-size: .95em; color: var(--ink-2); margin-bottom: 1mm; break-after: avoid; }
+.doc-lbl { font-weight: 700; color: var(--accent); margin-right: 1.4mm; font-size: .88em; }
+.cg { margin-bottom: 1.7mm; }
+.cg h3 { font: 700 1.04em/1.4 var(--sans); padding-left: 1.4mm; border-left: 1.6pt solid var(--accent); margin: .8mm 0 .6mm; break-after: avoid; }
+.cg li { display: flex; gap: 1mm; margin: .5mm 0; break-inside: avoid; color: var(--ink-2); }
+.pt-k { flex: none; width: 3.05em; display: flex; justify-content: center; align-items: flex-start; padding-top: .18em; }
+.pt-k .dot { width: 2.6pt; height: 2.6pt; border-radius: 50%; background: #8a9094; margin-top: .5em; }
+.pt-b { flex: 1; min-width: 0; }
+.pt-b .zh-t { margin-left: 1mm; }
+.pt-tr { display: block; color: var(--muted); font-size: .92em; line-height: 1.4; }
+.dash { color: var(--muted); margin: 0 .8mm; }
+.tg, .lv { font: 700 .76em/1.45 var(--sans); padding: 0 .4em; border-radius: 1.5pt; white-space: nowrap; }
+.tg-exam, .lv-must { background: var(--m-exam); color: #fff; }
+.tg-trap { background: var(--m-trap); color: #fff; }
+.tg-key { background: var(--marker); color: #3a2c08; }
+.lv-often { background: #fbeed8; color: var(--m-often); }
+.m-term { font-family: var(--serif); font-weight: 700; color: var(--accent); }
+.m-key { background: var(--marker-soft); color: inherit; padding: 0 .12em; border-radius: 1pt; }
+.m-exam { color: var(--m-exam); font-weight: 700; }
+.m-trap { color: var(--m-trap); font-weight: 600; border-bottom: .7pt dashed var(--m-trap); }
+.m-code { font: .92em/1.2 Consolas, "Cascadia Mono", ui-monospace, monospace; color: var(--m-code); background: #eef3fb; padding: 0 .25em; border-radius: 1.5pt; overflow-wrap: anywhere; }
+
+/* 对比表、考点清单 */
+.doc-sec { margin-top: 3mm; }
+.doc-h { display: flex; align-items: baseline; gap: 2mm; border-bottom: .9pt solid var(--ink); padding-bottom: .9mm; margin-bottom: 1.6mm; break-after: avoid; }
+.doc-h span { font: 700 1.2em/1.3 var(--serif); }
+.doc-h small { color: var(--muted); font-size: .78em; letter-spacing: .04em; }
+.sec-cmp .doc-h { border-color: var(--m-trap); } .sec-cmp .doc-h span { color: var(--m-trap); }
+.sec-exam .doc-h { border-color: var(--m-exam); } .sec-exam .doc-h span { color: var(--m-exam); }
+.cmp-t { break-inside: avoid; margin-bottom: 2.6mm; }
+.cmp-t h3 { font: 700 1em/1.4 var(--serif); margin-bottom: .5mm; }
+.cmp-t table { width: 100%; border-collapse: collapse; font-size: .93em; line-height: 1.42; }
+.cmp-t th, .cmp-t td { border: .3pt solid var(--line); padding: .7mm 1.2mm; text-align: left; vertical-align: top; }
+.cmp-t thead th { background: #f3eefa; }
+.cmp-t tbody th { color: var(--muted); font-weight: 600; width: 20%; }
+.exam2 li { display: flex; gap: 1.6mm; align-items: baseline; padding: 1mm 0; border-bottom: .3pt solid var(--line); break-inside: avoid; }
+.ex-b { flex: 1; min-width: 0; }
+.ex-en { font-weight: 600; }
+.ex-zh { color: var(--muted); font-size: .92em; }
+
+/* 导读（可选） */
+.pd-intro { margin-bottom: 4mm; }
+.pd-intro .doc-sec > .doc-h { display: none; }
+.doc-lead { padding-left: 3mm; border-left: 1.6pt solid var(--accent); font-size: 1.06em; line-height: 1.6; }
+.mods { columns: var(--cols-1); column-gap: var(--gap); }
+.p-A4.portrait .mods { columns: 2; }
+.mod { break-inside: avoid; margin-bottom: 2.4mm; padding: 1.8mm 2.4mm; border: .3pt solid var(--line); border-radius: 2pt; }
+.mod-h { display: flex; align-items: baseline; gap: 2mm; }
+.mod-n { font: 700 1.2em/1 var(--serif); color: var(--accent); }
+.mod-t b { font: 700 1.06em/1.3 var(--serif); margin-right: 1.4mm; }
+.mod-what, .mod-why { margin-top: .8mm; }
+.mod-items { margin: 1mm 0; }
+.mod-items > div { margin: .5mm 0; }
+.mod-items dt, .mod-items dd { display: inline; }
+.mod-items .zh-t { margin-left: 1mm; }
+.mod-items dd { color: var(--ink-2); }
+.mod-items dd::before { content: " – "; color: var(--muted); }
+
+/* 黑白打印：不靠颜色区分 */
+.mono { --accent: #222; --marker: #dcdcdc; --marker-soft: #e2e2e2; --m-exam: #111; --m-trap: #333; --m-code: #222; --m-often: #444; }
+.mono .tldr, .mono .m-code, .mono .cmp-t thead th, .mono .lv-often { background: #f0f0f0; }
+.mono .tldr { border-color: #666; } .mono .tldr-k { color: #222; }
+.mono .m-exam { border-bottom: .9pt solid #111; }
+.mono .tg-trap { background: #fff; color: #111; box-shadow: inset 0 0 0 .6pt #111; }
+
+/* 直接在浏览器里看这一页时 */
+@media screen {
+  body { background: #e8e8e6; padding: 8mm; }
+  .cover, .sheet-doc { background: #fff; max-width: 1100px; margin: 0 auto 8mm; padding: 12mm; box-shadow: 0 2px 14px rgba(0,0,0,.12); }
+}
+@media screen and (max-width: 800px) {
+  body { padding: 0; } .cover, .sheet-doc { padding: 6mm; }
+  .flow-cols, .mods { columns: 1; }
+}

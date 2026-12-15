@@ -5,97 +5,26 @@
 import { api, ask, pollJob, srvMsg, toast } from '../core/api.js';
 import { L, pl } from '../core/i18n.js';
 import { $, esc, icon } from '../core/util.js';
+import { guideKit } from '../components/guide-html.js';
 import { chatLinks, lastChat, wireChats } from '../components/webchat.js';
 import { R, go } from '../views/reader.js';
 import { setBack } from '../views/quiz.js';
 import { copyText, studioDialog } from './ai-tasks.js';
 import { lookup } from './lookup.js';
+import { printDialog } from './print-dialog.js';
 
 const hasGuide = () => (R?.guide?.v || 0) >= 2;      // 旧格式（v1）的导读当作没有，提示重新生成
 const auto = () => { const p = R?.settings?.provider; return !!p && !['web', 'outline'].includes(p); };
 
-// 页码小标签：点一下跳到那一页
-const pg = p => {
-  if (!p) return '';
-  const [a, b] = Array.isArray(p) ? p : [p, p];
-  if (!a) return '';
-  const t = a === b || !b ? L(`第 ${a} 页`, `p. ${a}`) : L(`第 ${a}–${b} 页`, `pp. ${a}–${b}`);
-  return `<button class="pg" data-go="${a}" title="${L('跳到这一页', 'Go to this slide')}">${t}</button>`;
-};
-const zh = s => s ? `<span class="zh-t">${esc(s)}</span>` : '';
-const sec = (cn, en, body, cls = '') => body ? `<section class="doc-sec ${cls}"><h2 class="doc-h"><span>${cn}</span><small>${en}</small></h2>${body}</section>` : '';
-const n2 = i => String(i + 1).padStart(2, '0');
-const lbl = t => `<span class="doc-lbl">${t}</span>`;
-
-/* 行内标记 → 颜色：[[术语]] ==重点== !!考点!! ??易错?? `代码` */
-// 先把 `代码` 取出来，代码里的 == ?? !! 不当作颜色标记
-const rich = t => {
-  const codes = [];
-  return esc(t || '').replace(/`([^`]+?)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`)
-    .replace(/\[\[(.+?)\]\]/g, '<b class="m-term">$1</b>')
-    .replace(/==(.+?)==/g, '<mark class="m-key">$1</mark>')
-    .replace(/!!(.+?)!!/g, '<span class="m-exam">$1</span>')
-    .replace(/\?\?(.+?)\?\?/g, '<span class="m-trap">$1</span>')
-    .replace(/\u0000(\d+)\u0000/g, (_, i) => `<code class="m-code">${codes[i]}</code>`);
-};
-const TAGS = { key: () => L('重点', 'Key'), exam: () => L('考点', 'Exam'), trap: () => L('易错', 'Trap') };
-const tag = m => TAGS[m] ? `<i class="tg tg-${m}">${TAGS[m]()}</i>` : '';
-
+const kit = () => guideKit({ L });
 function head(kind) {
-  const it = R.guide?.intro || {}, parts = (it.modules || []).length;
-  return `<header class="doc-head">
-    <p class="eyebrow">${kind === 'intro' ? L('导读', 'Overview') : L('总结', 'Summary')}<span>${kind === 'intro' ? 'Overview' : 'Summary'}</span>
-      <em>${L(`${R.N} 页`, pl(R.N, 'slide'))}${parts ? ' · ' + L(`${parts} 个板块`, pl(parts, 'part')) : ''}</em></p>
-    <h1>${esc(kind === 'intro' ? (it.title || R.deck.title) : L('知识点总结', 'Summary sheet'))}</h1>
-    <p class="doc-deck">${esc(R.deck.title)}</p></header>`;
+  const it = R.guide?.intro || {};
+  return kit().head(kind, { title: kind === 'intro' ? (it.title || R.deck.title) : L('知识点总结', 'Summary sheet'), deck: R.deck.title, pages: R.N, parts: (it.modules || []).length });
 }
-
-/* ---------- 导读：讲什么 → 板块一览 → 每个板块（讲什么 / 包含的概念 / 做什么用） ---------- */
-function introHTML() {
-  const it = R.guide.intro || {}, mods = it.modules || [];
-  const map = mods.map((m, i) => `<button class="mp" data-jump="mod-${i}"><span>${n2(i)}</span>${esc(m.zh || m.en)}</button>`).join(`<i class="mp-arr">${icon('right')}</i>`);
-  const blocks = mods.map((m, i) => `<article class="mod" id="mod-${i}">
-      <header class="mod-h"><span class="mod-n">${n2(i)}</span><div class="mod-t"><b>${esc(m.en || m.zh)}</b>${m.en ? zh(m.zh) : ''}</div>${pg(m.pages)}</header>
-      ${m.what ? `<p class="mod-what">${lbl(L('讲什么', 'Covers'))}${esc(m.what)}</p>` : ''}
-      ${m.items?.length ? `<dl class="mod-items">${m.items.map(x => `<div><dt><b class="m-term" data-say="${esc(x.en)}">${esc(x.en || x.zh)}</b>${x.en ? zh(x.zh) : ''}</dt><dd>${esc(x.does)}</dd></div>`).join('')}</dl>` : ''}
-      ${m.why ? `<p class="mod-why">${lbl(L('做什么用', 'What it is for'))}${esc(m.why)}</p>` : ''}</article>`).join('');
-  return head('intro')
-    + (it.about ? `<p class="doc-lead">${esc(it.about)}</p>` : '')
-    + sec(L('板块一览', 'The parts'), 'Map', map && `<div class="map">${map}</div>`)
-    + sec(L('各板块讲什么', 'Part by part'), 'Modules', blocks && `<div class="mods">${blocks}</div>`)
-    + `<div class="doc-cta"><button class="btn primary" data-go="1">${L('从第 1 页开始读', 'Start reading at slide 1')}${icon('right')}</button></div>`
-    + foot();
-}
-
-/* ---------- 总结：图例 → 一句话 → 各板块知识点 → 对比表 → 考点清单 → 接下来 ---------- */
-function legendHTML() {
-  return `<div class="legend"><span class="lg-h">${L('颜色图例', 'Colour key')}</span>
-    <b class="m-term">${L('专业术语', 'Term')}</b><mark class="m-key">${L('重点结论', 'Key point')}</mark>
-    <span class="m-exam">${L('考试常考', 'Likely on the exam')}</span><span class="m-trap">${L('易混 / 易错', 'Easy to get wrong')}</span>
-    <code class="m-code">${L('公式 / 代码', 'Formula / code')}</code></div>`;
-}
-// 每条要点：左边固定一格放标签（考点 / 易错 / 重点）或圆点，右边是内容，换行后对齐
-const pointHTML = p => `<li class="${p.mark ? 'mk-' + p.mark : ''}"><span class="pt-k">${tag(p.mark) || '<i class="dot"></i>'}</span><div class="pt-b">${p.term
-  ? `<b class="m-term pt-term" data-say="${esc(p.term)}">${esc(p.term)}</b>${zh(p.zh)}<span class="dash">–</span>` : ''}<span class="pt-text">${rich(p.text)}</span>${p.tr ? `<span class="pt-tr">${rich(p.tr)}</span>` : ''}</div></li>`;
-
-function summaryHTML() {
-  const s = R.guide.summary || {};
-  const secs = (s.sections || []).map((x, i) => `<section class="cs">
-      <h2 class="cs-h"><span class="cs-n">${n2(i)}.</span><b>${esc(x.en || x.zh)}</b>${x.en ? zh(x.zh) : ''}${pg(x.pages)}</h2>
-      ${x.why ? `<p class="cs-why">${lbl(L('用途', 'Why'))}${rich(x.why)}</p>` : ''}
-      <div class="cs-groups">${(x.groups || []).map(g => `<div class="cg">${g.h ? `<h3>${rich(g.h)}</h3>` : ''}<ul>${g.points.map(pointHTML).join('')}</ul></div>`).join('')}</div></section>`).join('');
-  const cmp = (s.compare || []).map(c => `<div class="cmp-t"><h3>${esc(c.title || `${c.a} vs ${c.b}`)}</h3><table>
-      <thead><tr><th></th><th>${esc(c.a)}</th><th>${esc(c.b)}</th></tr></thead>
-      <tbody>${c.rows.map(r => `<tr><th>${esc(r[0])}</th><td>${rich(r[1])}</td><td>${rich(r[2])}</td></tr>`).join('')}</tbody></table></div>`).join('');
-  const exam = (s.exam || []).map(e => `<li><i class="lv lv-${e.level === 'must' ? 'must' : 'often'}">${e.level === 'must' ? L('必考', 'Must') : L('常考', 'Often')}</i>
-      <div class="ex-b"><p class="ex-en">${rich(e.en || e.zh)}</p>${e.en && e.zh ? `<p class="ex-zh">${esc(e.zh)}</p>` : ''}</div>${pg(e.page)}</li>`).join('');
-  return head('summary') + legendHTML()
-    + (s.tldr ? `<div class="tldr"><span class="tldr-k">TL;DR</span><p>${rich(s.tldr)}</p></div>` : '')
-    + (secs ? `<div class="sheet">${secs}</div>` : '')
-    + sec(L('易混对比', 'Easily confused'), 'Compare', cmp && `<div class="cmps2">${cmp}</div>`)
-    + sec(L('考点清单', 'Exam checklist'), 'Exam focus', exam && `<ol class="exam2">${exam}</ol>`, 'sec-exam')
-    + nextHTML() + foot();
-}
+const introHTML = () => head('intro') + kit().intro(R.guide)
+  + `<div class="doc-cta"><button class="btn primary" data-go="1">${L('从第 1 页开始读', 'Start reading at slide 1')}${icon('right')}</button></div>` + foot();
+const summaryHTML = () => `<div class="doc-tools"><button class="btn sm" data-act="gprint">${icon('printer')}${L('导出 PDF', 'Export PDF')}</button></div>`
+  + head('summary') + kit().summary(R.guide) + nextHTML() + foot();
 
 function foot() {
   const g = R.guide, when = g.at ? new Date(g.at * 1000).toLocaleDateString() : '';
@@ -175,6 +104,7 @@ async function onDocClick(e) {
       if (!await ask(L('删除这份课件的导读和总结？', 'Delete the overview and summary for this deck?'))) return;
       try { await api(`decks/${encodeURIComponent(R.id)}/guide`, { method: 'DELETE' }); R.guide = {}; renderDoc(); } catch (err) { toast(err.message); }
       return;
+    case 'gprint': return printDialog({ decks: [R.id], course: R.deck.course || '' });
     case 'gquiz': return studioDialog('quiz', [{ id: R.id, title: R.deck.title }], [R.id], R.deck.course || null);
   }
 }

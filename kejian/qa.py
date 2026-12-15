@@ -4,7 +4,8 @@
 
 library/<id>/qa.json
     {"threads": [{"id": "t…", "page": 19, "quote": "选中的原文", "at": 时间,
-                  "turns": [{"q": "问题", "a": "回答", "by": "Claude Code", "at": 时间}, …]}]}
+                  "turns": [{"q": "问题", "a": "回答", "by": "Claude Code", "at": 时间}, …],
+                  "sec": "小节 id", "note": {"at": "b3", "title", "text", "on": true, "head"}}]}   ← 论文分段精读才有，见 paper_sections.py
 
 课件和论文都用这一套（kind = "deck" / "paper"）。每次提问都把这一页的内容、已有的讲解 / 解读，
 以及这段对话之前的问答一起发给 AI，所以三种 AI 模式（复制粘贴、Claude Code、API Key）都能用。
@@ -14,13 +15,22 @@ import time
 import uuid
 from pathlib import Path
 
-from . import config, library
+from . import config, library, paper_sections, paper_split
 
 KINDS = ("deck", "paper")
 MAX_Q, MAX_QUOTE, MAX_A = 2000, 3000, 20000
 HISTORY = 10         # 追问时带上这段对话最近几轮
 NEIGHBOURS = 3       # 新开对话时，也带上这一页上最近几段别的对话（各取最后一轮）
 EXPLAIN = {"zh": "解释这段话", "en": "Explain this passage"}
+
+
+def load_for_paper(pid: str) -> list[dict]:
+    """论文的对话；旧的、没有小节的按页码归到一节里（只在读的时候补，不改文件）。"""
+    threads = load("paper", pid)
+    if any(not t.get("sec") for t in threads):
+        secs = paper_split.sections(pid)
+        threads = [t if t.get("sec") else {**t, "sec": paper_split.section_at(secs, t["page"])} for t in threads]
+    return threads
 
 
 def _dir(kind: str, item_id: str, write: bool = False) -> Path:
@@ -106,22 +116,27 @@ def _paper_context(item_id: str, n: int) -> list[str]:
 
 
 def build_prompt(kind: str, item_id: str, page, question: str, quote: str = "", thread: str | None = None,
-                 language: str | None = None) -> str:
-    """一次提问的完整提示词。thread 给出时是追问：页码和引用沿用这段对话的。"""
+                 language: str | None = None, sec: str = "") -> str:
+    """一次提问的完整提示词。thread 给出时是追问：页码、小节和引用沿用这段对话的。
+    sec：论文的小节。这时带上这一节的原文和讲解，并让 AI 多写一段能放进讲解里的补充。"""
     language = language or config.load_settings().get("language", "zh")
-    history, first_quote, others = [], "", []
+    history, first_quote, others, old_note = [], "", [], None
     question, quote = _clean(question, MAX_Q), _clean(quote, MAX_QUOTE)
     if thread:
         t = get_thread(kind, item_id, thread)
         page, first_quote, history = t["page"], t.get("quote", ""), t["turns"][-HISTORY:]
+        sec, old_note = t.get("sec") or sec, t.get("note")
     n = _check_page(kind, item_id, page)
     if not question and not quote:
         raise ValueError("问题是空的")
     if not thread:   # 新开对话：这一页上别的对话也带上，免得 AI 重复或答非所问
-        near = sorted((x for x in load(kind, item_id) if x.get("page") == n and x.get("turns")),
+        near = sorted((x for x in load(kind, item_id) if (x.get("sec") == sec if sec else x.get("page") == n) and x.get("turns")),
                       key=lambda x: x["turns"][-1].get("at", 0))[-NEIGHBOURS:]
         others = [{**x["turns"][-1], "quote": x.get("quote", "")} for x in near]
-    parts = _deck_context(item_id, n) if kind == "deck" else _paper_context(item_id, n)
+    if sec and kind == "paper":
+        parts = paper_sections.ask_context(item_id, sec)
+    else:
+        parts = _deck_context(item_id, n) if kind == "deck" else _paper_context(item_id, n)
     if others:
         parts.append("Earlier questions I asked about this page (for context; do not repeat these answers):\n" +
                      "\n\n".join(f"Q: {x['q']}" + (f" (about: \"{x['quote'][:200]}\")" if x["quote"] else "") +
@@ -153,8 +168,10 @@ def build_prompt(kind: str, item_id: str, page, question: str, quote: str = "", 
                      "no filler. Usually under 150 words; go longer only when the question really needs it.")
     parts.append("Use the material above first. If the answer goes beyond it, you may use general knowledge, "
                  "and say so briefly. If the material looks wrong, say so. "
-                 "Format: short paragraphs; **bold** for key words; lines starting with \"- \" for lists. "
+                 "Format: short paragraphs; **bold** for key words; lines starting with \"- \" for lists; math as LaTeX, $inline$ or $$on its own line$$. "
                  "No headings, no JSON, no code fences unless the answer is code.")
+    if sec and kind == "paper":
+        parts.append(paper_sections.note_rule(item_id, sec, old_note, language))
     return "\n\n".join(parts)
 
 
@@ -166,10 +183,14 @@ def _strip_reply(text: str) -> str:
 
 
 def add(kind: str, item_id: str, page, question: str, answer: str, by: str = "", quote: str = "",
-        thread: str | None = None, language: str | None = None) -> dict:
+        thread: str | None = None, language: str | None = None, sec: str = "") -> dict:
     """保存一轮问答。thread 给出时接在那段对话后面，否则新开一段。返回整段对话。"""
     d = _dir(kind, item_id, write=True)
-    answer = _strip_reply(answer)
+    answer, note = _strip_reply(answer), None
+    if thread:
+        sec = get_thread(kind, item_id, thread).get("sec") or sec
+    if sec and kind == "paper":
+        answer, note = paper_sections.split_reply(answer, paper_sections.part_ids(item_id, sec))
     if not answer:
         raise ValueError("回答是空的：请粘贴 AI 的回复")
     question, quote = _clean(question, MAX_Q), _clean(quote, MAX_QUOTE)
@@ -193,6 +214,35 @@ def add(kind: str, item_id: str, page, question: str, answer: str, by: str = "",
             t = {"id": "t" + uuid.uuid4().hex[:10], "page": _check_page(kind, item_id, page), "quote": quote,
                  "at": now, "turns": [turn]}
             threads.append(t)
+        if sec and kind == "paper":
+            t["sec"] = sec
+            old = t.get("note") or {}
+            if note:
+                at = note["at"] or old.get("at") or "top"
+                t["note"] = {"title": note["title"] or old.get("title") or question[:40], "text": note["text"], "at": at,
+                             "head": paper_sections.head_of(item_id, sec, at), "on": old.get("on", True)}
+        library._write(d / "qa.json", data)
+    return t
+
+
+def update_note(item_id: str, tid: str, patch: dict) -> dict:
+    """改一段补充：收回 / 放回（on）、改文字、换位置。"""
+    d = _dir("paper", item_id, write=True)
+    with library._lock:
+        data = library._read(d / "qa.json", {})
+        t = next((x for x in data.get("threads", []) if x["id"] == tid), None)
+        if t is None or not t.get("note"):
+            raise KeyError(tid)
+        n = t["note"]
+        if "on" in patch:
+            n["on"] = bool(patch["on"])
+        if str(patch.get("text") or "").strip():
+            n["text"] = str(patch["text"]).strip()[:1500]
+        if "title" in patch:
+            n["title"] = _clean(patch["title"], 80)
+        if patch.get("at"):
+            n["at"] = str(patch["at"]) if str(patch["at"]) in paper_sections.part_ids(item_id, t["sec"]) else "top"
+            n["head"] = paper_sections.head_of(item_id, t["sec"], n["at"])
         library._write(d / "qa.json", data)
     return t
 

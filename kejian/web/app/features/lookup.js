@@ -5,6 +5,7 @@ import { autoSpeak, speak } from '../core/speech.js';
 import { $, $$, esc, icon } from '../core/util.js';
 import { courseMeaning, fetchDict, srcEntry } from './dict.js';
 import { paperSelection } from './paper-marks.js';
+import { isPhone } from './phone-ui.js';
 import { addHighlight, hlDots, selHighlight, showHlPop, tlText } from './qa.js';
 import { addWord, enDef, findWord, inVocab, meaningOf, removeWord } from './vocab-data.js';
 import { P } from '../views/paper.js';
@@ -16,6 +17,14 @@ import { renderVocab } from '../views/reader-vocab.js';
 const pop = $('#pop');
 let popToken = 0;
 function placePop(at) {
+  if (isPhone()) {                                   // 手机：贴着屏幕底部；被点的词在下半屏就贴顶部，不挡住它
+    const low = at.y > innerHeight - pop.offsetHeight - 24;
+    pop.style.left = '8px';
+    pop.style.top = low ? 'calc(8px + env(safe-area-inset-top))' : 'auto';
+    pop.style.bottom = low ? 'auto' : 'calc(8px + env(safe-area-inset-bottom))';
+    return;
+  }
+  pop.style.bottom = '';
   const pw = pop.offsetWidth, ph = pop.offsetHeight, m = 12;
   const x = Math.min(Math.max(m, at.x - 20), innerWidth - pw - m);
   let y = at.y + 10;
@@ -55,7 +64,7 @@ async function lookup(q, at, extra = {}) {
     (myMean && myMean !== course ? `<div class="course mine"><small>${L('我的单词本', 'My word book')}</small>${esc(myMean)}</div>` : '') +
     body +
     (extra.hl ? `<div class="hlrow"><span>${L('高亮', 'Highlight')}</span>${hlDots()}</div>` : '') +
-    `<div class="foot"><span>${d.fallback ? L('备用词典', 'Backup dictionary') : L('有道词典', 'Youdao')}${LANG === 'en' && (d.enTried || d.fallback) ? ' + Free Dictionary' : ''} · ${L('英式发音', 'UK audio')}</span>
+    `<div class="foot"><span>${d.offline ? L('离线词典', 'Offline dictionary') : d.fallback ? L('备用词典', 'Backup dictionary') : L('有道词典', 'Youdao')}${LANG === 'en' && (d.enTried || d.fallback) ? ' + Free Dictionary' : ''} · ${L('英式发音', 'UK audio')}</span>
       ${mine ? `<button class="ibtn unsave" title="${L('移出单词本', 'Remove from word book')}">${icon('trash')}</button>` : ''}
       <button class="save ${mine ? 'on' : ''}">${icon('star')}<span>${mine ? L('已收藏', 'Saved') : L('收藏', 'Save')}</span></button></div>`;
   placePop(at);
@@ -99,9 +108,9 @@ function snapToWords(sel) {
 let downAt = null;
 document.addEventListener('mousedown', e => { downAt = { x: e.clientX, y: e.clientY }; if (!pop.hidden && !e.target.closest('.pop')) hidePop(); });
 document.addEventListener('mouseup', e => {
-  if ((!R && !QZ && !P) || R?.editing || e.target.closest('.pop, .dball, .tools, .strip, .tabs, .nav, .topnav, [data-say], [data-act], button, input, textarea, select, dialog, a, aside.panel')) return;
+  if ((!R && !QZ && !P) || R?.editing || P?.pinMode || e.target.closest('.pop, .dball, .tools, .strip, .tabs, .nav, .topnav, [data-say], [data-act], button, input, textarea, select, dialog, a, aside.panel')) return;
   const moved = downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4;
-  const wordSpan = e.target.closest('.tl span');
+  const wordSpan = e.target.closest('.tl span, .flow .fw');
   const detail = e.detail;
   setTimeout(() => {
     const sel = getSelection();

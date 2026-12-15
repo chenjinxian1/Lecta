@@ -1,6 +1,7 @@
 # 个人课件库与本地配置（含 API Key）——不要提交
 library/
 config.local.json
+phone.local.json
 
 __pycache__/
 *.pyc

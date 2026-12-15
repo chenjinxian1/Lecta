@@ -23,7 +23,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from . import config, importer, library, manual, qa
+from . import config, importer, library, manual, paper_sections, qa
 
 PAGE_WIDTH_PX = 2000          # 论文是竖版小字，页面图比课件清晰一些
 FIG_ZOOM = 2.5
@@ -497,16 +497,13 @@ BRIEF_KEYS = ("title", "one_line", "problem", "solution", "framework", "abstract
 _BRIEF_LANG = {
     "zh": """Language: the reader is a Chinese student. Write every explanation in Simplified Chinese.
 Keep technical terms in English the first time they appear, like 符号距离场（signed distance field, SDF）.
-"title": translate the paper title into Chinese.
-"abstract" and "introduction": translate into Chinese COMPLETELY and faithfully, paragraph by paragraph. Do not summarise or skip sentences.""",
+"title": translate the paper title into Chinese.""",
     "en": """Language: English only, in plain words for a student who is not a specialist. Do not write any Chinese.
-"title": the paper title.
-"abstract" and "introduction": rewrite each paragraph in plain English, keeping every point and every number. Do not skip paragraphs.""",
+"title": the paper title.""",
 }
 
-BRIEF_FORMAT = """Output exactly TWO ```json code blocks and nothing else.
+BRIEF_FORMAT = """Output exactly ONE ```json code block and nothing else.
 
-Block 1 — the overview and the framework figure:
 ```json
 {
   "title": "...",
@@ -538,33 +535,14 @@ Block 1 — the overview and the framework figure:
 }
 ```
 
-Block 2 — the translations and the method in detail:
-```json
-{
-  "abstract": ["paragraph 1", "..."],
-  "introduction": [{"page": 1, "text": "one paragraph of the Introduction"}],
-  "method": [
-    {
-      "section": "section number and title as in the paper, e.g. 3.2 Dual Scene Representation",
-      "page": 4,
-      "figures": ["5"],
-      "text": "detailed explanation: what this part does, how it works step by step, and why it is designed this way. Several paragraphs separated by \\n\\n.",
-      "formulas": [{"tex": "LaTeX of a key equation", "meaning": "what each symbol means and what the equation does"}]
-    }
-  ]
-}
-```
-
-If your reply is cut off, the user will say "continue": then write the unfinished block again in full."""
+If your reply is cut off, the user will say "continue": then write the block again in full."""
 
 _BRIEF_RULES = """Rules:
 - Read the whole paper before writing. Be concrete: name the actual modules, inputs, outputs, losses and numbers from the paper. Do not invent anything; if the paper is unclear about something, say so.
-- "method" is the most important part. Cover every subsection of the method section in order, in detail (roughly 200–400 words per subsection). In "figures" give the numbers of the figures/tables that subsection relies on, and say in "text" what to look at in them ("in Figure 5, the left half shows …").
-- "formulas": only the key equations, written in LaTeX, with every symbol explained. Leave it out when a subsection has none.
 - "figure": choose the paper's main framework / overview / pipeline figure{cands}. Explain it region by region, follow the data flow along the arrows, and think about why each part exists and how the parts depend on each other. This should be the deepest part of your answer.
 - "figures": the other important figures and tables, one short paragraph each.
 - Refer to figures by their number as a string ("2") and tables by "T" plus their number ("T1" for Table 1), using the list below. Tables go in the same "figures" lists.
-- "page" is the page number in the paper text below."""
+- This is the overview the student reads first. A paragraph-by-paragraph explanation is written separately, so do not translate or retell the sections one by one."""
 
 
 def _paper_text(pid: str, limit: int = PROMPT_CHARS) -> str:
@@ -628,11 +606,34 @@ def brief_images(pid: str, limit: int = 5) -> list[Path]:
     return [d / f["img"] for f in order if (d / f["img"]).is_file()][:limit]
 
 
+# AI 在 JSON 里写 LaTeX 时常漏一个反斜杠："\\frac" 写成 "\frac"，读出来就成了换页符加 rac。按命令名补回去
+_TEX_ESC = {
+    "b": "bar bf beta bm bmod boldsymbol big bigl bigr bigg biggl biggr bigcup bigcap bigoplus begin binom bullet breve".split(),
+    "f": "frac forall flat frak".split(),
+    "n": "nabla nu neq ne notin not nmid neg nonumber nolimits".split(),
+    "r": "rho right rangle rightarrow rvert rVert rfloor rceil rm rbrace".split(),
+    "t": "theta tau text textbf textit textrm texttt times tilde to top tfrac triangle triangleq tan tanh".split(),
+}
+
+
+def fix_tex(s: str) -> str:
+    def one(m):
+        bs, word = m.group(1), m.group(2)
+        if len(bs) % 2 == 0 or not word and m.group(3) in '"/':
+            return m.group(0)
+        if word:
+            c = word[0]
+            if c == "u" and re.match(r"u[0-9a-fA-F]{4}", s[m.start(2):m.start(2) + 5]) or c in _TEX_ESC and word not in _TEX_ESC[c]:
+                return m.group(0)
+        return "\\" + m.group(0)
+    return re.sub(r"(\\+)(?:([A-Za-z]+)|(.))", one, s)
+
+
 def _dicts(text: str) -> list[dict]:
     """回复里的所有 JSON 对象（两个代码块各一个；被截断的块尽量解析）。"""
     out = []
     for chunk in manual._candidates(text or ""):
-        s = chunk.strip()
+        s = fix_tex(chunk.strip())
         i = s.find("{")
         if i < 0:
             continue
@@ -743,7 +744,7 @@ def save_brief(text: str, pid: str, by: str = "") -> dict:
     d = paper_dir(pid)
     objs = _dicts(text)
     if not objs:
-        raise ValueError("没有在回复里找到 JSON。请确认复制了 AI 的完整回复（两个 ```json 代码块）。")
+        raise ValueError("没有在回复里找到 JSON。请确认复制了 AI 的完整回复（```json 代码块）。")
     new = {}
     for o in objs:
         new.update(normalize_brief(o))
@@ -755,7 +756,7 @@ def save_brief(text: str, pid: str, by: str = "") -> dict:
         brief["by"] = by or brief.get("by") or ""
         brief["at"] = round(time.time(), 3)
         library._write(d / "brief.json", brief)
-    missing = [k for k in ("problem", "solution", "framework", "abstract", "introduction", "method", "figure") if not brief.get(k)]
+    missing = [k for k in ("problem", "solution", "framework", "figure") if not brief.get(k)]
     return {"saved": [k for k in BRIEF_KEYS if k in new], "missing": missing, "brief": brief}
 
 
@@ -824,6 +825,9 @@ def export_paper(pid: str) -> str:
                 lines.append(f"- 第 {n} 页 便签：{p['text']}")
             if m.get("note", "").strip():
                 lines.append(f"- 第 {n} 页 笔记：{m['note'].strip()}")
+    secs = paper_sections.export_lines(pid)
+    if secs:
+        lines += ["", "## 分段讲解", ""] + secs
     asked = qa.export_lines("paper", pid)
     if asked:
         lines += ["", "## 我的追问", ""] + asked
