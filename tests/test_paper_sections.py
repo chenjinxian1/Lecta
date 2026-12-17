@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 import _env  # noqa: F401
-from kejian import ai, config, importer, jobs, library, paper_sections, paper_split, papers, qa
+from kejian import ai, config, importer, jobs, library, paper_flow, paper_sections, paper_split, papers, qa
 
 PARA = ("We study how a model can read long documents without losing the thread of the argument, and we show that the order of the "
         "sections matters more than their length in every setting that we tried. ")
@@ -108,6 +108,88 @@ REPLY = """好的。
 {"section": "introduction", "gist": "读长文难在顺序。", "blocks": [{"h": "问题", "p": ["P1"], "t": "模型读长文会丢线索。"}, {"h": "", "p": [2, 99], "t": "作者做了对比。"}],
  "formulas": [{"p": [1], "tex": "a=b", "t": "a 等于 b"}], "figures": [{"id": "Table 2", "t": "看第二列"}], "terms": [{"en": "order", "zh": "顺序", "d": "x"}], "ask": ["为什么？"]}
 ```"""
+
+
+class Recognition(unittest.TestCase):
+    """图里的字不能混进正文，独立公式不能被切开。"""
+
+    @classmethod
+    def setUpClass(cls):
+        import fitz
+        doc = fitz.open()
+        p = doc.new_page()
+        put = lambda x, y, t, size=10, font="helv": p.insert_text((x, y), t, fontsize=size, fontname=font)  # noqa: E731
+
+        def para(x, y, w, n):
+            p.insert_textbox(fitz.Rect(x, y, x + w, y + 400), (PARA * n).strip(), fontsize=10, fontname="helv")
+
+        put(150, 100, "Reading Streams With a Memory", 16, "hebo")
+        put(220, 130, "Ann Author and Bob Writer", 12)
+        # 头图：几张小图 + 小字标签，离图注有一大块空白
+        for k in range(4):
+            p.draw_rect(fitz.Rect(80 + k * 110, 180, 170 + k * 110, 260), color=(0, 0, 0), fill=(.6, .8, .9))
+            put(85 + k * 110, 272, f"label {k}", 6.5)
+        put(90, 190, "Offline question", 6.5)
+        put(60, 305, "Figure 1. A teaser picture that spans both columns of the page, with a caption that is long enough to be wide.", 9)
+        put(60, 340, "Abstract", 12, "hebo")
+        para(60, 350, 235, 2)
+        put(317, 340, "1 Introduction", 12, "hebo")
+        para(317, 350, 235, 3)
+        p = doc.new_page()
+        put(60, 80, "2 Method", 12, "hebo")
+        put(60, 98, "The method keeps a map of the whole scene.")
+        put(60, 116, "2.1 Update", 12, "hebo")
+        para(60, 124, 235, 1)
+        # 带分式的公式：编号正好落在分子和分母之间
+        put(100, 212, "x = a + b + g", 10, "symb")
+        p.draw_line((120, 216), (200, 216))
+        put(282, 219, "(1)")
+        put(130, 227, "w + 1", 10, "symb")
+        put(100, 243, "w = m + n", 10, "symb")
+        para(60, 255, 235, 2)
+        # IEEE 式的表：罗马数字编号，一整块很多小格
+        put(410, 80, "TABLE II", 8)
+        for r in range(12):
+            for c in range(6):
+                put(325 + c * 38, 100 + r * 11, f"{r}{c}.5", 8)
+        p.draw_line((320, 90), (552, 90))
+        p.draw_line((320, 226), (552, 226))
+        para(317, 250, 235, 2)
+        cls.doc = fitz.open("pdf", doc.tobytes())
+        cls.figs = [{**f, "page": n} for n, pg in enumerate(cls.doc, 1) for f in papers.find_figures(pg)]
+        cls.words = [importer._words(pg) for pg in cls.doc]
+        cls.secs = paper_split.split_doc(cls.doc, [], cls.figs, cls.words)
+
+    def text(self, it):
+        return " ".join(self.words[r["n"] - 1][t if isinstance(t, int) else t[0]][4].strip() for r in it["r"] for t in r["t"] if not isinstance(t, dict))
+
+    def test_teaser_is_a_figure_not_authors(self):
+        fig = next(f for f in self.figs if f["kind"] == "figure")
+        self.assertLess(fig["rect"][1], 181)
+        self.assertGreater(fig["rect"][3], 270)
+        front = [self.text(it) for it in self.secs[0]["flow"] if it["k"] in ("title", "auth")]
+        self.assertEqual(front, ["Reading Streams With a Memory", "Ann Author and Bob Writer"])
+
+    def test_equation_number_does_not_split_a_fraction(self):
+        sec = next(s for s in self.secs if s["title"] == "Update")
+        eqs = [it for it in sec["flow"] if it["k"] == "eq"]
+        self.assertEqual(len(eqs), 1)
+        x0, y0, x1, y1 = eqs[0]["rect"]
+        self.assertLess(y0, 206)
+        self.assertGreater(y1, 242)
+        self.assertGreater(x1, 293)
+        self.assertFalse([t for it in sec["flow"] if it["k"] == "p" for t in [self.text(it)] if "(1)" in t])
+
+    def test_table_with_roman_number(self):
+        tab = next(f for f in self.figs if f["kind"] == "table")
+        self.assertEqual(tab["id"], "2")
+        self.assertGreater(tab["rect"][3], 222)
+        self.assertNotIn("115.5", " ".join(p["text"] for s in self.secs for p in s["paras"]))
+        self.assertTrue(paper_flow.mention("T2").search("as Table II shows") and paper_flow.mention("2").search("Figs. 1 and 2"))
+        self.assertFalse(paper_flow.mention("T1").search("as Table II shows"))
+
+    def test_first_line_under_a_merged_heading_is_kept(self):
+        self.assertIn("The method keeps a map", next(s for s in self.secs if s["title"] == "Update")["paras"][0]["text"])
 
 
 class Explain(unittest.TestCase):

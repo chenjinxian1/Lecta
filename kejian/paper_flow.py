@@ -26,8 +26,26 @@ _BOLD = re.compile(r"bold|medi|black|heavy|CMBX|LMRoman\d+-Bold", re.I)
 _ITAL = re.compile(r"ital|obli|CMTI|CMSL", re.I)
 
 
+_EQNO = re.compile(r"\(\s*(?:(?:[A-Z]\.?)?\d{1,3}(?:\.\d{1,3})?\s*[a-z]?|[A-Z])\s*\)")          # 公式编号：(1)、(3a)、(A.2)、(A)
+_PROSE = re.compile(r"(?:[a-z]{4,} ){3}")           # 连着三个普通单词：是句子，不是公式
+
+
 def _odd(text: str) -> bool:
     return any(ord(c) < 32 or c == "\ufffd" or 0xE000 <= ord(c) <= 0xF8FF for c in text)
+
+
+def roman(n: int) -> str:
+    out = ""
+    for v, r in ((50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+        out, n = out + r * (n // v), n % v
+    return out
+
+
+def mention(fig: str) -> re.Pattern:
+    """正文里提到某张图表的写法："3" → Figure 3 / Figs. 2 and 3，"T4" → Table 4 / Table IV。"""
+    num = fig.lstrip("T")
+    word, one = ("tab(?:le|s?\\.)", rf"(?:{num}(?!\d)|{roman(int(num))}(?!\w))") if fig[:1] == "T" else ("fig(?:ure|s?\\.)", rf"{num}(?!\d)")
+    return re.compile(rf"\b{word}s?\s*(?:[\dIVXL]+\s*(?:,|and|&|-|–)\s*)*{one}", re.I)
 
 
 class VLine:
@@ -94,7 +112,7 @@ class Builder:
                         continue
                     gap = min(max(0, o.x0 - ln.x1, ln.x0 - o.x1) for o in v.lines)
                     over = max(min(o.x1, ln.x1) - max(o.x0, ln.x0) for o in v.lines)
-                    if gap >= 1.5 * self.body or off > 2.5 and over > self.body:          # 这一行的这个位置已经有字了
+                    if gap >= (1.5 if off > 2.5 else 8) * self.body or off > 2.5 and over > self.body:          # 这一行的这个位置已经有字了
                         continue
                     score = (off > 2.5, off + gap)
                     if best is None or score < best[0]:
@@ -136,7 +154,7 @@ class Builder:
         spans = [s for ln in v.lines for s in ln.spans if s["text"].strip()]
         v.spans = spans
         chars = sum(len(s["text"].strip()) for s in spans) or 1
-        v.math = sum(len(s["text"].strip()) for s in spans if self.is_math(s) or s["size"] < self.body * .78 and not _MONO.search(s["font"])) / chars
+        v.math = sum(len(s["text"].strip()) for s in spans if self.is_math(s) or s["size"] < self.body * .78 and not _MONO.search(s["font"]) and not re.search(r"[A-Za-z]{4}", s["text"])) / chars
         v.mono = sum(len(s["text"].strip()) for s in spans if _MONO.search(s["font"])) / chars
         v.bold = sum(len(s["text"].strip()) for s in spans if s["flags"] & 16 or _BOLD.search(s["font"])) / chars
         plain = [s for s in spans if not self.is_math(s)] or spans
@@ -296,10 +314,12 @@ class Builder:
                     kind = "title" if v.size > big - .5 else "auth"
                 elif at == head_end and front and head_end and len(v.text) < 14:
                     continue                                                   # “Abstract”这几个字：网页有标题了
-                elif v.mono > .7:
+                elif v.mono > .7 or _EQNO.fullmatch(v.text.strip()) and v.x0 - left > .6 * W:
+                    kind = "eq"                                                # 编号常落在分子和分母之间：它是公式的一部分，不能把公式隔断
+                elif v.math > .45 and not cont and (v.x0 - left > .06 * W or v.x1 < right - .5 * W and len(v.text) < 12) and not _PROSE.search(v.text):
                     kind = "eq"
-                elif v.math > .45 and not cont and (v.x0 - left > .06 * W or v.x1 < right - .5 * W and len(v.text) < 12) and not re.search(r"(?:[a-z]{4,} ){3}", v.text):
-                    kind = "eq"
+                elif not cont and not _PROSE.search(v.text) and (v.x0 - left > .015 * W and (v.math > .6 and len(v.text) > 12 or self.numbered(v)) or v.math > .85 and len(v.text) > 20 and "=" in v.text):
+                    kind = "eq"                                                # 占满整栏的公式，缩进很小
                 elif v.size < self.body - .8 and v.base > floor and v.page and v.y0 > self.doc[v.page - 1].rect.height * .5:
                     kind = "note"
                 elif v.bold > .9 and len(v.text) < 90 and not v.text.rstrip().endswith((".", ",", ";", "-")) and v.x1 < right - .1 * W and v.x0 - left < .1 * W:
@@ -307,6 +327,7 @@ class Builder:
                 else:
                     kind = "p"
                 items.append((kind, v, part))
+        self.regroup(items)
         # 公式上下紧挨着的零碎（分子、求和的上下限）算同一块
         k = 0
         while k < len(items):
@@ -320,7 +341,11 @@ class Builder:
                     j += 1
                 up = max([o.base + .25 * self.body for o in every if o.page == v.page and o.base < v.base and o.y1 < y1 and o not in [i[1] for i in items[k:j]] and o.x1 > x0 and o.x0 < x1] + [y0 - 6])
                 dn = min([o.base - .75 * self.body for o in every if o.page == v.page and o.y0 > y0 and o.base > v.base and o not in [i[1] for i in items[k:j]] and o.x1 > x0 and o.x0 < x1] + [y1 + 6])
-                r = self.trim(v.page, [min(x0, part.x0) - 3, up, max(x1, part.x1) + 3, dn])
+                own, lo, hi = {id(ln) for ln in part.lines}, min(x0, part.x0) - 3, max(x1, part.x1) + 3
+                for ln in self.pages[v.page - 1]:                              # 别把旁边那一栏的字裁进来
+                    if id(ln) not in own and ln.y1 > up and ln.y0 < dn:
+                        lo, hi = max(lo, ln.x1 + 1) if ln.x1 < x0 else lo, min(hi, ln.x0 - 1) if ln.x0 > x1 else hi
+                r = self.trim(v.page, [lo, up, hi, dn])
                 out.append({"k": "eq", "p": v.para, "page": v.page, "rect": [round(c, 1) for c in r]})
                 k = j
                 continue
@@ -349,14 +374,37 @@ class Builder:
                 continue
             cap = self.caption(s)
             it = {"k": "fig", "i": i, "page": s["page"], "rect": self.clear(s["page"], s["img"]) if cap else s["rect"], "r": cap}
-            tab, num = s["fig"][:1] == "T", s["fig"].lstrip("T")
-            pat = re.compile(rf"\b{'tab(?:le|s?.)' if tab else 'fig(?:ure|s?.)'}s?\s*(?:\d+\s*(?:,|and|&|-|–)\s*)*{num}(?!\d)", re.I)
+            pat = mention(s["fig"])
             para = next((k for k, p in enumerate(paras, 1) if pat.search(p["text"])), 0)
             at = max((k for k, o in enumerate(out) if para and o.get("p") == para), default=None)
             while at is not None and at + 1 < len(out) and out[at + 1]["k"] == "fig":
                 at += 1
             out.insert(at + 1 if at is not None else len(out), it)
         return out + notes
+
+    def numbered(self, v: VLine) -> bool:
+        """这一行以公式编号收尾，而且编号和前面隔得很开（正文里的“见式 (1)”不会）。"""
+        ss = sorted(v.spans, key=lambda s: s["bbox"][0])
+        for n in (1, 2, 3):
+            if len(ss) > n and _EQNO.fullmatch("".join(s["text"] for s in ss[-n:]).strip()):
+                return ss[-n]["bbox"][0] - max(s["bbox"][2] for s in ss[:-n]) > .7 * self.body and "=" in v.text + "="[:v.math > .3]
+        return False
+
+    def regroup(self, items: list):
+        """一组公式常有好几行，有的行字体和正文一样：挨着公式、自己也像公式的行归进去；反过来，夹在正文里的零星上下标不单独成块。"""
+        near = lambda a, b: a[2] is b[2] and max(a[1].y0, b[1].y0) - min(a[1].y1, b[1].y1) < 1.3 * self.body  # noqa: E731
+        for seq in (range(1, len(items)), range(len(items) - 2, -1, -1)):
+            step = -1 if seq.step > 0 else 1
+            for k in seq:
+                kind, v, part = items[k]
+                left = min(o.x0 for _, o, p in items if p is part)
+                if kind == "p" and items[k + step][0] == "eq" and near(items[k], items[k + step]) and v.x0 - left > .4 * self.body \
+                        and (v.math > .6 or len(v.text) < 40 and re.search(r"\b(?:otherwise|else)\b", v.text) or v.math > .25 and re.search(r"[=<>≤≥∈≈]", v.text)) and not _PROSE.search(v.text):
+                    items[k] = ("eq", v, part)
+        for k, (kind, v, part) in enumerate(items):
+            around = [items[i] for i in (k - 1, k + 1) if 0 <= i < len(items) and near(items[k], items[i])]
+            if kind == "eq" and max(s["size"] for s in v.spans) < .78 * self.body and len(v.text) < 12 and around and all(a[0] == "p" for a in around):
+                items[k] = ("p", v, part)
 
     def _join(self, a: list, b: list):
         last = a[-1]["t"][-1]

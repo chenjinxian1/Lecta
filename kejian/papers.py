@@ -17,13 +17,14 @@ import json
 import re
 import shutil
 import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from . import config, importer, library, manual, paper_sections, qa
+from . import config, importer, library, manual, paper_sections, paper_split, qa
 
 PAGE_WIDTH_PX = 2000          # 论文是竖版小字，页面图比课件清晰一些
 FIG_ZOOM = 2.5
@@ -138,7 +139,7 @@ def get_paper(pid: str) -> dict:
     d = paper_dir(pid)
     deck = library.get_deck(pid)
     deck.update({k: v for k, v in _summary(d).items() if k != "pages"})   # pages 保留页面列表，不要换成页数
-    deck["figs_list"] = library._read(d / "figs.json", [])
+    deck["figs_list"] = figures(pid)
     deck["figs_at"] = int((d / "figs.json").stat().st_mtime) if (d / "figs.json").is_file() else 0
     deck["brief_data"] = library._read(d / "brief.json", {})
     return deck
@@ -342,7 +343,23 @@ def import_paper(src: Path, original_name: str, folder: str | None = None, meta:
 
 
 # ================================================================ 图表裁剪
+FIG_VERSION = 2              # 识别方法改了就加一，旧论文下次打开时重新识别
+FIG_MARK = "figs/version.json"
+_fig_lock = threading.RLock()
 _CAP = re.compile(r"^\s*(Figure|Fig\.|Table|Tab\.)\s*(\d+)\s*[.:|]", re.I)
+
+
+_CAP_ROMAN = re.compile(r"^\s*TABLE\s+([IVXL]{1,6})\s*$")          # IEEE：TABLE IV 单独一行，标题在下一行
+
+
+def caption_of(text: str) -> tuple[str, str] | None:
+    """一行字是不是图注的开头：("figure" | "table", 编号)。罗马数字换成阿拉伯数字。"""
+    if m := _CAP.match(text):
+        return ("table" if m.group(1).lower().startswith("tab") else "figure"), m.group(2)
+    if m := _CAP_ROMAN.match(text):
+        v = [{"I": 1, "V": 5, "X": 10, "L": 50}[c] for c in m.group(1)]
+        return "table", str(sum(-a if a < b else a for a, b in zip(v, [*v[1:], 0])))
+    return None
 
 
 def find_figures(page) -> list[dict]:
@@ -353,16 +370,24 @@ def find_figures(page) -> list[dict]:
     """
     fitz = importer._fitz()
     W, H = page.rect.width, page.rect.height
-    blocks = [b for b in page.get_text("dict")["blocks"] if b["type"] == 0]
-    caps, items, body, small = [], [], [], []   # small[i]：第 i 个文字行字号很小（图里的标签）
+    dict_blocks = page.get_text("dict")["blocks"]
+    blocks = [b for b in dict_blocks if b["type"] == 0]
+    caps, items, body, small, side = [], [], [], [], []   # small[i]：第 i 个文字行字号很小（图里的标签）
     for b in blocks:
         lines = [ln for ln in b["lines"] if abs(ln["dir"][0] - 1) < 0.01]
         texts = ["".join(s["text"] for s in ln["spans"]) for ln in lines]
-        ci = next((i for i, t in enumerate(texts) if _CAP.match(t)), None)
+        ci = next((i for i, t in enumerate(texts) if caption_of(t)), None)
         r = fitz.Rect(b["bbox"])
-        if ci is None and sum(len(t) for t in texts) >= 180 and len(lines) >= 3 and r.width > 150:
+        n = sum(len(t) for t in texts)
+        rows = len({round(ln["bbox"][3] / 4) for ln in lines}) or 1
+        cells = len(lines) >= 2.5 * rows and n < 18 * len(lines)        # 一行里好几小格：是表格，不是正文
+        tiny = max((sp["size"] for ln in lines for sp in ln["spans"]), default=0) < 7.5      # 图里的小字（代码、提示词）
+        if ci is None and n >= 180 and len(lines) >= 3 and r.width > 150 and not cells and not tiny:
             body.append(r)               # 正文段落：图的边界
             continue
+        for ln in b["lines"]:            # 竖着写的坐标轴名字算图的一部分；页边上竖排的 arXiv 戳字号很大，不算
+            if abs(ln["dir"][0]) < 0.01 and max((sp["size"] for sp in ln["spans"]), default=99) < 12:
+                side.append(fitz.Rect(ln["bbox"]))
         for ln, t in zip(lines[:ci] if ci is not None else lines, texts):
             if t.strip():
                 items.append(fitz.Rect(ln["bbox"]))
@@ -371,13 +396,14 @@ def find_figures(page) -> list[dict]:
             cr = fitz.Rect(lines[ci]["bbox"])
             for ln in lines[ci + 1:]:
                 cr |= fitz.Rect(ln["bbox"])
-            m = _CAP.match(texts[ci])
-            caps.append({"kind": "table" if m.group(1).lower().startswith("tab") else "figure", "id": m.group(2),
-                         "rect": cr, "caption": re.sub(r"\s+", " ", " ".join(texts[ci:])).strip()[:1500]})
+            kind, num = caption_of(texts[ci])
+            caps.append({"kind": kind, "id": num, "rect": cr, "caption": re.sub(r"\s+", " ", " ".join(texts[ci:])).strip()[:1500]})
     if not caps:
         return []
     ntext = len(items)                   # items 里前 ntext 个是文字行，后面是图片和矢量图形
-    items += [fitz.Rect(i["bbox"]) for i in page.get_image_info()]
+    # 图片常被裁掉一部分再显示：get_image_info 给的是裁剪前的框，会压到图注；文字层里的框才是看得见的部分
+    pics = [b["bbox"] for b in dict_blocks if b["type"] == 1] or [i["bbox"] for i in page.get_image_info()]
+    items += [fitz.Rect(r) for r in pics] + side
     white = lambda c: c is None or all(x > 0.97 for x in c)  # noqa: E731
     for dr in page.get_drawings():
         r = fitz.Rect(dr["rect"])
@@ -388,16 +414,17 @@ def find_figures(page) -> list[dict]:
     keep = [i for i, r in enumerate(items) if r.width > 0.5 or r.height > 0.5]
     is_text = {id(items[i]): (small[i] if i < ntext else None) for i in keep}   # None = 图形
     items = [items[i] for i in keep]
-    out = []
+    out, picked = [], []
     for c in caps:
         cr = c["rect"]
-        full = cr.width > W * 0.55
+        full = cr.width > W * 0.55 or cr.x0 < W / 2 - 18 and cr.x1 > W / 2 + 18 or abs(cr.x0 + cr.x1 - W) < 20     # 短图注在页面正中：图是通栏的
         lo, hi = (0, W) if full else ((0, W / 2) if cr.x1 <= W / 2 + 10 else (W / 2, W))
         inc = lambda r: lo - 2 <= (r.x0 + r.x1) / 2 <= hi + 2 and not r.intersects(cr)  # noqa: E731
         others = [o["rect"] for o in caps if o is not c]
 
-        def grow(up, only_graphics=False):
-            edge, got, gap = (cr.y0 if up else cr.y1), [], 14
+        def grow(up, only_graphics=False, first=14):
+            """first：图注和图之间最多隔多远；进到图里以后，块和块之间按 14 算。"""
+            edge, got, gap = (cr.y0 if up else cr.y1), [], first
             stop = [r for r in body + others if inc(r) and (r.y1 <= cr.y0 + 1 if up else r.y0 >= cr.y1 - 1)]
             limit = max((r.y1 for r in stop), default=0) if up else min((r.y0 for r in stop), default=H)
             pool = [r for r in items if inc(r) and (r.y1 <= cr.y0 + 3 and r.y0 >= limit - 1 if up
@@ -411,13 +438,17 @@ def find_figures(page) -> list[dict]:
                     if r in got:
                         continue
                     if (up and r.y1 >= edge - gap) or (not up and r.y0 <= edge + gap):
+                        gap = 14
                         got.append(r)
                         edge = min(edge, r.y0) if up else max(edge, r.y1)
                         changed = True
             dist = min(((cr.y0 - r.y1) if up else (r.y0 - cr.y1) for r in got), default=999)
             return got, dist
 
-        above, da = grow(True)
+        far = 14
+        if c["kind"] == "figure" and not grow(True, only_graphics=True)[0] and any(is_text[id(r)] is None for r in grow(True, True, 34)[0]):
+            far = 34                     # 有的模板在图和图注之间留一大块白
+        above, da = grow(True, first=far)
         below, db = grow(False)
         got = above if (above and (c["kind"] == "figure" or da <= db or not below)) else below
         if not got:
@@ -426,10 +457,14 @@ def find_figures(page) -> list[dict]:
         if c["kind"] == "figure" and up:
             # 先只用图形和小字标签聚成一块，再把落在这块里的正常字号文字补进来；
             # 这样论文标题、作者、单位、上一段的尾巴不会被当成图的一部分
-            g, _ = grow(True, only_graphics=True)
+            g, _ = grow(True, only_graphics=True, first=far)
             if any(is_text[id(r)] is None for r in g):
                 gtop = min(r.y0 for r in g)
-                got = g + [r for r in above if is_text[id(r)] is False and r.y0 >= gtop - 2]
+                got = g + [r for r in above if is_text[id(r)] is False and (r.y0 + r.y1) / 2 >= gtop - 2]
+        picked.append((c, got, up, full, lo, hi))
+    _untangle(picked)
+    for c, got, up, full, lo, hi in picked:
+        cr = c["rect"]
         u = fitz.Rect(got[0])
         for r in got[1:]:
             u |= r
@@ -447,10 +482,39 @@ def find_figures(page) -> list[dict]:
             u.y1 = min(u.y1, cr.y0 - 0.5)
         else:
             u.y0 = max(u.y0, cr.y1 + 0.5)
-        u &= page.rect
+        u = _shrink(page, u & page.rect)
         out.append({"kind": c["kind"], "id": c["id"], "caption": c["caption"],
                     "rect": [round(u.x0, 1), round(u.y0, 1), round(u.x1, 1), round(u.y1, 1)]})
     return out
+
+
+def _untangle(picked: list):
+    """表注在上、图注在下，中间的表和图挨得太近时，两边都会把对方并进来：在中间最宽的空白处分开。"""
+    for a, (ca, down, up, *_) in enumerate(picked):
+        for b, (cb, rise, up2, *_) in enumerate(picked):
+            if up or not up2 or ca["rect"].y1 > cb["rect"].y0 or not any(r in rise for r in down):
+                continue
+            both = sorted({tuple(r) for r in [*down, *rise]}, key=lambda r: r[1])
+            end, cut, best = both[0][3], None, 0
+            for r in both[1:]:
+                if r[1] - end > best:
+                    best, cut = r[1] - end, (r[1] + end) / 2
+                end = max(end, r[3])
+            if cut:
+                picked[a] = (ca, [r for r in down if r.y1 <= cut] or down, *picked[a][2:])
+                picked[b] = (cb, [r for r in rise if r.y0 >= cut] or rise, *picked[b][2:])
+
+
+def _shrink(page, u):
+    """四边收到有内容的地方：有些图带着看不见的大框。"""
+    fitz = importer._fitz()
+    pm = page.get_pixmap(dpi=72, clip=u, colorspace=fitz.csGRAY, alpha=False, annots=False)
+    w, h, st, buf = pm.width, pm.height, pm.stride, pm.samples
+    ys = [y for y in range(h) if min(buf[y * st:y * st + w]) < 245]
+    xs = [x for x in range(w) if min(buf[x:h * st:st]) < 245]
+    if not ys or not xs:
+        return u
+    return fitz.Rect(pm.x + xs[0] - 4, pm.y + ys[0] - 4, pm.x + xs[-1] + 5, pm.y + ys[-1] + 5) & u
 
 
 def extract_figures(pid: str) -> list[dict]:
@@ -474,12 +538,23 @@ def extract_figures(pid: str) -> list[dict]:
                     out.append({**f, "page": pno, "img": f"figs/{name}"})
     finally:
         fitz.TOOLS.mupdf_display_errors(True)
-    library._write(d / "figs.json", out)
+    if out != library._read(d / "figs.json", None):
+        library._write(d / "figs.json", out)
+        (d / paper_split.FILE).unlink(missing_ok=True)      # 正文是按图表的位置拆的：重新拆
+    library._write(d / FIG_MARK, {"v": FIG_VERSION})
     return out
 
 
 def figures(pid: str) -> list[dict]:
-    return library._read(paper_dir(pid) / "figs.json", [])
+    """这篇论文的图表。识别方法改进过（FIG_VERSION 变了）就重新识别一次。"""
+    d = paper_dir(pid)
+    with _fig_lock:
+        if (d / "source.pdf").is_file() and library._read(d / FIG_MARK, {}).get("v") != FIG_VERSION:
+            try:
+                return extract_figures(pid)
+            except Exception:                # PDF 打不开：用原来的，下次不再重试
+                library._write(d / FIG_MARK, {"v": FIG_VERSION})
+    return library._read(d / "figs.json", [])
 
 
 _FRAMEWORK = re.compile(r"overview|pipeline|framework|architecture|illustration of (?:our|the proposed)|the proposed (?:method|model|system)", re.I)

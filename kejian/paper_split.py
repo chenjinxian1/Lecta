@@ -11,12 +11,11 @@ import re
 import statistics
 from dataclasses import dataclass, field
 
-from . import importer, library, paper_flow
+from . import importer, library, paper_flow, papers
 
-VERSION = 11
+VERSION = 12
 FILE = "split.json"
 MERGE_CHARS = 360           # 一级标题自己的正文比这还短，就并进它的第一个小节
-_CAP = re.compile(r"^\s*(Figure|Fig\.|Table|Tab\.)\s*(\d+)\s*[.:|]", re.I)
 _NAMES = {"abstract", "introduction", "related work", "related works", "background", "preliminaries", "method", "methods", "methodology", "approach",
           "experiments", "experiment", "results", "evaluation", "discussion", "limitations", "conclusion", "conclusions", "conclusion and future work",
           "acknowledgements", "acknowledgments", "acknowledgement", "acknowledgment", "references", "bibliography", "appendix", "supplementary material"}
@@ -104,8 +103,7 @@ def _floats(page_lines: list[Line], figs: list[dict]) -> list[dict]:
     out = []
     for f in figs:
         x0, y0, x1, y1 = f["rect"]
-        kind = "t" if f["kind"] == "table" else "f"
-        cap = [ln for ln in page_lines if (m := _CAP.match(ln.text)) and m.group(1)[0].lower() == kind and m.group(2) == f["id"]]
+        cap = [ln for ln in page_lines if papers.caption_of(ln.text) == (f["kind"], f["id"])]
         if cap:
             c = min(cap, key=lambda ln: min(abs(ln.y0 - y1), abs(ln.y1 - y0)))
             for ln in page_lines:
@@ -336,9 +334,10 @@ def split_doc(doc, toc: list, figs: list[dict], words: list | None = None) -> li
     for s in out:
         last = merged[-1] if merged else None
         if last and last["level"] == 1 and s["level"] == 2 and not last["front"] and sum(len(x.text) for p in last["parts"] for x in p.lines) < MERGE_CHARS:
+            bare = sum(len(p.lines) for p in last["parts"]) <= last["head"]      # 一级标题下面没有字，两行标题都去掉；有字就只去掉第一行
             s["parts"] = last["parts"] + s["parts"]
             s["r"] = (last["r"][0], s["r"][1])
-            s["head"] += last["head"]
+            s["head"] = last["head"] + (s["head"] if bare else 0)
             merged[-1] = s
         else:
             merged.append(s)
@@ -370,8 +369,7 @@ def split_doc(doc, toc: list, figs: list[dict], words: list | None = None) -> li
 
 def _place_floats(secs: list[dict], floats: list):
     for f, at in floats:
-        word = r"tab(?:le|s?\.)" if f["kind"] == "table" else r"fig(?:ure|s?\.)"
-        pat = re.compile(rf"\b{word}s?\s*(?:\d+\s*(?:,|and|&|-|–)\s*)*{f['id']}(?!\d)", re.I)
+        pat = paper_flow.mention(("T" if f["kind"] == "table" else "") + f["id"])
         own = next((s for s in secs if any(pat.search(p["text"]) for p in s["paras"])), None) \
             or next((s for s in secs if s["_r"][0] <= at <= s["_r"][1]), None)
         if own:
@@ -399,6 +397,7 @@ def _align(secs: list[dict], W: list[float]):
 def sections(pid: str, fresh: bool = False) -> list[dict]:
     """这篇论文的各节（有缓存）。拆不出来时返回整篇一节。"""
     d = library.paper_dir(pid)
+    figs = papers.figures(pid)              # 图表先识别好：图里的字要从正文里去掉
     old = library._read(d / FILE, {})
     if not fresh and old.get("v") == VERSION:
         return old["sections"]
@@ -409,7 +408,7 @@ def sections(pid: str, fresh: bool = False) -> list[dict]:
         fitz.TOOLS.mupdf_display_errors(False)
         try:
             with fitz.open(src) as doc:
-                secs = split_doc(doc, deck.get("toc") or [], library._read(d / "figs.json", []), library._read(d / "words.json", []))
+                secs = split_doc(doc, deck.get("toc") or [], figs, library._read(d / "words.json", []))
         finally:
             fitz.TOOLS.mupdf_display_errors(True)
     if not secs:        # 扫描件：没有文字层，一页一条
