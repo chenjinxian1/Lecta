@@ -119,7 +119,7 @@ const QUIZ_FORMAT_EN = `Write multiple-choice questions from the slides I sent y
      "terms": [["Key term", "Short English definition", "Optional note or example"]]}
   ]
 }
-Rules: "page" is the slide number the question comes from (the slide text is marked “第 N 页” / page N); "ans" is a letter; 4 options per question; write everything in clear English.`;
+Rules: "page" is the slide number the question comes from (the slide text is marked “第 N 页” / page N); "ans" is a letter; 4 options per question; write everything in clear English. Put code in a fenced block on its own lines inside the string (\`\`\`c\\n…\\n\`\`\`), one statement per line and indented, never run together in a sentence; short names go in \`backticks\`. In "exp_en" use line breaks between points and one line per wrong option, starting with "- A: ".`;
 const QUIZ_FORMAT = `请根据我发给你的课件内容出选择题，只输出一个 JSON（不要别的文字），格式：
 {
   "title": "题库名称",
@@ -132,6 +132,6 @@ const QUIZ_FORMAT = `请根据我发给你的课件内容出选择题，只输�
      "terms": [["英文术语", "中文", "一句补充说明"]]}
   ]
 }
-要求：page 填这道题出自课件的第几页（课件文字里有“第 N 页”标记）；ans 用字母；每题 4 个选项；解析要讲清楚干扰项。`;
+要求：page 填这道题出自课件的第几页（课件文字里有“第 N 页”标记）；ans 用字母；每题 4 个选项；解析要讲清楚干扰项。题干里有代码时，在字符串里用单独成行的代码块（\`\`\`c\\n……\\n\`\`\`），一条语句一行并缩进，不要挤在句子里；变量名、函数名用 \`反引号\`。"exp_zh" 用换行分段：【考点】【为什么对】【其他选项】【记忆】各占一行作小标题，错误选项每个一行，写成 "- A：为什么错"。`;
 
 export { showQuizzes, renderQuizzes, pickCourse, quizHowDialog, QUIZ_FORMAT_EN, QUIZ_FORMAT };

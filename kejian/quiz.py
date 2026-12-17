@@ -175,6 +175,22 @@ def save_quiz(data: dict) -> str:
 
 
 # ---------------------------------------------------------------- 校验 / 从 JSON 导入（给 AI 用）
+def _fill(q: dict) -> tuple[dict, str | None]:
+    """填空题：q 里每个 ___ 对应 blanks 的一项；"a|b" 两种写法都对，"*" 从 pool 里任取、不重复。"""
+    blanks, pool = q.get("blanks"), q.get("pool") or []
+    ok = lambda xs: isinstance(xs, list) and all(isinstance(x, str) and x.split("|")[0].strip() for x in xs)
+    if not ok(blanks) or not blanks or not ok(pool):
+        return {}, "blanks / pool 必须是非空字符串数组"
+    holes = len(re.findall(r"_{3,}", str(q.get("q") or "")))
+    if holes != len(blanks):
+        return {}, f"题干有 {holes} 个 ___，blanks 有 {len(blanks)} 项，数量要一致"
+    if blanks.count("*") > len(pool):
+        return {}, "pool 的答案不够填所有的 *"
+    rest = iter(pool)
+    text = "; ".join((next(rest) if b == "*" else b).split("|")[0].strip() for b in blanks)
+    return {"blanks": blanks, "pool": pool, "opts": [text, "(not correct)"], "ans": 0}, None
+
+
 def validate(data: dict) -> tuple[dict, list[str]]:
     """检查并规范化题库 JSON。返回 (规范化后的数据, 错误列表)。错误列表为空才算合格。
 
@@ -193,6 +209,13 @@ def validate(data: dict) -> tuple[dict, list[str]]:
         if not isinstance(q, dict):
             errs.append(f"{where}：必须是对象")
             continue
+        blanks = q.get("blanks")
+        if blanks is not None:      # 填空题：存成“答对 / 没答对”两项，统计、错题本、离线都和选择题一样
+            fill, err = _fill(q)
+            if err:
+                errs.append(f"{where}：{err}")
+                continue
+            q = {**q, **fill}
         opts = q.get("opts", q.get("options"))
         if isinstance(opts, dict):
             opts = [opts[k] for k in sorted(opts)]
@@ -218,7 +241,9 @@ def validate(data: dict) -> tuple[dict, list[str]]:
         for k in ("why", "q_zh", "exp_zh", "exp_en"):
             if q.get(k):
                 item[k] = str(q[k])
-        if isinstance(q.get("opts_zh"), list) and len(q["opts_zh"]) == len(opts):
+        if blanks is not None:
+            item.update({k: q[k] for k in ("blanks", "pool") if q.get(k)})
+        elif isinstance(q.get("opts_zh"), list) and len(q["opts_zh"]) == len(opts):
             item["opts_zh"] = [str(x) for x in q["opts_zh"]]
         if isinstance(q.get("terms"), list):
             item["terms"] = [[str(x) for x in t[:3]] + [""] * (3 - len(t[:3])) for t in q["terms"] if isinstance(t, list) and t]
@@ -497,11 +522,14 @@ def export_markdown(quiz_id: str) -> str:
         lines.append(f"- Chapter {k}: {c.get('title', '')}" + (f" → 课件 `{c['deck']}`" if c.get("deck") else ""))
     for x in q["questions"]:
         rec = prog.get(str(x["n"])) or {}
-        state = "未做" if "a" not in rec else ("答对" if rec["a"] == x["ans"] else f"答错（选了 {LETTERS[rec['a']]}）")
+        state = "未做" if "a" not in rec else ("答对" if rec["a"] == x["ans"] else "答错" if x.get("blanks") else f"答错（选了 {LETTERS[rec['a']]}）")
         lines += ["", f"## Q{x['n']}（Ch.{x['chapter']}{'，第 ' + str(x['page']) + ' 页' if x.get('page') else ''}）· {state}"
                   + (f" · 累计答错 {rec['wrong']} 次" if rec.get("wrong") else ""), "", x["q"]]
-        lines += [f"- {LETTERS[i]}. {o}" for i, o in enumerate(x["opts"])]
-        lines += ["", f"答案：{LETTERS[x['ans']]}"]
+        if x.get("blanks"):
+            lines += ["", f"答案：{x['opts'][0]}" + (f"（任选，顺序不限：{'、'.join(p.split('|')[0] for p in x['pool'])}）" if x.get("pool") else "")]
+        else:
+            lines += [f"- {LETTERS[i]}. {o}" for i, o in enumerate(x["opts"])]
+            lines += ["", f"答案：{LETTERS[x['ans']]}"]
         if x.get("exp_zh") or x.get("why"):
             lines.append(f"解析：{x.get('exp_zh') or x.get('why')}")
     return "\n".join(lines) + "\n"

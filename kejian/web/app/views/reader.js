@@ -1,4 +1,5 @@
 /* 课件阅读器：幻灯片、缩略图、讲解、标注 */
+import { quizLine } from '../components/quiz-text.js';
 import { api, ask, pollJob, toast } from '../core/api.js';
 import { L, LANG, hasCJK, langBtnHTML, pl, switchLang } from '../core/i18n.js';
 import { APP, brandHTML, toggleTheme } from '../core/prefs.js';
@@ -402,7 +403,7 @@ function pageQsHTML() {
   return `<section class="pqs" id="pqs">
     <h2>${icon('check')}${L('本页题目', 'Questions on this slide')} <small class="muted">${[todo && L(`${todo} 道没做`, `${todo} to do`), wrong && L(`${wrong} 道答错`, `${wrong} wrong`)].filter(Boolean).join(' · ') || L('都答对了', 'all right')}</small></h2>
     <ul>${list.map(x => {
-      const t = (LANG === 'zh' && x.q_zh) || x.q;
+      const t = quizLine((LANG === 'zh' && x.q_zh) || x.q);
       return `<li><a class="pq ${x.state}" href="#/quiz/${encodeURIComponent(x.quiz)}/${x.n}" data-qjump title="${esc(x.title)} · Q${x.n} · ${st[x.state][0]}">
         <span class="pq-st">${st[x.state][1]}</span><b>Q${x.n}</b><span class="pq-t">${esc(t)}</span>${multi ? `<small>${esc(shortTitle(x.title))}</small>` : ''}${x.ever_wrong && x.state !== 'wrong' ? `<em>${L('曾错', 'missed before')}</em>` : ''}</a></li>`;
     }).join('')}</ul></section>`;

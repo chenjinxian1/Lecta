@@ -110,11 +110,11 @@ _QUIZ_LANG = {
     "zh": """Language: the student studies this course in English and reads explanations in Simplified Chinese.
 - Keep "q" and "opts" in English, worded like the course.
 - Add "q_zh" and "opts_zh" (Simplified Chinese translations, same number of options).
-- "exp_zh": a detailed explanation in Simplified Chinese — why the answer is right and why each other option is wrong; keep key English terms in brackets.
+- "exp_zh": a detailed explanation in Simplified Chinese — why the answer is right and why each other option is wrong; keep key English terms in brackets. Use line breaks: headings 【考点】, 【为什么对】, 【其他选项】, 【记忆】 on their own lines, steps as "- " lines, and one "- A：..." line per wrong option.
 - "exp_en": one or two English sentences.
 - "terms": [["English term", "中文释义", "short note in Chinese or empty"]].""",
     "en": """Language: English only. Do not write any Chinese.
-- "exp_en": a clear explanation — why the answer is right and why each other option is wrong.
+- "exp_en": a clear explanation — why the answer is right and why each other option is wrong. Use line breaks, with one "- A: ..." line per wrong option.
 - "terms": [["term", "short English definition", "note or empty"]].
 - Do not include q_zh, opts_zh or exp_zh.""",
 }

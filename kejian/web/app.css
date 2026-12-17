@@ -339,6 +339,27 @@ dialog:has(.settings), dialog:has(.wiz) { width: min(660px, calc(100vw - 32px));
 .qch-tag { margin-left: auto; font: 500 12px/1.3 var(--sans); letter-spacing: .02em; text-transform: none; color: var(--muted); text-align: right; }
 .qtext { font: 600 22px/1.5 var(--serif); margin: 18px 0 6px; letter-spacing: -.005em; }
 .qzh { margin: 0 0 4px; color: var(--ink-2); font: 600 15.5px/1.6 var(--serif-zh); }
+/* 题干和解析里的代码、分段（components/quiz-text.js） */
+.qrich > :first-child { margin-top: 0; } .qrich > :last-child { margin-bottom: 0; }
+.qrich p { margin: 0 0 8px; }
+.qrich code, .opt code, .qs-ans code { font: .88em/1.5 ui-monospace, "Cascadia Mono", Consolas, Menlo, "Microsoft YaHei", "PingFang SC", monospace; background: var(--accent-soft); border-radius: 5px; padding: 1px 5px; overflow-wrap: anywhere; }
+.qrich code.nb, .opt code.nb { white-space: nowrap; }
+.qcode { margin: 12px 0 14px; padding: 13px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; overflow-x: auto; tab-size: 4; }
+.qrich .qcode code { display: block; width: max-content; min-width: 100%; padding: 0; background: none; border-radius: 0; font: 400 14px/1.65 ui-monospace, "Cascadia Mono", Consolas, Menlo, "Microsoft YaHei", "PingFang SC", monospace; letter-spacing: 0; color: var(--ink); white-space: pre; overflow-wrap: normal; }
+.qstem { margin-top: 12px; }
+.qcode.plain { border-left-color: var(--line); }
+.explain .qcode { background: var(--card); }
+.qcode i { font-style: normal; } .qcode .c { color: var(--muted); } .qcode .s { color: var(--ok); } .qcode .k { color: var(--accent); font-weight: 600; } .qcode .p { color: var(--danger); } .qcode .n { color: var(--ink); }
+.qrich h3 { margin: 20px 0 6px; font: 600 14px/1.4 var(--sans); color: var(--accent); }
+.qrich ul { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 8px; }
+.qrich li { display: flex; gap: 10px; } .qrich li > span { flex: 1; min-width: 0; } .qrich li:not(.by-opt)::before { content: "•"; color: var(--accent); }
+.qrich .by-opt .k { flex: none; width: 22px; height: 22px; margin-top: 3px; border-radius: 50%; display: grid; place-items: center; background: var(--paper); color: var(--ink-2); font: 700 11.5px/1 var(--sans); }
+.qfill { line-height: 2; }
+.fblank { font: 600 .84em/1.5 var(--sans); }
+input.fblank { width: min(11.5em, 100%); padding: 2px 8px; border: 0; border-bottom: 2px solid var(--accent); border-radius: 6px 6px 0 0; background: var(--card); color: var(--ink); text-align: center; }
+input.fblank:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+span.fblank { padding: 2px 9px; border-radius: 7px; overflow-wrap: anywhere; } span.fblank.ok { background: var(--ok-soft); color: var(--ok); } span.fblank.bad { background: var(--bad-soft); color: var(--danger); } span.fblank.bad b { color: var(--ok); }
+.fillbtns { margin-top: 20px; } .fillown { margin: 4px 0 8px; }
 .opts { display: grid; gap: 10px; margin-top: 22px; }
 .opt { display: flex; align-items: center; gap: 14px; text-align: left; padding: 13px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); transition: border-color .12s, background .12s, transform .12s; }
 .opt:not(:disabled):hover { border-color: var(--accent); transform: translateX(2px); }

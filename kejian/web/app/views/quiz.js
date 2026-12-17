@@ -2,6 +2,8 @@
 import { api, ask, toast } from '../core/api.js';
 import { L, LANG, forLang, hasCJK, langBtnHTML, pl, switchLang } from '../core/i18n.js';
 import { APP, brandHTML, toggleTheme } from '../core/prefs.js';
+import { fillAnswers, fillBlanks, gradeFill, isFill } from '../components/quiz-fill.js';
+import { quizInline, quizLine, quizStem, quizText } from '../components/quiz-text.js';
 import { $, $$, esc, icon, pad2, store } from '../core/util.js';
 import { fetchDict } from '../features/dict.js';
 import { hidePop, lookup } from '../features/lookup.js';
@@ -54,7 +56,7 @@ async function openQuiz(id, n, f) {
   } catch (e) { app.innerHTML = pageBar('quizzes') + `<main class="lib"><p>${esc(e.message)}</p><a class="btn" href="#/quizzes">${L('返回题库', 'Back to quizzes')}</a></main>`; wireBar(); return; }
   const qs = quiz.questions;
   const filter = ['all', 'wrong', 'todo', 'weak'].includes(f) ? f : store.get('quiz.filter', 'all');
-  QZ = { id, quiz, prog: quiz.progress || {}, ans: ansOf(quiz.progress), filter, ch: 'all', zh: LANG === 'zh' && store.get('quiz.zh', false), idx: 0 };
+  QZ = { id, quiz, prog: quiz.progress || {}, ans: ansOf(quiz.progress), filter, ch: 'all', zh: LANG === 'zh' && store.get('quiz.zh', false), typed: store.get('fill.' + id, {}), idx: 0 };
   let start = n ? qs.findIndex(q => q.n === n) : -1;
   if (start < 0) { const vis = visibleIdx(); start = vis.find(i => QZ.ans[qs[i].n] == null) ?? vis[0] ?? 0; }
   QZ.idx = Math.max(0, start);
@@ -115,16 +117,25 @@ async function openQuiz(id, n, f) {
     if (!wrong.length) return toast(L('没有错题，太棒了', 'No wrong answers. Nice!'));
     try { await api(`quizzes/${encodeURIComponent(id)}/reset`, { method: 'POST', json: { only: wrong.map(q => q.n) } }); }
     catch (e) { return toast(e.message); }
-    wrong.forEach(q => delete QZ.ans[q.n]);
+    wrong.forEach(q => { delete QZ.ans[q.n]; delete QZ.typed[q.n]; }); store.set('fill.' + id, QZ.typed);
     QZ.filter = 'weak'; store.set('quiz.filter', 'all');
     gotoQ(qs.indexOf(wrong[0])); toast(L(`已清空 ${wrong.length} 道错题的作答，重新做一遍（“曾错”里能一直找到它们）`, `Cleared ${wrong.length} wrong answers. Try them again (they stay under “Ever wrong”).`));
   };
   $('#resetAll').onclick = async () => {
     if (!await ask(L('清空这套题的全部作答？（“曾错”的累计次数会保留，方便以后找薄弱点）', 'Clear all answers for this quiz? (The “ever wrong” counts are kept so you can find weak spots later.)'))) return;
     try { await api(`quizzes/${encodeURIComponent(id)}/reset`, { method: 'POST', json: {} }); } catch (e) { return toast(e.message); }
-    QZ.ans = {}; QZ.filter = 'all'; store.set('quiz.filter', 'all'); gotoQ(0);
+    QZ.ans = {}; QZ.typed = {}; store.set('fill.' + id, {}); QZ.filter = 'all'; store.set('quiz.filter', 'all'); gotoQ(0);
   };
   $('#qmain').addEventListener('click', onQuizClick);
+  $('#qmain').addEventListener('input', e => {
+    const b = e.target.closest('[data-blank]'); if (!b) return;
+    const q = qs[QZ.idx]; (QZ.typed[q.n] = QZ.typed[q.n] || [])[+b.dataset.blank] = b.value;
+  });
+  $('#qmain').addEventListener('keydown', e => {
+    const b = e.target.closest('[data-blank]'); if (!b || e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    const next = $(`#qmain [data-blank="${+b.dataset.blank + 1}"]`); next ? next.focus() : submitFill();
+  });
   $('#sumBtn').onclick = () => quizSummary();
 
   const onKey = e => {
@@ -134,7 +145,7 @@ async function openQuiz(id, n, f) {
     if (QZ.view !== 'q') { if (k === 'Enter' && QZ.view === 'intro') { e.preventDefault(); gotoQ(QZ.idx); } return; }
     const q = qs[QZ.idx];
     const pick = /^[1-8]$/.test(k) ? +k - 1 : LET.indexOf(k.toUpperCase());
-    if (k.length === 1 && pick >= 0 && pick < q.opts.length && QZ.ans[q.n] == null) { answer(pick); return; }
+    if (!isFill(q) && k.length === 1 && pick >= 0 && pick < q.opts.length && QZ.ans[q.n] == null) { answer(pick); return; }
     if (k === 'Enter' && e.target.closest('button, a')) return;
     if (k === 'ArrowRight' || k === 'Enter') { e.preventDefault(); step(1); }
     else if (k === 'ArrowLeft') { e.preventDefault(); step(-1); }
@@ -237,12 +248,13 @@ function renderQuestion() {
   const ch = quiz.chapters[q.chapter] || {};
   const showZh = LANG === 'zh' && (QZ.zh || done);
   const rec = QZ.prog[q.n] || {};
-  const opts = q.opts.map((t, i) => {
+  const fill = isFill(q), typed = QZ.typed[q.n] || [];
+  const opts = fill ? '' : q.opts.map((t, i) => {
     const cls = !done ? '' : i === q.ans ? 'right' : i === a ? 'wrong' : 'other';
     const mark = !done ? '' : i === q.ans ? `<span class="tag ok">${L('正确答案', 'Correct')}</span>` : i === a ? `<span class="tag bad">${L('你的选择', 'Your answer')}</span>` : '';
     return `<button class="opt ${cls}" data-pick="${i}" ${done ? 'disabled' : ''}>
       <span class="key">${LET[i]}</span>
-      <span class="txt"><span class="en">${esc(t)}</span>${showZh && q.opts_zh?.[i] ? `<span class="zh">${esc(q.opts_zh[i])}</span>` : ''}</span>${mark}</button>`;
+      <span class="txt"><span class="en">${quizInline(t)}</span>${showZh && q.opts_zh?.[i] && q.opts_zh[i] !== t ? `<span class="zh">${quizInline(q.opts_zh[i])}</span>` : ''}</span>${mark}</button>`;
   }).join('');
   const deckLink = ch.deck && ch.deck_ok && q.page
     ? `<button class="btn" data-act="deck">${icon('book')}${L(`看课件 · Ch.${esc(q.chapter)} 第 ${q.page} 页`, `Slides · Ch.${esc(q.chapter)} page ${q.page}`)}</button>` : '';
@@ -254,9 +266,10 @@ function renderQuestion() {
     <td class="t-save"><button class="ibtn ${saved ? 'on' : ''}" data-term="${esc(termWord(en))}" data-zh="${esc(hasCJK(zh) ? zh : '')}" data-en="${esc(hasCJK(zh) ? '' : zh)}" title="${saved ? L('已在单词本', 'In your word book') : L('加入单词本', 'Add to word book')}">${icon('star')}</button></td></tr>`;
   }).join('');
   const verdict = !done ? '' : a === q.ans
-    ? `<div class="verdict ok">${icon('check')}<b>${L('回答正确', 'Correct')}</b><span>${L('答案', 'Answer')} ${LET[q.ans]}${rec.wrong ? L(` · 之前错过 ${rec.wrong} 次`, ` · wrong ${rec.wrong}× before`) : ''}</span></div>`
-    : `<div class="verdict bad">${icon('x')}<b>${L('回答错误', 'Wrong')}</b><span>${L(`你选了 ${LET[a]}，正确答案是 ${LET[q.ans]}`, `You chose ${LET[a]}; the answer is ${LET[q.ans]}`)}${rec.wrong > 1 ? L(` · 累计错 ${rec.wrong} 次`, ` · wrong ${rec.wrong}× in total`) : ''}</span></div>`;
+    ? `<div class="verdict ok">${icon('check')}<b>${L('回答正确', 'Correct')}</b><span>${fill ? '' : `${L('答案', 'Answer')} ${LET[q.ans]}`}${rec.wrong ? L(` · 之前错过 ${rec.wrong} 次`, ` · wrong ${rec.wrong}× before`) : ''}</span></div>`
+    : `<div class="verdict bad">${icon('x')}<b>${L('回答错误', 'Wrong')}</b><span>${fill ? fillScore(q, typed) : L(`你选了 ${LET[a]}，正确答案是 ${LET[q.ans]}`, `You chose ${LET[a]}; the answer is ${LET[q.ans]}`)}${rec.wrong > 1 ? L(` · 累计错 ${rec.wrong} 次`, ` · wrong ${rec.wrong}× in total`) : ''}</span></div>`;
   const expEn = q.exp_en || q.why;
+  const stem = quizStem(q.q, showZh && q.q_zh);
   const total = quiz.questions.length;
   const lastTodo = done && !quiz.questions.some(x => QZ.ans[x.n] == null);
   const st = quizStats(quiz.questions, QZ.ans);
@@ -265,16 +278,17 @@ function renderQuestion() {
       const v = QZ.ans[x.n]; return `<i class="${v == null ? '' : v === x.ans ? 'ok' : 'bad'} ${i === QZ.idx ? 'on' : ''}"></i>`; }).join('')}</div>
     <div class="kicker"><span class="num">${pad2(q.n)}</span><span class="of">/ ${total}</span>
       <span class="qch-tag">Ch.${esc(q.chapter)} · ${esc(ch.title || '')}</span>${rec.wrong ? `<span class="weak-tag" title="${L('做错过的题', 'You got this wrong before')}">${L('曾错', 'Ever wrong')} ${rec.wrong}</span>` : ''}</div>
-    <h1 class="qtext">${esc(q.q)}</h1>
-    ${showZh && q.q_zh ? `<p class="qzh">${esc(q.q_zh)}</p>` : ''}
-    <div class="opts">${opts}</div>
-    ${!done ? `<p class="qhint muted">${L('点选项作答，或按键盘 A–D / 1–4；← → 切换题目；题干里的生词可以划词查、收藏进单词本。', 'Click an option or press A–D / 1–4; ← → to move between questions. Select any word to look it up and save it.')}</p>` : ''}
+    ${fill ? `<div class="qtext qrich qfill">${fillBlanks(stem.en, q, { typed: done && a === q.ans && !typed.length ? fillAnswers(q) : typed, done, label: i => L(`第 ${i} 空`, `Blank ${i}`) })}</div>` : `<div class="qtext qrich" role="heading" aria-level="1">${stem.en}</div>`}
+    ${stem.zh ? `<div class="qzh qrich">${stem.zh}</div>` : ''}${stem.code ? `<div class="qrich qstem">${stem.code}</div>` : ''}
+    ${!fill ? `<div class="opts">${opts}</div>` : done ? '' : `<div class="row fillbtns"><button class="btn primary" data-act="submit">${icon('check')}${L('提交', 'Submit')}</button><button class="btn ghost" data-act="reveal">${L('不会，看答案', 'Show the answer')}</button></div>`}
+    ${!done ? `<p class="qhint muted">${fill ? L('填好按回车到下一空，最后一空按回车提交。大小写、空格、连字符和单复数不影响判分。', 'Press Enter to go to the next blank; Enter in the last one submits. Case, spaces, hyphens and plurals do not matter.') : L('点选项作答，或按键盘 A–D / 1–4；← → 切换题目；题干里的生词可以划词查、收藏进单词本。', 'Click an option or press A–D / 1–4; ← → to move between questions. Select any word to look it up and save it.')}</p>` : ''}
     ${done ? `<section class="explain">
       ${verdict}
-      ${LANG === 'zh' ? `${q.exp_zh ? `<h2>中文解析</h2><p class="exp-zh">${esc(q.exp_zh)}</p>` : ''}
-        ${expEn ? `<h2>English</h2><p class="exp-en">${esc(expEn)}</p>` : ''}`
-        : expEn ? `<h2>Explanation</h2><p class="exp-en">${esc(expEn)}</p>`
-        : q.exp_zh ? `<h2>Explanation <small class="muted">(only in Chinese so far)</small></h2><p class="exp-zh">${esc(q.exp_zh)}</p>` : ''}
+      ${fill && a !== q.ans && typed.some(t => String(t || '').trim()) ? `<div class="row fillown"><button class="btn sm ghost" data-act="own">${icon('check')}${L('我写的意思一样，算对', 'Mine means the same: count it')}</button></div>` : ''}
+      ${LANG === 'zh' ? `${q.exp_zh ? `<h2>中文解析</h2><div class="exp-zh qrich">${quizText(q.exp_zh)}</div>` : ''}
+        ${expEn ? `<h2>English</h2><div class="exp-en qrich">${quizText(expEn)}</div>` : ''}`
+        : expEn ? `<h2>Explanation</h2><div class="exp-en qrich">${quizText(expEn)}</div>`
+        : q.exp_zh ? `<h2>Explanation <small class="muted">(only in Chinese so far)</small></h2><div class="exp-zh qrich">${quizText(q.exp_zh)}</div>` : ''}
       ${terms ? `<h2>${L('关键词', 'Key terms')} <small class="muted">${L('点 ☆ 加入单词本', 'click ☆ to save')}</small></h2><table class="terms">${terms}</table>` : ''}
       ${slideNoteHTML(quiz.slide_notes?.[q.chapter]?.[q.page], q.page)}
       ${deckLink ? `<div class="from">${icon('bulb')}<div><b>${L('题目出处', 'Source')} · </b>${L(`${esc(chTitle(ch))}，第 ${q.page} 页。去课件里看看这道题考的原文。`, `${esc(chTitle(ch))}, page ${q.page}. See the slide this question is based on.`)}<div class="row">${deckLink}</div></div></div>` : ''}
@@ -341,10 +355,10 @@ function quizSummary() {
     ${wrong.length ? `<h2>${L('错题回顾', 'Review what you missed')}</h2><ol class="qs-wrong">${wrong.map(([q, i]) => {
       const zh = LANG === 'zh';
       const exp = zh ? (q.exp_zh || q.exp_en || q.why) : (q.exp_en || q.why || q.exp_zh);
-      return `<li><button class="qs-q" data-act="goto" data-qi="${i}"><span class="num">${pad2(q.n)}</span>${esc(zh && q.q_zh ? q.q_zh : q.q)}</button>
-        <div class="qs-ans"><span class="bad">${icon('x')}${LET[ans[q.n]]}. ${esc((zh && q.opts_zh?.[ans[q.n]]) || q.opts[ans[q.n]])}</span>
-          <span class="ok">${icon('check')}${LET[q.ans]}. ${esc((zh && q.opts_zh?.[q.ans]) || q.opts[q.ans])}</span></div>
-        ${exp ? `<p class="muted">${esc(exp)}</p>` : ''}</li>`;
+      return `<li><button class="qs-q" data-act="goto" data-qi="${i}"><span class="num">${pad2(q.n)}</span>${esc(quizLine(zh && q.q_zh ? q.q_zh : q.q))}</button>
+        ${isFill(q) ? `<div class="qs-ans">${(QZ.typed[q.n] || []).some(Boolean) ? `<span class="bad">${icon('x')}${esc(q.blanks.map((_, k) => QZ.typed[q.n][k] || '—').join('；'))}</span>` : ''}<span class="ok">${icon('check')}${esc(fillAnswers(q, QZ.typed[q.n]).join('；'))}</span></div>` : `<div class="qs-ans"><span class="bad">${icon('x')}${LET[ans[q.n]]}. ${quizInline((zh && q.opts_zh?.[ans[q.n]]) || q.opts[ans[q.n]])}</span>
+          <span class="ok">${icon('check')}${LET[q.ans]}. ${quizInline((zh && q.opts_zh?.[q.ans]) || q.opts[q.ans])}</span></div>`}
+        ${exp ? `<div class="muted qrich">${quizText(exp)}</div>` : ''}</li>`;
     }).join('')}</ol>` : done ? `<p class="qs-clean">${icon('check')}${L('没有错题。', 'Nothing wrong.')}</p>` : ''}
   </article>`;
   el.scrollTop = 0;
@@ -373,11 +387,21 @@ function answer(i) {
   $('.explain')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
+const fillScore = (q, typed) => { if (!typed.some(Boolean)) return ''; const g = gradeFill(q, typed); return L(`${g.length} 个空对了 ${g.filter(Boolean).length} 个`, `${g.filter(Boolean).length} of ${g.length} blanks right`); };
+function submitFill(reveal = false) {
+  const q = QZ.quiz.questions[QZ.idx]; if (!isFill(q) || QZ.ans[q.n] != null) return;
+  const typed = $$('#qmain [data-blank]').map(b => b.value.trim());
+  const empty = typed.findIndex(t => !t);
+  if (!reveal && empty >= 0) { $(`#qmain [data-blank="${empty}"]`).focus(); return toast(L('还有空没填；不会的话点“看答案”', 'Some blanks are empty. Use “Show the answer” if you are stuck.')); }
+  QZ.typed[q.n] = typed; store.set('fill.' + QZ.id, QZ.typed);
+  answer(gradeFill(q, typed).every(Boolean) ? q.ans : 1 - q.ans);
+}
+
 function quizCtx(q, w) {
   const k = w.toLowerCase();
   const sents = t => String(t || '').split(/(?<=[.!?])\s+/);
-  for (const t of [q.q, ...sents(q.exp_en), ...sents(q.why), ...q.opts]) if (t && t.toLowerCase().includes(k)) return t.trim();
-  return q.q;
+  for (const t of [q.q, ...sents(q.exp_en), ...sents(q.why), ...q.opts]) if (t && t.toLowerCase().includes(k)) return quizLine(t);
+  return quizLine(q.q);
 }
 const termWord = en => en.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
 function quizSrc(w) {
@@ -408,7 +432,10 @@ async function onQuizClick(e) {
     case 'redowrong': return $('#redoWrong').click();
     case 'again': return $('#resetAll').click();
     case 'todo': { const i = QZ.quiz.questions.findIndex(x => QZ.ans[x.n] == null); return gotoQ(i < 0 ? 0 : i); }
-    case 'redo': delete QZ.ans[q.n]; saveAnswer(q.n, null); renderSide(); return renderQuestion();
+    case 'submit': return submitFill();
+    case 'reveal': return submitFill(true);
+    case 'own': return answer(q.ans);
+    case 'redo': delete QZ.ans[q.n]; delete QZ.typed[q.n]; store.set('fill.' + QZ.id, QZ.typed); saveAnswer(q.n, null); renderSide(); return renderQuestion();
     case 'deck': {
       const ch = QZ.quiz.chapters[q.chapter];
       setBack(L(`回到第 ${q.n} 题`, `Back to Q${q.n}`));
