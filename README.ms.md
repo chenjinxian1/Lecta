@@ -27,7 +27,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
   <img src="docs/images/en-reader.png" alt="Pembaca: slaid di kiri, nota AI di kanan, kamus di atas perkataan" width="100%">
 </p>
 
-**Baharu dalam 0.2.0:** belajar pada telefon walaupun komputer ditutup, kertas penyelidikan diterangkan bahagian demi bahagian, ringkasan sebagai PDF, dan folder semester. Lihat [log perubahan](CHANGELOG.md).
+**Baharu dalam 0.3.0:** soalan isi tempat kosong, kod dalam kuiz dipaparkan sebagai kod, dan persamaan serta rajah dalam kertas penyelidikan dikenal pasti dengan lengkap. Lihat [log perubahan](CHANGELOG.md).
 
 ## Kandungan
 
@@ -266,6 +266,10 @@ python -m kejian quiz kuiz-saya.json --course econ101
 ```
 
 **Isi tempat kosong.** Taip setiap jawapan dan tekan Enter untuk ke tempat kosong seterusnya. Huruf besar atau kecil, ruang, sengkang dan bentuk jamak tidak dikira, dan anda boleh mengira jawapan sebagai betul jika maksudnya sama. Soalan ini ditulis dalam JSON; pembantu AI dalam folder ini boleh menulisnya untuk anda.
+
+<p align="center">
+  <img src="docs/images/en-quiz-fill.png" alt="Soalan isi tempat kosong selepas dihantar: tiga betul, satu dibetulkan, dengan penerangan di bawah" width="100%">
+</p>
 
 Jawapan disimpan dalam pustaka, jadi penapis **Wrong** dan **Ever wrong** masih berguna minggu depan.
 

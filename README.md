@@ -23,7 +23,7 @@ It was built for students who study in English as a second language, so it has t
   <img src="docs/images/en-reader.png" alt="Reader: slide on the left, AI notes on the right, dictionary popup over a word" width="100%">
 </p>
 
-**New in 0.2.0:** read on your phone with the computer off, papers explained section by section, summaries as PDF, and semesters. See the [changelog](CHANGELOG.md).
+**New in 0.3.0:** fill-in-the-blank questions, code shown as code in quizzes, and papers whose equations and figures are recognised whole. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -265,6 +265,10 @@ python -m kejian quiz my-quiz.json --course econ101
 ```
 
 **Fill in the blanks.** Type each answer and press Enter to go to the next blank. Case, spaces, hyphens and plurals don't matter, and you can count an answer as right if you said the same thing in other words. These questions come from JSON, which an AI assistant can write for you from this folder.
+
+<p align="center">
+  <img src="docs/images/en-quiz-fill.png" alt="A fill-in-the-blank question after submitting: three blanks right, one corrected, with an explanation below" width="100%">
+</p>
 
 Each question can have a Chinese translation, explanations in both languages, key terms and the source slide. Answers are saved in the library, so the **Wrong** and **Ever wrong** filters still work next week.
 

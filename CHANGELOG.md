@@ -5,7 +5,7 @@ Versions follow [semantic versioning](https://semver.org/): while Lecta is below
 
 To update · 更新方法: `git pull`, then restart Lecta.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-17
 
 Fill-in-the-blank questions, code and explanations that are easier to read in quizzes, and papers that are recognised correctly.
 
@@ -95,6 +95,6 @@ The first numbered version. It covers everything from the first public release o
 - Trash, daily backups, remote access code, access from your other computers through Tailscale
 - 中文 and English study languages; commands and guides for AI assistants
 
-[Unreleased]: https://github.com/chenjinxian1/Lecta/compare/v0.2.0...main
+[0.3.0]: https://github.com/chenjinxian1/Lecta/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/chenjinxian1/Lecta/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/chenjinxian1/Lecta/releases/tag/v0.1.0
