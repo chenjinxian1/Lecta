@@ -66,7 +66,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | 👆 **Klik mana-mana perkataan** | Klik perkataan pada slaid, atau pilih frasa, untuk melihat maknanya, sebutan IPA British dan audio British. Istilah yang ditakrifkan dalam kursus itu sendiri dipaparkan dahulu. Lapisan teks halimunan dijajarkan perkataan demi perkataan, jadi pilihan anda tepat dengan teks asal. |
 | 🔎 **Kamus terapung** | Butang kecil di sudut setiap halaman (atau tekan `/`). Taip perkataan untuk IPA British, audio, makna dan dua contoh ayat, atau taip ayat untuk menterjemahkannya, Inggeris↔Cina kedua-dua arah. Simpan perkataan ke buku perkataan dengan ☆. Seret butang ke kiri atau kanan; matikan di Tetapan → Membaca. |
 | 🖍️ **Tanda** | Bintangkan halaman penting, tulis nota halaman (disimpan secara automatik), dan serlahkan teks dalam empat warna dengan komen. |
-| 📝 **Kuiz** | Latihan aneka pilihan dengan penerangan, istilah utama dan pautan kembali ke slaid sumber. Kad permulaan, titik kemajuan, maklum balas segera dan halaman keputusan dengan markah, bab dan jawapan salah untuk diulang. **Satu kuiz bagi setiap dek** sekali gus. |
+| 📝 **Kuiz** | Latihan aneka pilihan dan isi tempat kosong dengan penerangan, istilah utama dan pautan kembali ke slaid sumber. Kod dalam soalan dipaparkan sebagai kod. Kad permulaan, titik kemajuan, maklum balas segera dan halaman keputusan dengan markah, bab dan jawapan salah untuk diulang. **Satu kuiz bagi setiap dek** sekali gus. |
 | ☑️ **Tindakan pukal** | Pilih beberapa dek dan kuiz untuk dipindahkan ke kursus lain, dipadam, dijana nota, dibuat satu kuiz setiap satu, atau dibungkus. |
 | 📦 **Pakej sumber** | Bungkus satu kursus (dek, nota, kuiz, dan tanda anda jika mahu) dalam satu `.zip`. Sesiapa yang ada Lecta hanya seret zip itu ke halaman utama dan mendapat kursus yang sama, sedia untuk belajar. |
 | 📄 **Baca kertas penyelidikan** | Perpustakaan kertas yang berasingan, dengan folder. Kertas dibahagikan mengikut bahagiannya: teks asal di kiri, penerangan bahagian itu di kanan, perenggan demi perenggan. Kotak soalan sentiasa kelihatan; jawapan menjadi nota pendek di bawah perenggan yang berkaitan. Anda juga boleh menterjemah ayat, menyerlah, mengulas dan menampal nota. |
@@ -264,6 +264,8 @@ Kuiz berada di dalam kursus. Ada tiga cara untuk menambahnya:
 python -m kejian quiz kuiz-saya.json --course econ101 --check   # semak sahaja
 python -m kejian quiz kuiz-saya.json --course econ101
 ```
+
+**Isi tempat kosong.** Taip setiap jawapan dan tekan Enter untuk ke tempat kosong seterusnya. Huruf besar atau kecil, ruang, sengkang dan bentuk jamak tidak dikira, dan anda boleh mengira jawapan sebagai betul jika maksudnya sama. Soalan ini ditulis dalam JSON; pembantu AI dalam folder ini boleh menulisnya untuk anda.
 
 Jawapan disimpan dalam pustaka, jadi penapis **Wrong** dan **Ever wrong** masih berguna minggu depan.
 

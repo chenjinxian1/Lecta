@@ -63,7 +63,7 @@ It was built for students who study in English as a second language, so it has t
 | 👆 **Tap any word** | Click a word on the slide, or select a phrase, to see its meaning, British IPA and British audio. Terms that the course itself defines show the course meaning first. The invisible text layer is aligned word by word with the slide, so selections match the original exactly. |
 | 🔎 **Floating dictionary** | A small button in the corner of every page (or press `/`). Type a word for British IPA, audio, meanings and two example sentences, or type a sentence to translate it, English↔Chinese both ways. Save a word to your word book with ☆. Drag the button to either side; turn it off in Settings → Reading. |
 | 🖍️ **Marks** | Star key pages, write page notes (saved automatically), and highlight text in four colours with comments. Thumbnails show which pages you marked. |
-| 📝 **Quizzes** | Multiple-choice practice with explanations, key terms and a link back to the source slide. A start card, progress dots, instant feedback and a results page with your score, chapters and wrong answers to redo. **One quiz per deck in one go** for a whole selection. |
+| 📝 **Quizzes** | Multiple-choice and fill-in-the-blank practice with explanations, key terms and a link back to the source slide. Code in questions is shown as code. A start card, progress dots, instant feedback and a results page with your score, chapters and wrong answers to redo. **One quiz per deck in one go** for a whole selection. |
 | ☑️ **Bulk actions** | Select several decks and quizzes to move them to another course, delete them, write notes, make one quiz each, or pack them. |
 | 📦 **Resource packs** | Pack a course (decks, notes, quizzes, optionally your marks) into one `.zip`. Anyone with Lecta drops the zip on the home page and gets the same course, ready to study. |
 | 📄 **Read papers** | A separate paper library with folders. The paper is split into its sections: the original on the left, the explanation of that section on the right, paragraph by paragraph. Ask in a box that stays in view; the answer becomes a short note under the paragraph it is about. Also translate a sentence, highlight, comment, or stick a note anywhere on the page. |
@@ -263,6 +263,8 @@ Quizzes live inside a course. There are three ways to add one:
 python -m kejian quiz my-quiz.json --course econ101 --check   # validate only
 python -m kejian quiz my-quiz.json --course econ101
 ```
+
+**Fill in the blanks.** Type each answer and press Enter to go to the next blank. Case, spaces, hyphens and plurals don't matter, and you can count an answer as right if you said the same thing in other words. These questions come from JSON, which an AI assistant can write for you from this folder.
 
 Each question can have a Chinese translation, explanations in both languages, key terms and the source slide. Answers are saved in the library, so the **Wrong** and **Ever wrong** filters still work next week.
 

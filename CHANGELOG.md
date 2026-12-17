@@ -5,6 +5,41 @@ Versions follow [semantic versioning](https://semver.org/): while Lecta is below
 
 To update · 更新方法: `git pull`, then restart Lecta.
 
+## [Unreleased]
+
+Fill-in-the-blank questions, code and explanations that are easier to read in quizzes, and papers that are recognised correctly.
+
+### Added
+
+- **Fill-in-the-blank questions.** Type the answers and press Enter to move on. Case, spaces, hyphens and plurals don't matter, a blank can accept several spellings, and a group of blanks can be filled in any order. If you wrote the same thing in other words, count it as right. They are written as quiz JSON; the format is in `AI_GUIDE.md`.
+- **Code in quizzes** is shown as code: one statement per line, indented and lightly coloured.
+- **Tables numbered in Roman numerals** (IEEE's "TABLE IV") are found in papers.
+
+### Changed
+
+- Quiz explanations are set out with headings, short paragraphs and one line per wrong option, and the AI prompts ask for that layout.
+- Papers you already have are recognised again the first time you open them. Explanations, highlights and notes stay.
+
+### Fixed
+
+- **Equations in papers** are no longer cut in two when the equation number sits beside a fraction, and equations with several lines or as wide as the column stay in one piece, without a scrollbar.
+- **Text from inside a figure** no longer shows up among the authors or in the body. Figures set far above their caption, pictures that are cropped in the PDF, and figures wider than their caption are now found whole, as are large tables.
+- A table and a figure that sit close together are no longer cropped into each other.
+- The first line under a heading such as "3 Method" was lost when it came just before "3.1". It is back.
+
+### 中文
+
+这一版加了填空题，题目里的代码和解析更好读，并修好了论文识别。
+
+- **填空题**：直接输入答案，按回车到下一空。大小写、空格、连字符、单复数不影响判分；一个空可以有几种写法，也可以设成几个空顺序不限；意思一样但写法不同时，可以点“算对”。用题库 JSON 写，格式见 `AI_GUIDE.md`。
+- **题目里的代码**按代码显示：一条语句一行，有缩进和浅着色。
+- **解析更好读**：有小标题、分段，每个错误选项单独一行；给 AI 的提示词也按这个格式要求。
+- **论文公式不再被切开**：编号落在分式旁边、多行公式、占满整栏的公式，都完整显示成一块，旁边也没有滚动条了。
+- **图里的字不再混进作者栏和正文**：离图注较远的图、在 PDF 里被裁剪过的图、比图注宽的图，以及大表格，现在都能完整识别。
+- **IEEE 的罗马数字表格**（TABLE IV）也能识别；挨得很近的表和图不再互相裁进来。
+- **丢失的正文**：“3 Method”和“3.1”之间的第一行字补回来了。
+- 已有的论文在下次打开时自动重新识别，讲解、高亮和笔记都保留。
+
 ## [0.2.0] - 2026-12-15
 
 Lecta now works on your phone with the computer off, and explains papers section by section.
@@ -60,5 +95,6 @@ The first numbered version. It covers everything from the first public release o
 - Trash, daily backups, remote access code, access from your other computers through Tailscale
 - 中文 and English study languages; commands and guides for AI assistants
 
+[Unreleased]: https://github.com/chenjinxian1/Lecta/compare/v0.2.0...main
 [0.2.0]: https://github.com/chenjinxian1/Lecta/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/chenjinxian1/Lecta/releases/tag/v0.1.0
