@@ -1,12 +1,19 @@
 name: release
 
-# Pushing a tag such as v0.2.0 publishes that version's CHANGELOG section as a GitHub release.
+# CHANGELOG.md is the only place release notes are written. This keeps the GitHub releases equal to it:
+# every version tag (v0.3.0) gets a release with that version's section, missing ones are created and
+# changed ones are updated. Safe to run any number of times.
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths: ["CHANGELOG.md", "scripts/release_notes.py", ".github/workflows/release.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency: release
 
 jobs:
   release:
@@ -14,11 +21,12 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
 
-      - name: Read this version's notes from CHANGELOG.md
-        run: python3 scripts/release_notes.py "$GITHUB_REF_NAME" > notes.md
-
-      - name: Publish the release
+      - name: Make the releases match CHANGELOG.md
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Lecta $GITHUB_REF_NAME" --notes-file notes.md
+        run: python3 scripts/release_notes.py --sync

@@ -31,14 +31,23 @@ Fill-in-the-blank questions, code and explanations that are easier to read in qu
 
 这一版加了填空题，题目里的代码和解析更好读，并修好了论文识别。
 
+#### 新增
+
 - **填空题**：直接输入答案，按回车到下一空。大小写、空格、连字符、单复数不影响判分；一个空可以有几种写法，也可以设成几个空顺序不限；意思一样但写法不同时，可以点“算对”。用题库 JSON 写，格式见 `AI_GUIDE.md`。
 - **题目里的代码**按代码显示：一条语句一行，有缩进和浅着色。
-- **解析更好读**：有小标题、分段，每个错误选项单独一行；给 AI 的提示词也按这个格式要求。
-- **论文公式不再被切开**：编号落在分式旁边、多行公式、占满整栏的公式，都完整显示成一块，旁边也没有滚动条了。
-- **图里的字不再混进作者栏和正文**：离图注较远的图、在 PDF 里被裁剪过的图、比图注宽的图，以及大表格，现在都能完整识别。
-- **IEEE 的罗马数字表格**（TABLE IV）也能识别；挨得很近的表和图不再互相裁进来。
-- **丢失的正文**：“3 Method”和“3.1”之间的第一行字补回来了。
+- **罗马数字编号的表格**（IEEE 的“TABLE IV”）在论文里也能识别。
+
+#### 变化
+
+- 题目解析有小标题、分段，每个错误选项单独一行；给 AI 的提示词也按这个格式要求。
 - 已有的论文在下次打开时自动重新识别，讲解、高亮和笔记都保留。
+
+#### 修复
+
+- **论文公式**：编号落在分式旁边时，公式不再被切成两半；多行公式和占满整栏的公式都完整显示成一块，旁边也没有滚动条了。
+- **图里的字**不再混进作者栏和正文。离图注较远的图、在 PDF 里被裁剪过的图、比图注宽的图，以及大表格，现在都能完整识别。
+- 挨得很近的表和图不再互相裁进来。
+- “3 Method”这类标题后面紧跟“3.1”时，中间的第一行字会丢失，现在补回来了。
 
 ## [0.2.0] - 2026-12-15
 
@@ -69,31 +78,66 @@ Lecta now works on your phone with the computer off, and explains papers section
 
 这一版让 Lecta 在电脑关着时也能在手机上用，论文改成一节一节地讲解。
 
+#### 新增
+
 - **手机应用**：扫码配对，添加到主屏幕。课件、题库、单词和论文都存在手机里，不开电脑、没有网也能打开。
 - **双向同步**：离线时做的题、背的单词、加的生词、标注和问 AI 的问题，连上电脑后自动同步；两边标注过同一页会合并。
 - **安装向导**：一步步检查 Tailscale、建议中性的电脑名、打开安全地址。
-- **离线词典**：用开源词典 ECDICT 生成，命令是 `python -m kejian dict ecdict.csv`。
+- **离线词典**：手机用，由开源词典 ECDICT 生成，命令是 `python -m kejian dict ecdict.csv`。
 - **论文分节精读**：原文按窗口宽度重新排版，旁边是这一节的讲解，分速读、精读、深读三层；公式用 KaTeX 排版，图可以全屏看。
 - **论文里问的问题**：回答整理成短笔记，放在对应那一段下面。
 - **总结导出 PDF**：一份课件、一门课或任意几份，A4 或 A3，彩色或黑白。
 - **学期文件夹**：在应用里拖动，或用 `python -m kejian term`。
-- **手机排版重做**：底部标签栏，按钮更大，上面课件下面讲解。
-- **README**：多设备互联合并成一节，换了新图和新截图。
-- **修复**：窗口较窄时论文段落编号被切掉；英文的导读和总结页标签重复。
+
+#### 变化
+
+- 手机排版重做：底部标签栏，按钮更大，上面课件下面讲解，论文也按小屏幕排版。
+- README：多设备互联合并成一节，换了新图和新截图。
+
+#### 修复
+
+- 窗口较窄时，论文旁边的段落编号不再被切掉。
+- 英文的导读和总结页，标签不再重复显示。
 
 ## [0.1.0] - 2026-12-10
 
-The first numbered version. It covers everything from the first public release on 2026-11-25 to 2026-12-10.
-第一个带版本号的版本，包含 2026-11-25 首次公开到 2026-12-10 的全部功能。
+The first numbered version: lecture slides with AI notes, quizzes, a word book and papers, all on your own computer. It covers everything from the first public release on 2026-11-25 to 2026-12-10.
 
-- Slides (PPTX / PDF) with AI notes per slide, overview and summary pages, marks, and a dictionary under every word
-- Quizzes linked to their slides, one quiz per deck, sharing as a file
-- Word book with FSRS spaced review; floating dictionary and sentence translation
-- Follow-up questions on slides and papers
-- Paper library with folders, highlights and notes
-- Course planner ordering, bulk actions, resource packs
-- Trash, daily backups, remote access code, access from your other computers through Tailscale
-- 中文 and English study languages; commands and guides for AI assistants
+### Added
+
+- **Slides.** Import PPTX, PPT or PDF and read each slide with its AI notes beside it. Star pages, write notes and highlight text in four colours.
+- **A dictionary under every word.** Click a word or select a phrase on a slide for its meaning, British IPA and audio. A floating dictionary works on every page and also translates sentences.
+- **Overview and summary pages** before the first slide and after the last one: what the deck covers, then a one-page cheat sheet with likely exam points.
+- **Quizzes** made from your decks, one quiz per deck if you like. Every question links back to its slide, wrong answers can be redone, and a quiz can be sent to a friend as a file.
+- **Word book** with FSRS spaced review: flashcards, spelling and multiple choice, a daily plan and a heatmap. Each word remembers the slide or question it came from.
+- **Follow-up questions** about any slide or paper page. Answers stay under the notes and can be added to them.
+- **Paper library.** Add a PDF or an arXiv link, sort papers into folders, translate, highlight and comment, and get an AI guide with the paper's figures and tables.
+- **Courses.** Upload a course planner to number and name the decks in teaching order, or write the notes for a whole course at once.
+- **Bulk actions and resource packs**: move, delete or write notes for several decks together, and pack a course into one `.zip` for a classmate.
+- **Use it from your other computers** through Tailscale, with an optional access code.
+- **Safety**: deleted items stay in the trash for 30 days, and notes, marks, answers and words are backed up every day.
+- **No API key needed.** Copy and paste with a web chatbot, use Claude Code, or use an API key. `AGENTS.md` teaches AI assistants to run Lecta from the command line.
+- **Chinese or English** as the study language, light and dark themes, and settings for text size, colours and motion.
+
+### 中文
+
+第一个带版本号的版本：课件配 AI 讲解，加上题库、单词本和论文，全部在自己的电脑上运行。包含 2026-11-25 首次公开到 2026-12-10 的全部功能。
+
+#### 新增
+
+- **课件精读**：导入 PPTX、PPT 或 PDF，每一页旁边都有 AI 讲解。可以标重点页、写笔记，用四种颜色高亮。
+- **划词查词**：在课件上点一个词或选一段话，就能看到释义、英式音标和发音。悬浮词典在每个页面都能用，也能翻译句子。
+- **导读页和总结页**：第一页之前讲这份课件说什么，最后一页之后是一页纸的总结，标出可能的考点。
+- **题库**：用课件出题，也可以每份课件各出一套。每道题都能跳回对应的课件页，错题可以重做，还能存成文件发给同学。
+- **单词本**：按 FSRS 算法安排复习，有卡片、拼写和选择三种练法，带每日计划和热力图。每个词都记得来自哪一页或哪道题。
+- **追问**：对任何一页课件或论文接着问 AI。回答留在讲解下面，也可以并进讲解。
+- **论文库**：添加 PDF 或 arXiv 链接，用文件夹整理，可以翻译、高亮、批注，还有带图表的 AI 导读。
+- **课程**：上传教学计划，按上课顺序给课件编号和命名；也可以一次写好整门课的讲解。
+- **批量操作和资源包**：几份课件一起移动、删除或写讲解；把一门课打包成一个 `.zip` 发给同学。
+- **在其他电脑上用**：通过 Tailscale 访问，可以另设访问口令。
+- **数据安全**：删除的内容在回收站保留 30 天，讲解、标注、作答和单词每天自动备份。
+- **不需要 API Key**：可以和网页版聊天机器人复制粘贴，也可以用 Claude Code 或 API Key。`AGENTS.md` 教 AI 助手用命令行操作 Lecta。
+- **中文或英文学习**，浅色和深色主题，可以调字号、颜色和动效。
 
 [0.3.0]: https://github.com/chenjinxian1/Lecta/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/chenjinxian1/Lecta/compare/v0.1.0...v0.2.0

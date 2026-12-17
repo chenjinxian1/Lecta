@@ -498,7 +498,7 @@ KEJIAN_DEBUG=1 python -m kejian serve --no-browser    # log permintaan
 
 Backend ialah pustaka standard Python serta PyMuPDF; frontend ialah modul ES JavaScript biasa dalam `kejian/web/app/`. GitHub Actions menjalankan kedua-dua set ujian pada setiap push. Sunting dan muat semula, tiada build diperlukan. Ejen pengekodan AI patut membaca [`AGENTS.md`](AGENTS.md) dahulu.
 
-**Versi.** Lecta menggunakan [versi semantik](https://semver.org/). [`CHANGELOG.md`](CHANGELOG.md) menyenaraikan perubahan, dan setiap versi ialah satu [release](https://github.com/chenjinxian1/Lecta/releases). Untuk mengemas kini, jalankan `git pull` dan mulakan semula Lecta.
+**Versi.** Lecta menggunakan [versi semantik](https://semver.org/). [`CHANGELOG.md`](CHANGELOG.md) menyenaraikan perubahan, dan setiap versi ialah satu [release](https://github.com/chenjinxian1/Lecta/releases). Untuk mengemas kini, jalankan `git pull` dan mulakan semula Lecta; `python -m kejian --version` menunjukkan versi anda.
 
 Isu dan *pull request* dialu-alukan.
 
