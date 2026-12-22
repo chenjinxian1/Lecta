@@ -77,7 +77,9 @@ class MistakesTest(unittest.TestCase):
         self.assertEqual({k[0] for k in got}, {QUIZ})
         self.assertEqual([x["n"] for x in m["questions"]], list(range(1, len(m["questions"]) + 1)))      # 题号重新排
         self.assertEqual([x["fix"] for x in m["questions"]], sorted(x["fix"] for x in m["questions"]))    # 还没做对的在前
-        self.assertEqual(set(self.of("-")[1]), {(OTHER, 1)})
+        loose = {k[0] for k in self.of("-")[1]}                                      # 别的测试也可能留下没归课程的题库
+        self.assertIn(OTHER, loose)
+        self.assertEqual([z["id"] for z in quiz.list_quizzes() if z["id"] in loose and z.get("course")], [])
         self.assertEqual(quiz.mistakes(CID, limit=1)["total"], m["total"])
         self.assertEqual(len(quiz.mistakes(CID, limit=1)["questions"]), 1)
         brief = next(z for z in quiz.list_quizzes() if z["id"] == QUIZ)

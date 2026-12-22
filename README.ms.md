@@ -27,7 +27,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
   <img src="docs/images/en-reader.png" alt="Pembaca: slaid di kiri, nota AI di kanan, kamus di atas perkataan" width="100%">
 </p>
 
-**Baharu dalam 0.3.0:** soalan isi tempat kosong, kod dalam kuiz dipaparkan sebagai kod, dan persamaan serta rajah dalam kertas penyelidikan dikenal pasti dengan lengkap. Lihat [log perubahan](CHANGELOG.md).
+**Baharu dalam 0.4.0:** laman utama yang menunjukkan apa yang perlu dibuat hari ini, soalan esei, pecutan peperiksaan, satu carian untuk semuanya, dan slaid sumber di sebelah setiap soalan. Lihat [log perubahan](CHANGELOG.md).
 
 ## Kandungan
 
@@ -40,6 +40,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 - [Bahasa pembelajaran](#bahasa-pembelajaran)
 - [Buku perkataan dan ulang kaji](#buku-perkataan-dan-ulang-kaji)
 - [Kuiz](#kuiz)
+- [Pecutan peperiksaan](#pecutan-peperiksaan)
 - [Tindakan pukal dan pakej sumber](#tindakan-pukal-dan-pakej-sumber)
 - [Membaca kertas penyelidikan](#membaca-kertas-penyelidikan)
 - [Semua peranti anda, satu rangkaian peribadi](#semua-peranti-anda-satu-rangkaian-peribadi)
@@ -66,7 +67,12 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | 👆 **Klik mana-mana perkataan** | Klik perkataan pada slaid, atau pilih frasa, untuk melihat maknanya, sebutan IPA British dan audio British. Istilah yang ditakrifkan dalam kursus itu sendiri dipaparkan dahulu. Lapisan teks halimunan dijajarkan perkataan demi perkataan, jadi pilihan anda tepat dengan teks asal. |
 | 🔎 **Kamus terapung** | Butang kecil di sudut setiap halaman (atau tekan `/`). Taip perkataan untuk IPA British, audio, makna dan dua contoh ayat, atau taip ayat untuk menterjemahkannya, Inggeris↔Cina kedua-dua arah. Simpan perkataan ke buku perkataan dengan ☆. Seret butang ke kiri atau kanan; matikan di Tetapan → Membaca. |
 | 🖍️ **Tanda** | Bintangkan halaman penting, tulis nota halaman (disimpan secara automatik), dan serlahkan teks dalam empat warna dengan komen. |
-| 📝 **Kuiz** | Latihan aneka pilihan dan isi tempat kosong dengan penerangan, istilah utama dan pautan kembali ke slaid sumber. Kod dalam soalan dipaparkan sebagai kod. Kad permulaan, titik kemajuan, maklum balas segera dan halaman keputusan dengan markah, bab dan jawapan salah untuk diulang. **Satu kuiz bagi setiap dek** sekali gus. |
+| ☀️ **Hari ini** | Laman utama dibuka dengan apa yang perlu dibuat sekarang: tugas peperiksaan hari ini, perkataan untuk diulang kaji, soalan yang salah, dan slaid yang sedang anda baca. |
+| 🔍 **Cari semuanya** | Tekan Ctrl+K (atau kanta pembesar pada telefon) untuk mencari slaid, nota, soalan, perkataan, konsep peperiksaan dan kertas dalam satu kotak. |
+| 📝 **Kuiz** | Latihan aneka pilihan dan isi tempat kosong. Selepas menjawab, slaid sumber muncul di sebelah soalan dengan kata kunci diserlahkan, dan sebab sesuatu pilihan salah ditulis di bawahnya. Kod dalam soalan dipaparkan sebagai kod. Halaman keputusan menunjukkan markah ikut bab dan soalan untuk diulang. **Satu kuiz bagi setiap dek** sekali gus. |
+| ✍️ **Soalan esei** | Tulis jawapan anda, kemudian bandingkan dengan isi yang mendapat markah: setiap isi ada ayat yang boleh ditulis, penerangan dan slaidnya. Ada juga contoh jawapan, dan Lecta menandakan isi yang sudah anda sebut. |
+| ❌ **Kesilapan** | Soalan yang salah daripada semua kuiz, sehingga 20 setiap pusingan, untuk semua kursus atau satu sahaja. Soalan dikeluarkan selepas dijawab betul dua kali. |
+| 🎯 **Pecutan peperiksaan** | Kiraan detik, tugas harian dan latihan membaca soalan panjang: keluarga konsep, kata isyarat, mencari ayat penentu, dan ujian bermasa. |
 | ☑️ **Tindakan pukal** | Pilih beberapa dek dan kuiz untuk dipindahkan ke kursus lain, dipadam, dijana nota, dibuat satu kuiz setiap satu, atau dibungkus. |
 | 📦 **Pakej sumber** | Bungkus satu kursus (dek, nota, kuiz, dan tanda anda jika mahu) dalam satu `.zip`. Sesiapa yang ada Lecta hanya seret zip itu ke halaman utama dan mendapat kursus yang sama, sedia untuk belajar. |
 | 📄 **Baca kertas penyelidikan** | Perpustakaan kertas yang berasingan, dengan folder. Kertas dibahagikan mengikut bahagiannya: teks asal di kiri, penerangan bahagian itu di kanan, perenggan demi perenggan. Kotak soalan sentiasa kelihatan; jawapan menjadi nota pendek di bawah perenggan yang berkaitan. Anda juga boleh menterjemah ayat, menyerlah, mengulas dan menampal nota. |
@@ -76,15 +82,16 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | 🔁 **Ulang kaji berjarak (FSRS)** | Dijadualkan oleh [FSRS](https://github.com/open-spaced-repetition/fsrs4anki), algoritma yang digunakan oleh Anki. Tiga cara berlatih: kad imbas, ejaan dan aneka pilihan. Setiap butang penilaian menunjukkan bila perkataan itu muncul semula. |
 | 🌏 **中文 / English** | Pilih bahasa pembelajaran semasa pelancaran pertama dan tukar bila-bila masa. Setiap perkataan menyimpan makna Cina dan definisi Inggeris. |
 | 🤖 **Pembantu AI boleh menguruskannya** | [`AGENTS.md`](AGENTS.md) mengajar Claude Code, Codex dan ejen lain untuk memasang Lecta, mengimport slaid, menulis nota, membuat kuiz, membina senarai perkataan dan mencari kelemahan anda. |
-| 🌙 **Selesa dibaca** | Tukar halaman dengan kekunci anak panah, jalur gambar kecil, panel boleh diubah saiz, dan ia mengingati di mana anda berhenti. Bar sisi menyenaraikan kursus anda; halaman utama menunjukkan kursus dan tempat anda berhenti. |
+| 🌙 **Selesa dibaca** | Tukar halaman dengan kekunci anak panah, jalur gambar kecil, panel boleh diubah saiz, dan satu kedudukan bacaan untuk semua peranti: berhenti pada telefon, sambung pada komputer. |
 | ⚙️ **Tetapan** | Tema cerah, gelap atau ikut sistem, enam warna aksen, saiz antara muka dan teks nota, kurangkan animasi, bar sisi boleh dilipat, tetapan buku perkataan, bahasa pembelajaran dan AI, serta senarai pintasan papan kekunci. |
 
 ## Tangkapan skrin
 
 | | |
 |---|---|
-| <img src="docs/images/en-home.png" alt="Laman utama"> <br> **Laman utama.** Kursus anda dengan kemajuan nota, dan tempat anda berhenti. | <img src="docs/images/en-course.png" alt="Halaman kursus"> <br> **Halaman kursus.** Statistik, dek dan kuiz bagi satu kursus. |
-| <img src="docs/images/en-quiz-start.png" alt="Mula kuiz"> <br> **Mula kuiz.** Bab, bilangan soalan dan kekunci papan kekunci. | <img src="docs/images/en-quiz.png" alt="Maklum balas kuiz"> <br> **Maklum balas.** Penerangan, istilah utama, nota slaid dan pautan ke slaid. |
+| <img src="docs/images/en-home.png" alt="Laman utama"> <br> **Hari ini.** Apa yang perlu dibuat, tempat anda berhenti membaca, dan kursus ikut semester. | <img src="docs/images/en-course.png" alt="Halaman kursus"> <br> **Halaman kursus.** Statistik, dek dan kuiz bagi satu kursus. |
+| <img src="docs/images/en-search.png" alt="Hasil carian"> <br> **Carian.** Satu kotak untuk slaid, nota, soalan, perkataan dan kertas. | <img src="docs/images/en-sprint.png" alt="Pecutan peperiksaan"> <br> **Pecutan peperiksaan.** Kiraan detik dan tugas setiap hari. |
+| <img src="docs/images/en-quiz.png" alt="Maklum balas kuiz"> <br> **Kuiz.** Sebab sesuatu pilihan salah, dan slaid asal soalan itu. | <img src="docs/images/en-essay.png" alt="Soalan esei"> <br> **Soalan esei.** Jawapan anda dibandingkan dengan isi yang mendapat markah. |
 | <img src="docs/images/en-quiz-done.png" alt="Keputusan kuiz"> <br> **Keputusan.** Markah ikut bab dan soalan yang salah. | <img src="docs/images/en-words.png" alt="Buku perkataan"> <br> **Buku perkataan.** Dikumpulkan ikut kuliah, dengan rancangan hari ini, rentetan dan peta haba. |
 | <img src="docs/images/en-word.png" alt="Butiran perkataan"> <br> **Butiran perkataan.** Asal-usulnya, sejarah ulang kaji dan **Review this word**. | <img src="docs/images/en-review.png" alt="Ulang kaji"> <br> **Ulang kaji.** Kad imbas FSRS; setiap gred menunjukkan selang seterusnya. |
 | <img src="docs/images/en-settings.png" alt="Tetapan"> <br> **Tetapan.** Tema, warna aksen, saiz teks, bar sisi, buku perkataan dan AI. | <img src="docs/images/dark.png" alt="Mod gelap"> <br> **Mod gelap.** |
@@ -152,9 +159,9 @@ Jika anda tiada kedua-duanya, eksport ke PDF daripada PowerPoint atau Keynote da
 
 | Langkah | Dalam aplikasi | Apa yang dipautkan |
 |---|---|---|
-| **Susun** | Pengepala kursus → **Order by planner** | Dek dinombor dan dinamakan mengikut urutan pengajaran, daripada perancang kursus |
-| **Nota** | Pembaca → **AI notes**, atau pengepala kursus → **Write all notes** | Satu kad setiap slaid, dengan istilah utama |
-| **Kuiz** | Pengepala kursus → **AI quiz**, atau menu ⋯ dek → **Make a quiz** | Soalan daripada satu atau beberapa dek; setiap satu ada bab dan nombor slaid, dan **Slides** melompat kembali ke slaid itu |
+| **Susun** | Menu ⋯ halaman kursus → **Order by planner** | Dek dinombor dan dinamakan mengikut urutan pengajaran, daripada perancang kursus |
+| **Nota** | Pembaca → **AI notes**, atau menu ⋯ halaman kursus → **Write all notes** | Satu kad setiap slaid, dengan istilah utama |
+| **Kuiz** | Halaman kursus → **AI quiz**, atau menu ⋯ dek → **Make a quiz** | Soalan daripada satu atau beberapa dek; setiap satu ada bab dan nombor slaid, dan slaidnya dibuka di sebelah |
 | **Perkataan** | Menu ⋯ dek atau tab **Words** dalam pembaca → **Pick words with AI** / **Save key terms from notes** | Istilah dan perkataan sukar, dengan makna Cina, definisi Inggeris, nombor slaid dan ayat asal |
 | **Ulang kaji** | Buku perkataan → **Review** | Setiap kad menunjukkan sumbernya; buku perkataan juga menyenaraikan slaid dan soalan lain yang menggunakan perkataan itu |
 
@@ -166,7 +173,7 @@ Setiap langkah AI boleh dibuat dengan tiga cara. Pilih yang anda ada:
 
 ## Menjana nota
 
-Buka **AI settings** di penjuru kanan atas dan pilih satu daripada empat mod:
+Buka **Settings → Language & AI** (atau ikon gear dalam pembaca) dan pilih satu daripada empat mod:
 
 | Mod | Apa yang diperlukan | Sesuai untuk |
 |---|---|---|
@@ -189,7 +196,7 @@ Jalankan `claude` sekali dalam terminal dan log masuk dengan akaun Claude anda. 
 
 ### Seluruh kursus sekali gus
 
-Di pengepala kursus, **Write all notes** menulis nota untuk setiap dek dalam kursus, satu demi satu mengikut urutan kursus. Secara lalai hanya slaid tanpa nota diisi; tandakan *also rewrite* untuk menulis semula nota lama dalam format baharu yang lebih padat. Perlukan Claude Code atau kunci API; dengan kunci API, setiap slaid ialah satu panggilan yang dicaj. Untuk beberapa dek sahaja, pilih dek itu dengan **Select** di halaman utama dan klik **Write notes**.
+Dalam menu ⋯ kursus, **Write all notes** menulis nota untuk setiap dek dalam kursus, satu demi satu mengikut urutan kursus. Secara lalai hanya slaid tanpa nota diisi; tandakan *also rewrite* untuk menulis semula nota lama dalam format baharu yang lebih padat. Perlukan Claude Code atau kunci API; dengan kunci API, setiap slaid ialah satu panggilan yang dicaj. Untuk beberapa dek sahaja, pilih dek itu dengan **Select** di halaman kursus dan klik **Write notes**.
 
 ### Halaman gambaran keseluruhan dan ringkasan
 
@@ -207,7 +214,7 @@ Tekan ← pada slaid 1 (atau klik **Overview** di awal jalur lakaran kecil) untu
 
 ### Susun dek ikut perancang kursus
 
-Di pengepala kursus, **Order by planner** menerima perancang kursus (PDF, `.docx`, `.xlsx`, teks, atau tampal), dan AI menentukan minggu bagi setiap dek. Anda boleh menyunting jadual nombor, nama dan minggu baharu; tiada apa berubah sehingga anda klik **Apply**. **Restore original names** membatalkannya.
+Dalam menu ⋯ kursus, **Order by planner** menerima perancang kursus (PDF, `.docx`, `.xlsx`, teks, atau tampal), dan AI menentukan minggu bagi setiap dek. Anda boleh menyunting jadual nombor, nama dan minggu baharu; tiada apa berubah sehingga anda klik **Apply**. **Restore original names** membatalkannya.
 
 ### Kunci API (pilihan)
 
@@ -231,7 +238,7 @@ Soalan anda juga berguna kemudian: `export` menyertakannya, dan kuiz baharu mena
 
 ## Bahasa pembelajaran
 
-Semasa pelancaran pertama, Lecta bertanya bahasa yang anda mahu gunakan. Tukar bila-bila masa dengan butang **EN / 中文** di pengepala.
+Semasa pelancaran pertama, Lecta bertanya bahasa yang anda mahu gunakan. Tukar bila-bila masa dengan butang **EN / 中文** di bahagian bawah bar sisi.
 
 | | 中文 | English |
 |---|---|---|
@@ -256,7 +263,7 @@ Setiap perkataan menyimpan kedua-dua makna (`m` untuk Cina, `d` untuk Inggeris),
 
 Kuiz berada di dalam kursus. Ada tiga cara untuk menambahnya:
 
-- **Kuiz AI**: pilih satu atau beberapa dek, bilangan soalan dan fokus pilihan ("pengiraan", "konsep yang mudah keliru"). Gunakan wizard sembang web, pembantu AI, atau satu klik dengan Claude Code (lihat [Satu kursus, semuanya berpaut](#satu-kursus-semuanya-berpaut)).
+- **Kuiz AI**: pilih satu atau beberapa dek, jenis soalan (aneka pilihan atau esei), bilangan soalan dan fokus pilihan ("pengiraan", "konsep yang mudah keliru"). Gunakan wizard sembang web, pembantu AI, atau satu klik dengan Claude Code (lihat [Satu kursus, semuanya berpaut](#satu-kursus-semuanya-berpaut)).
 - **Daripada PowerPoint**: satu soalan setiap slaid, dengan `Answer: B` dalam nota penceramah.
 - **Daripada JSON**: formatnya ada dalam [`AI_GUIDE.md`](AI_GUIDE.md).
 
@@ -271,17 +278,39 @@ python -m kejian quiz kuiz-saya.json --course econ101
   <img src="docs/images/en-quiz-fill.png" alt="Soalan isi tempat kosong selepas dihantar: tiga betul, satu dibetulkan, dengan penerangan di bawah" width="100%">
 </p>
 
-Jawapan disimpan dalam pustaka, jadi penapis **Wrong** dan **Ever wrong** masih berguna minggu depan.
+**Soalan esei.** Lecta tidak berpura-pura memberi markah. Anda berlatih begini:
+
+1. Tulis satu perenggan, atau kata kunci sahaja. Jika buntu, petunjuk memberi susunan jawapan dahulu, kemudian isinya.
+2. Bandingkan dengan isi yang mendapat markah. Setiap isi ada ayat yang boleh ditulis dalam peperiksaan, penerangan ringkas dan slaidnya. Isi yang sudah anda sebut ditandakan; betulkan jika salah.
+3. Baca contoh jawapan, kemudian tentukan sama ada anda sudah boleh menjawabnya. Jika belum, soalan itu masuk ke **Mistakes**.
+
+<p align="center">
+  <img src="docs/images/en-essay.png" alt="Soalan esei selepas dibandingkan: jawapan pelajar, empat isi dengan markah dan nombor slaid, serta slaid sumber" width="100%">
+</p>
+
+**Mistakes** mengumpulkan soalan yang salah daripada semua kuiz. Jawapan disimpan dalam pustaka, jadi penapis **Wrong** dan **Ever wrong** dalam sesuatu kuiz masih berguna minggu depan.
 
 **Kongsi kuiz dengan rakan.** Klik **Export** di bahagian atas kuiz (atau *Export quiz file* dalam menu ⋯). Fail `.lecta-quiz.json` mengandungi soalan, jawapan, penerangan, istilah utama dan nota slaid bagi setiap soalan, tetapi bukan jawapan anda. Rakan anda membuka **Quizzes → Import quiz** dan memilih fail itu. Lecta memadankan setiap bab dengan salinan kuliah yang sama di komputer mereka (mengikut tajuk atau nama fail) dan menambah nota slaid yang belum ada tanpa menimpa nota mereka sendiri. Baris arahan: `python -m kejian export <id-kuiz> --share --out kuiz.lecta-quiz.json`, kemudian `python -m kejian quiz kuiz.lecta-quiz.json`.
 
+## Pecutan peperiksaan
+
+Satu rancangan untuk satu peperiksaan: kiraan detik, beberapa tugas setiap hari, dan latihan untuk soalan panjang.
+
+<p align="center">
+  <img src="docs/images/en-sprint.png" alt="Halaman pecutan: sepuluh hari lagi, jalur hari dan lima tugas hari ini" width="100%">
+</p>
+
+Latihannya ialah keluarga konsep (idea yang selalu muncul bersama sebagai pilihan jawapan), kata isyarat, soalan panjang (klik ayat yang menentukan jawapan), dan ujian bermasa. Tugas hari ini juga muncul di laman utama. Ubah tarikh peperiksaan dan seluruh rancangan bergerak bersamanya.
+
+Pembantu AI menulis rancangan ini daripada slaid anda. Buka Claude Code atau Codex dalam folder ini dan minta, contohnya: "Peperiksaan ECON101 saya pada 1 Januari, meliputi Kuliah 1–4. Tulis pecutan 14 hari, sejam sehari." Ia mengikut [`docs/design-sprint.md`](docs/design-sprint.md) (dalam bahasa Cina) dan menyimpannya dengan `python -m kejian sprint save --file sprint.json`.
+
 ## Tindakan pukal dan pakej sumber
 
-**Pilih banyak sekali gus.** Di halaman utama, klik **Select** (atau **Select all** dalam kursus) dan tandakan dek dan kuiz. Bar di bawah boleh memindahkannya ke kursus lain, memadamnya, menulis nota, membuat **a quiz per deck**, atau membungkusnya. Esc untuk keluar.
+**Pilih banyak sekali gus.** Di halaman kursus, klik **Select** dan tandakan dek dan kuiz, atau **Select all**. Bar di bawah boleh memindahkannya ke kursus lain, memadamnya, menulis nota, membuat **a quiz per deck**, atau membungkusnya. Esc untuk keluar.
 
 **Satu kuiz bagi setiap dek.** Dari bar pilihan, atau pautan *Make a separate quiz for each ticked deck* dalam dialog kuiz AI. Dengan Claude Code atau kunci API, kuiz dibuat satu demi satu di latar belakang (boleh dihentikan); dengan chatbot web, Lecta membimbing anda satu dek pada satu masa. Setiap kuiz bernama "<dek> · self-test" dan diletakkan dalam kursus dek itu.
 
-**Pakej sumber.** Dalam dialog ⋯ kursus pilih **Pack course**, atau bungkus pilihan anda. Anda memilih sama ada untuk menyertakan PDF, tanda dan serlahan, serta soalan susulan anda. Hasilnya satu `.zip` dengan dek (halaman, nota, istilah), kuiz dan perancang kursus. Sesiapa yang ada Lecta klik **Import package** di halaman utama (atau seret zip ke situ), dan kursus itu muncul lengkap. Dek yang sudah ada dilangkau, ID yang bertembung ditukar nama, dan kuiz dipautkan semula ke deknya. Hanya fail Lecta sendiri dibaca daripada pakej, dan saiznya dihadkan.
+**Pakej sumber.** Dalam menu ⋯ kursus pilih **Pack course**, atau bungkus pilihan anda. Anda memilih sama ada untuk menyertakan PDF, tanda dan serlahan, serta soalan susulan anda. Hasilnya satu `.zip` dengan dek (halaman, nota, istilah), kuiz dan perancang kursus. Sesiapa yang ada Lecta klik **Add → Import a package** di halaman utama (atau seret zip ke situ), dan kursus itu muncul lengkap. Dek yang sudah ada dilangkau, ID yang bertembung ditukar nama, dan kuiz dipautkan semula ke deknya. Hanya fail Lecta sendiri dibaca daripada pakej, dan saiznya dihadkan.
 
 | | |
 |---|---|
@@ -354,11 +383,11 @@ Komputer yang menyimpan perpustakaan mesti terus hidup, dengan Lecta berjalan. K
 Pasang sekali, kemudian guna di mana-mana, walaupun komputer ditutup.
 
 <p align="center">
-  <img src="docs/images/en-phone.png" alt="Lima skrin telefon: kursus mengikut semester, slaid dengan nota, kuiz, kertas, dan halaman yang menunjukkan semuanya ada pada telefon" width="100%">
+  <img src="docs/images/en-phone.png" alt="Lima skrin telefon: tugas hari ini, slaid dengan nota, kuiz, kertas, dan halaman yang menunjukkan semuanya ada pada telefon" width="100%">
 </p>
 
 1. Pasang [Tailscale](https://tailscale.com/download) (percuma) pada komputer dan telefon, dengan akaun yang sama.
-2. Pada komputer, klik **Connect phone** di bawah bar sisi dan ikut langkah dalam tab **Install on phone**. Ia mencadangkan nama yang neutral untuk komputer sebelum menghidupkan alamat selamat (HTTPS), kerana nama itu kekal dalam rekod sijil awam; slaid anda tidak.
+2. Pada komputer, klik **Connect a phone** di bawah bar sisi dan ikut langkah dalam tab **Install on phone**. Ia mencadangkan nama yang neutral untuk komputer sebelum menghidupkan alamat selamat (HTTPS), kerana nama itu kekal dalam rekod sijil awam; slaid anda tidak.
 3. Imbas kod QR dengan kamera iPhone, ketik **Connect**, kemudian dalam Safari ketik Share → **Add to Home Screen**.
 4. Buka Lecta dari Home Screen dan pilih **Keep everything**. Dek baharu ditambah sendiri kemudian.
 
@@ -401,7 +430,7 @@ python -m kejian manifest                            # seluruh pustaka sebagai J
 
 [`llms.txt`](llms.txt) ialah ringkasan untuk chatbot yang membaca repositori dari web; [`AI_GUIDE.md`](AI_GUIDE.md) mendokumenkan setiap format fail.
 
-Menggunakan chatbot dalam pelayar? Butang **For AI** di laman utama menyalin gambaran keseluruhan pustaka atau buku perkataan anda, dan setiap dek atau kuiz ada **Copy for AI** dalam menu ⋯.
+Menggunakan chatbot dalam pelayar? **Settings → Language & AI → For AI assistants** menyalin gambaran keseluruhan pustaka atau buku perkataan anda, dan setiap dek atau kuiz ada **Copy for AI** dalam menu ⋯.
 
 ## Baris arahan
 
@@ -420,7 +449,9 @@ python -m kejian course planner econ101 perancang.pdf   # lampirkan perancang ku
 python -m kejian quiz kuiz.json --course econ101
 python -m kejian pack econ101 --out econ101.zip         # pakej sumber; unpack econ101.zip --course econ101
 python -m kejian prompt quiz <id-dek>… --count 15       # prompt untuk mana-mana AI; juga: notes, words
+python -m kejian prompt quiz <id-dek>… --type essay --count 5   # soalan esei dengan isi yang mendapat markah
 python -m kejian save quiz <id-dek>… --file jawapan.json
+python -m kejian sprint save --file sprint.json         # pecutan peperiksaan yang ditulis oleh AI; juga: sprint list
 python -m kejian vocab collect <id-dek|id-kuiz>          # istilah utama → buku perkataan, tanpa AI
 python -m kejian vocab where "elasticity" --course econ101
 python -m kejian export <id-dek|id-kuiz|vocab> --out nota.md
@@ -467,7 +498,11 @@ kejian/
   planner.py     perancang kursus: baca fail, susun, nombor dan namakan dek
   server.py      lapisan HTTP: semakan keselamatan, kod akses, fail statik (ETag, gzip, Range)
   api.py         API JSON: satu jadual laluan (@route), satu fungsi bagi setiap titik akhir
-  progress.py    jawapan kuiz dan satu peraturan untuk betul / salah / belum dijawab
+  progress.py    jawapan kuiz, satu peraturan untuk betul / salah / belum dijawab, dan senarai kesilapan
+  essay.py       soalan esei: format, prompt, eksport
+  sprint.py      pecutan peperiksaan dan tugas hari ini
+  search.py      carian merentas slaid, nota, soalan, perkataan dan kertas
+  reading.py     kedudukan bacaan, dikongsi oleh semua peranti
   trash.py       tong sampah: dek, kertas dan kuiz yang dipadam disimpan 30 hari
   backup.py      sandaran automatik harian untuk nota, tanda, kuiz dan perkataan (zip, 14 terakhir disimpan)
   library.py     baca/tulis pustaka
@@ -477,14 +512,15 @@ kejian/
   dictionary.py  proksi kamus (pelayar tidak dapat memanggilnya terus kerana CORS)
   web/           frontend: modul ES JavaScript biasa, tiada langkah build
     app/main.js      memuatkan setiap modul mengikut urutan: core → features → views → router
+    app/shell.js     bar sisi, bar atas dan bar tab telefon
     app/core/        api(), kotak pengesahan ask(), toast buat asal, bahasa, keutamaan, sebutan
     app/components/  fungsi tulen (teks Markdown / LaTeX, pautan sembang web), boleh diuji dalam node
-    app/features/    kamus, kamus terapung, data perkataan, tugas AI, soalan susulan, panduan kertas, tanda
-    app/views/       satu modul setiap halaman: utama, pembaca, kertas, kuiz, perkataan, tetapan
+    app/features/    kamus, hari ini, carian, slaid di sebelah soalan, ruang esei, tugas AI, soalan susulan, panduan kertas, tanda
+    app/views/       satu modul setiap halaman: utama, pembaca, kuiz, pecutan, kertas, perkataan, tetapan
 examples/        dek contoh
 scripts/         skrip yang membina dek contoh
 tests/           ujian unit, API dan asap pelayar (Python); tests/js: ujian unit frontend (node)
-docs/images/     imej README
+docs/            nota reka bentuk; docs/images: imej README
 ```
 
 ## Pembangunan
