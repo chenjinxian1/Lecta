@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { quizInline, quizLine, quizStem, quizText } from '../../kejian/web/app/components/quiz-text.js';
+import { optionReasons, quizInline, quizLine, quizStem, quizText } from '../../kejian/web/app/components/quiz-text.js';
 
 test('代码块保留缩进和换行，内容转义', () => {
   const h = quizText('What?\n```c\nif (a < b)\n    x++;\n```\nEnd');
@@ -42,4 +42,13 @@ test('中英题干末尾代码相同时只显示一次', () => {
 test('单行文字去掉代码块和反引号', () => {
   assert.equal(quizLine('Use `a`?\n```c\nx;\n```'), 'Use a? …');
   assert.equal(quizInline('`a<b` & c'), '<code class="nb">a&lt;b</code> &amp; c');
+});
+
+test('每个选项的理由单独拿出来，剩下的解析不留空标题', () => {
+  const s = '【考点】\nsend 模式\n【其他选项】\n- A：要握手\n- C: 不缓冲\n【记忆】\nB = buffer';
+  assert.deepEqual(optionReasons(s, 4), { by: { 0: '要握手', 2: '不缓冲' }, rest: '【考点】\nsend 模式\n【记忆】\nB = buffer' });
+  assert.deepEqual(optionReasons('Above P* there is a surplus.\n- A: That is below P*.', 4), { by: { 0: 'That is below P*.' }, rest: 'Above P* there is a surplus.' });
+  const code = '```text\n- A：图里的一行\n```';
+  assert.deepEqual(optionReasons(code, 4), { by: {}, rest: code });
+  assert.deepEqual(optionReasons(undefined), { by: {}, rest: '' });
 });

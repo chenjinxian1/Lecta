@@ -185,7 +185,7 @@ def manifest(token: str | None) -> dict:
     icons = [{"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
              {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]
     return {"id": "/", "name": "Lecta 课读", "short_name": "Lecta", "scope": "/", "display": "standalone", "orientation": "any",
-            "start_url": f"/?app={token}" if token and device_of(token) else "/", "background_color": "#f6f3ec", "theme_color": "#f6f3ec",
+            "start_url": f"/?app={token}" if token and device_of(token) else "/", "background_color": "#f0f3f1", "theme_color": "#f0f3f1",
             "icons": icons}
 
 

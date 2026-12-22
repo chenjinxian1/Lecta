@@ -12,8 +12,8 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from . import (ai, backup, config, dictionary, guide, jobs, library, manifest, manual, package, paper_sections, papers, phone, planner, printer, qa,
-               quiz, studio, trash, userdata)
+from . import (__version__, ai, backup, config, dictionary, guide, jobs, library, manifest, manual, package, paper_sections, papers, phone, planner, printer, qa,
+               quiz, reading, search, sprint, studio, trash, userdata)
 
 MAX_UPLOAD = 400 * 1024 * 1024
 
@@ -485,9 +485,36 @@ def package_import(req):
 @route("GET", "manifest")
 def manifest_get(req):
     m = manifest.manifest()
+    m.pop("generated", None)                       # 每次都变，会让 ETag 永远对不上；命令行的 manifest 仍然带
     for c in m["courses"]:
         c["job"] = jobs.active_course(c["id"])     # 正在跑的“整门课一键生成”
     return m
+
+
+@route("GET", "search")
+def search_all(req):
+    """全站搜索：?q=…&limit=每类最多几条。"""
+    limit = req.q("limit", "6")
+    return search.search(req.q("q"), min(max(int(limit), 1), 50) if limit.isdigit() else 6)
+
+
+@route("GET", "today")
+def today_get(req):
+    """首页“今天”用：考试计划里今天的任务。单词、错题和阅读进度在 manifest 里。"""
+    return {"sprints": sprint.today()}
+
+
+@route("GET", "reading")
+def reading_all(req):
+    """每份课件 / 论文读到哪了：{ID: {"page", "max", "at"}}。"""
+    return reading.load()
+
+
+@route("POST", "reading/{deck_id}")
+def reading_save(req, deck_id):
+    """读到哪了：{"page": 12 | "intro" | "summary", "reached": 最远一页, "at": 当时的时间}。"""
+    b = req.json()
+    return reading.record(deck_id, b.get("page"), b.get("reached"), b.get("at"))
 
 
 @route("GET", "sync")
@@ -648,12 +675,13 @@ def studio_quiz_batch(req):
     decks = [str(x) for x in b.get("decks") or []]
     for d in decks:
         library.deck_dir(d)
-    return jobs.public(jobs.start_quiz_batch(decks, max(3, min(60, int(b.get("count") or 10))), str(b.get("focus") or "")))
+    kind = studio.quiz_type(b.get("type"))
+    return jobs.public(jobs.start_quiz_batch(decks, studio.quiz_count(b.get("count"), kind), str(b.get("focus") or ""), kind))
 
 
 @route("POST", "studio/{kind}/{action}")
 def studio_action(req, kind, action):
-    """quiz|words / prompt|save|run"""
+    """quiz|words / prompt|save|run。出题时 type 是 choice（选择题）或 essay（大题）。"""
     if kind not in ("quiz", "words"):
         raise ApiError(404, "not found")
     b = req.json()
@@ -662,9 +690,10 @@ def studio_action(req, kind, action):
         raise ApiError(400, "没有选择课件")
     for d in decks:
         library.deck_dir(d)
-    count = max(3, min(60, int(b.get("count") or (10 if kind == "quiz" else 20))))
+    qtype = studio.quiz_type(b.get("type"))
+    count = studio.quiz_count(b.get("count"), qtype) if kind == "quiz" else max(3, min(60, int(b.get("count") or 20)))
     if kind == "quiz":
-        prompt = lambda: studio.quiz_prompt(decks, count, str(b.get("focus") or ""))
+        prompt = lambda: studio.quiz_prompt(decks, count, str(b.get("focus") or ""), kind=qtype)
         save = lambda text: studio.save_quiz_reply(text, decks, b.get("course") or None, b.get("title") or None)
     else:
         total = len(library.get_deck(decks[0])["pages"])
@@ -792,6 +821,26 @@ def course_generate(req, cid):
     return jobs.public(jobs.start_course_generate(cid, bool(b.get("overwrite")), only))
 
 
+# ================================================================ 考前冲刺
+@route("GET", "sprints")
+def sprint_list(req):
+    return {"sprints": sprint.list_sprints()}
+
+
+@route("GET", "sprints/{sid}")
+def sprint_get(req, sid):
+    try:
+        return sprint.get(sid)
+    except sprint.SprintError as e:
+        raise ApiError(404, str(e))
+
+
+@route("POST", "sprints/{sid}/progress")
+def sprint_progress(req, sid):
+    """做题、勾任务、改考试日期：{"ops": [...]}，格式见 sprint.record。"""
+    return sprint.record(sid, req.json().get("ops") or [])
+
+
 # ================================================================ 题库
 @route("GET", "quizzes")
 def quizzes_list(req):
@@ -830,6 +879,13 @@ def quiz_import(req):
     return {"id": qid, "count": len(quiz.get_quiz(qid)["questions"])}
 
 
+@route("GET", "mistakes")
+def mistakes_get(req):
+    """错题本：跨题库的一轮错题（格式同一套题库，可以直接打开做）。?course=课程ID&limit=20"""
+    limit = req.q("limit", "")
+    return quiz.mistakes(req.q("course") or None, min(max(int(limit), 1), 100) if limit.isdigit() else quiz.MISTAKE_ROUND)
+
+
 @route("GET", "quizzes/{qid}")
 def quiz_get(req, qid):
     return quiz.get_quiz(qid)
@@ -859,8 +915,19 @@ def quiz_answer(req, qid):
     b = req.json()
     if "n" not in b:
         raise ApiError(400, "缺少题号 n")
-    a = b.get("a")
-    return {"ok": True, **quiz.answer(qid, int(b["n"]), None if a is None else int(a))}
+    a, hit = b.get("a"), b.get("hit")
+    return {"ok": True, **quiz.answer(qid, int(b["n"]), None if a is None else int(a), text=b.get("text"),
+                                      hit=hit if isinstance(hit, list) else None, amend=bool(b.get("amend")))}
+
+
+@route("POST", "quizzes/{qid}/draft")
+def quiz_draft(req, qid):
+    """大题写到一半：{"n", "text", "hit": [勾了哪几个采分点]}，不算做过。"""
+    b = req.json()
+    if "n" not in b:
+        raise ApiError(400, "缺少题号 n")
+    quiz.draft(qid, int(b["n"]), b.get("text"), b["hit"] if isinstance(b.get("hit"), list) else None)
+    return OK
 
 
 @route("POST", "quizzes/{qid}/reset")
@@ -887,7 +954,7 @@ def quiz_export(req, qid):
 @route("GET", "vocab")
 def vocab_list(req):
     words = userdata.load_vocab()
-    now = time.time()
+    now = (time.time() // 600 + 1) * 600           # 下次间隔的预览按 10 分钟取整：没复习过的时候整张表不变，浏览器只收到 304
     return {"words": [userdata.with_preview(v, now) for v in words], "stats": userdata.vocab_stats(words),
             "log": userdata.load_log()}
 
@@ -895,6 +962,12 @@ def vocab_list(req):
 @route("POST", "vocab")
 def vocab_add(req):
     return userdata.with_preview(userdata.add_word(req.json()))
+
+
+@route("GET", "vocab/stats")
+def vocab_stats(req):
+    """只要数字时用这个（导航上的“待复习”）：整张单词表有几百 KB。"""
+    return userdata.vocab_stats()
 
 
 @route("GET", "vocab/export")
@@ -952,6 +1025,8 @@ def settings_public(s=None, local: bool = True, on_phone: bool = False) -> dict:
     out["claude_cli"] = bool(ai.find_claude_cli())
     out["phone"] = on_phone                   # 从手机端口来的：AI 设置只能在电脑上改
     out["local"] = local                       # 是否本机访问（远程访问口令只能在本机改）
+    out["quiz_types"] = list(studio.QUIZ_TYPES)   # 会出哪几种题：界面先更新、后台还没重启时，旧后台没有这一项，网页就不显示“大题”
+    out["version"] = __version__               # 正在运行的版本：更新文件后没重启，这里还是旧的
     return out
 
 

@@ -323,10 +323,11 @@ def start_sections(pid: str, secs: list[str], by: str = "") -> dict:
 
 
 QUIZ_SUFFIX = {"zh": " · 自测", "en": " · self-test"}
+ESSAY_SUFFIX = {"zh": " · 大题", "en": " · essay questions"}
 
 
-def start_quiz_batch(deck_ids: list[str], count: int = 10, focus: str = "") -> dict:
-    """批量出题：每份课件各出一套题（标题“课件名 · 自测”），一份一份来。
+def start_quiz_batch(deck_ids: list[str], count: int = 10, focus: str = "", kind: str = "choice") -> dict:
+    """批量出题：每份课件各出一套题（标题“课件名 · 自测”，大题是“课件名 · 大题”），一份一份来。
     result 是 [{"deck", "title", "id", "count"} | {"deck", "title", "error"}]。"""
     settings = config.load_settings()
     if ai.engine_of(settings) in ("web", "outline"):
@@ -334,7 +335,8 @@ def start_quiz_batch(deck_ids: list[str], count: int = 10, focus: str = "") -> d
     decks = [library.get_deck(d) for d in deck_ids]
     if not decks:
         raise ValueError("没有选择课件")
-    suffix = QUIZ_SUFFIX.get(settings.get("language", "zh"), QUIZ_SUFFIX["en"])
+    names = ESSAY_SUFFIX if kind == "essay" else QUIZ_SUFFIX
+    suffix = names.get(settings.get("language", "zh"), names["en"])
     job = _new("quiz-batch", total=len(decks), result=[], current_title="", message="排队中…")
 
     def run():
@@ -344,7 +346,7 @@ def start_quiz_batch(deck_ids: list[str], count: int = 10, focus: str = "") -> d
             title = d.get("title") or d["id"]
             job.update(current_title=title, message=f"正在出题：{title}")
             try:
-                text = ai.complete_text(settings, studio.quiz_prompt([d["id"]], count, focus), timeout=900)
+                text = ai.complete_text(settings, studio.quiz_prompt([d["id"]], count, focus, kind=kind), timeout=900)
                 r = studio.save_quiz_reply(text, [d["id"]], title=title + suffix)
                 job["result"].append({"deck": d["id"], "title": title, **r})
             except Exception as e:  # noqa: BLE001  一份失败不影响后面的

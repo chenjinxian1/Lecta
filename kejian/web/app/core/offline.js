@@ -1,6 +1,7 @@
 /* 手机本地使用：内容先从手机里读（sw.js），连得上电脑时在后台同步，连不上也照常用。
    这里管三件事：和电脑连没连上、离线时做的修改先记下来（outbox）再补交、把课件下载到手机并保持最新。
    只有 https 地址（或本机调试）才有这些能力，其它情况 canOffline() 为 false，界面会说明原因。 */
+import { applyAnswer, mergeDraft } from './answers.js';
 import { store } from './util.js';
 
 const linked = () => store.get('phoneLink', false);          // 这个页面是从手机端口打开的
@@ -55,12 +56,14 @@ const box = () => store.get('outbox', []);
 const RULES = [
   ['mark', /^decks\/([^/]+)\/marks\/(\d+)$/, ['PUT', 'DELETE']],
   ['answer', /^quizzes\/([^/]+)\/answer$/, ['POST']],
+  ['draft', /^quizzes\/([^/]+)\/draft$/, ['POST']],
   ['review', /^vocab\/([^/]+)\/review$/, ['POST']],
   ['word', /^vocab$/, ['POST']],
   ['word', /^vocab\/([^/]+)$/, ['PUT', 'DELETE']],
   ['ask', /^qa\/([^/]+)\/([^/]+)\/run$/, ['POST']],
+  ['read', /^reading\/([^/]+)$/, ['POST']],
 ];
-const RESERVED = /^vocab\/(bulk|migrate|collect|export|where)$/;
+const RESERVED = /^vocab\/(bulk|migrate|collect|export|where|stats)$/;
 const ruleOf = (path, method) => method === 'GET' || RESERVED.test(path) ? null : RULES.find(([, rx, ms]) => rx.test(path) && ms.includes(method))?.[0] || null;
 const canQueue = (path, method) => canOffline() && !!ruleOf(path, method);
 // 连不上电脑时：能补交的先记下来，返回一个看起来正常的结果；不能的返回 undefined
@@ -70,6 +73,13 @@ async function queue(path, opts) {
   if (kind === 'mark') {                                                  // 同一页只留最后一次；“动手之前的样子”用最早那次的
     const first = list.find(x => x.path === path); list = list.filter(x => x !== first);
     if (first && 'base' in (first.json || {})) item.json = { ...item.json, base: first.json.base };
+  }
+  if (kind === 'draft') {                                                 // 大题写到一半：同一次作答只留最新的一份
+    const m = mergeDraft(list, item); list = m.list; item.json = m.item.json;
+  }
+  if (kind === 'read') {                                                  // 读到哪了：每份课件只留最新的位置
+    const old = list.find(x => x.path === path); list = list.filter(x => x !== old);
+    if (old) item.json = { ...item.json, reached: Math.max(old.json.reached || 0, item.json.reached || 0) };
   }
   if (kind === 'review' || kind === 'word') {
     const words = (await cachedWords()).reduce((m, v) => m.set(key(v.w), v), new Map()); list.forEach(x => applyWord(words, x));
@@ -107,9 +117,9 @@ function overlay(path, data) {
   let m;
   if ((m = path.match(/^decks\/([^/]+)\/marks$/))) for (const x of list) { const k = x.kind === 'mark' && x.path.match(RULES[0][1]); if (k && k[1] === m[1]) { const { base: _b, ...pg } = x.json || {}; if (pg.star || pg.note || pg.hl?.length || pg.pins?.length) data[k[2]] = pg; else delete data[k[2]]; } }
   else if ((m = path.match(/^quizzes\/([^/]+)$/))) for (const x of list) {
-    const k = x.path.match(RULES[1][1]); if (!k || k[1] !== m[1]) continue;
+    const k = x.path.match(/^quizzes\/([^/]+)\/(answer|draft)$/); if (!k || k[1] !== m[1]) continue;
     const q = (data.questions || []).find(q => q.n === x.json.n), r = (data.progress = data.progress || {})[x.json.n] = { tries: 0, wrong: 0, ...data.progress?.[x.json.n] };
-    if (x.json.a == null) delete r.a; else { r.a = x.json.a; r.tries++; if (q && x.json.a !== q.ans) r.wrong++; }
+    applyAnswer(r, x.json, k[2] === 'draft', q);
   } else if (path === 'vocab') {
     const words = (data.words || []).reduce((a, v) => a.set(key(v.w), v), new Map()), had = new Set(words.keys());
     list.forEach(x => applyWord(words, x));
@@ -122,6 +132,7 @@ function overlay(path, data) {
 const failAsk = (x, err) => { const l = box(), i = l.findIndex(y => y.at === x.at && y.path === x.path), y = { ...x, err: String(err || '').slice(0, 200) }; if (i < 0) l.push(y); else l[i] = y; store.set('outbox', l); };
 const retryAsk = at => { store.set('outbox', box().map(x => { if (x.at !== at) return x; const { err: _e, ...y } = x; return y; })); if (offline) ping(); else flush(); };
 const unsent = () => box().filter(x => !x.err);
+const unsentEdits = () => unsent().filter(x => x.kind !== 'read');         // 给人看的“还有几处修改没同步”：读到哪了不算
 const pendingAsks = (kind, id) => box().filter(x => x.kind === 'ask' && x.path === `qa/${kind}/${enc(id)}/run`);
 const dropPending = at => { store.set('outbox', box().filter(x => x.at !== at)); ping(); };
 let flushing = null;
@@ -146,7 +157,7 @@ function flush() {
 /* ---------------------------------------------------------------- 改过以后，手机里存的那份也跟着更新 */
 const REL = [
   [/^(decks\/[^/]+)\/marks\//, m => [m[1] + '/marks']], [/^(decks\/[^/]+)\/(notes|generate|paste|guide)/, m => [m[1]]],
-  [/^(quizzes\/[^/]+)\//, m => [m[1]]], [/^vocab/, () => ['vocab']], [/^qa\/paper\/([^/]+)\//, m => [`qa/paper/${m[1]}`, `papers/${m[1]}/sections`]],
+  [/^(quizzes\/[^/]+)\//, m => [m[1]]], [/^vocab/, () => ['vocab', 'vocab/stats']], [/^reading\//, () => ['reading']], [/^sprints/, () => ['today']], [/^qa\/paper\/([^/]+)\//, m => [`qa/paper/${m[1]}`, `papers/${m[1]}/sections`]],
   [/^(qa\/[^/]+\/[^/]+)\//, m => [m[1]]], [/^(papers\/[^/]+)/, m => [m[1], m[1] + '/sections', 'papers']], [/^settings/, () => ['settings']], [/^(courses|terms|folders)/, m => [m[1]]],
 ];
 const JOBS = new Map();                    // 后台任务 → 是哪个接口开的，做完后刷新对应内容
@@ -175,7 +186,7 @@ const saved = () => store.get('offline', {});
 const versions = () => store.get('versions', {});            // 电脑上每份内容的版本和大小，同步时更新
 const CACHE = id => 'dl-' + id;
 const p3 = n => String(n).padStart(3, '0');
-const LISTS = ['manifest', 'vocab', 'settings', 'papers', 'folders', 'quizzes', 'courses', 'terms', 'decks', 'dict/mini'];
+const LISTS = ['manifest', 'vocab', 'vocab/stats', 'reading', 'today', 'mistakes', 'settings', 'papers', 'folders', 'quizzes', 'courses', 'terms', 'decks', 'dict/mini'];
 // 全部可以放到手机上的东西
 async function catalog() {
   const get = p => fetch('/api/' + p, { headers: freshHeader() }).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -299,4 +310,4 @@ async function getAll(items) {
   return r;
 }
 
-export { JOBS, box, canOffline, canQueue, catalog, download, downloading, dropPending, flush, forget, freshHeader, getAll, isIOS, isOffline, isUnpaired, linked, onFresh, onOffline, overlay, pendingAsks, queue, retryAsk, saved, setOffline, setUnpaired, skipped, standalone, startOffline, stopDownload, sync, syncedAt, touch, unsent, versions, waiting, wants };
+export { JOBS, box, canOffline, canQueue, catalog, download, downloading, dropPending, flush, forget, freshHeader, getAll, isIOS, isOffline, isUnpaired, linked, onFresh, onOffline, overlay, pendingAsks, queue, retryAsk, saved, setOffline, setUnpaired, skipped, standalone, startOffline, stopDownload, sync, syncedAt, touch, unsent, unsentEdits, versions, waiting, wants };

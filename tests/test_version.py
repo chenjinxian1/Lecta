@@ -17,17 +17,21 @@ class VersionTest(unittest.TestCase):
     def test_mismatches_are_found(self):
         good = rn._changelog()
         v = rn.released()[0]
-        for old, new in ((f"## [{v}]", "## [99.0.0]"), ("\n### 中文\n", "\n"), ("\n#### 新增\n\n- ", "\n#### 新增\n\n- x\n- "),
+        for old, new in ((f"## [{v}]", "## [99.0.0]"), ("\n### 中文\n", "\n"), ("### Added", "### Other"), ("\n#### 新增\n\n- ", "\n#### 新增\n\n- x\n- "),
                          (f"...v{v}", "...main"), (f"## [{v}] - ", f"## [{v}] ")):
             with self.subTest(old), mock.patch.object(rn, "_changelog", return_value=good.replace(old, new, 1)):
                 self.assertIn(old, good)
                 self.assertTrue(rn.problems())
 
     def test_unreleased_section_is_allowed(self):
-        text = rn._changelog().replace("## [", "## [Unreleased]\n\nNext.\n\n## [", 1)
+        v = rn.released()[0]
+        text = rn._changelog()
+        text = text[:text.index("## [")] + "## [Unreleased]\n\nNext.\n\n### Added\n\n- A\n\n### 中文\n\n下一版。\n\n#### 新增\n\n- 甲\n\n" + text[text.index(f"## [{v}]"):]
         with mock.patch.object(rn, "_changelog", return_value=text):
             self.assertEqual(rn.problems(), [])
-            self.assertNotIn("Unreleased", rn.released())
+            self.assertEqual(rn.released()[0], v)
+        with mock.patch.object(rn, "_changelog", return_value=text.replace("- 甲\n", "")):
+            self.assertTrue(rn.problems())
 
     def _sync(self, tags, releases, code=None):
         calls = []

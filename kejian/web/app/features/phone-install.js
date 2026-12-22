@@ -3,8 +3,8 @@
 import { toast } from '../core/api.js';
 import { L } from '../core/i18n.js';
 import { canOffline, catalog, getAll, isIOS, saved, standalone, versions } from '../core/offline.js';
-import { $, esc, icon, store } from '../core/util.js';
-import { route } from '../router.js';
+import { $, icon, store } from '../core/util.js';
+import { rerender } from '../core/nav.js';
 import { loadVocab } from './vocab-data.js';
 
 const mb = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
@@ -60,12 +60,12 @@ function refreshView(path) {
     const l = [...got], h = location.hash, id = decodeURIComponent((h.match(/^#\/(?:deck|quiz|paper)\/([^/?]+)/) || [])[1] || ''); got = new Set();
     if (l.includes('vocab') && !h.startsWith('#/vocab/review')) loadVocab(true).catch(() => {});
     if (id) {                                                            // 正在看课件 / 做题：不打断，让用户自己换
-      if (l.some(p => decodeURIComponent(p).split('/').includes(id)) && !/^#\/quiz\//.test(h)) toast(L('电脑上有新内容', 'Newer content from your computer'), { label: L('更新', 'Update'), ms: 8000, fn: route });
+      if (l.some(p => decodeURIComponent(p).split('/').includes(id)) && !/^#\/quiz\//.test(h)) toast(L('电脑上有新内容', 'Newer content from your computer'), { label: L('更新', 'Update'), ms: 8000, fn: rerender });
       return;
     }
     const uses = h.startsWith('#/vocab') ? ['vocab'] : h.startsWith('#/papers') ? ['papers', 'folders'] : h.startsWith('#/quizzes') ? ['manifest', 'quizzes'] : h.startsWith('#/me') ? [] : ['manifest', 'terms', 'courses'];
     if (h.startsWith('#/vocab/review') || $('#dlg').open || document.activeElement?.matches('input, textarea') || !l.some(p => uses.includes(p))) return;
-    const y = scrollY; route(); if (y) { let n = 0; const back = () => { scrollTo(0, y); if (++n < 20 && Math.abs(scrollY - y) > 4) setTimeout(back, 50); }; setTimeout(back, 30); }
+    rerender();
   }, 400);
 }
 export { downloadFailed, firstDownload, installGuide, mb, phoneWelcome, refreshView, runAll, total };

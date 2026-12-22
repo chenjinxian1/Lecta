@@ -4,12 +4,12 @@
    专业名词、定义和考点用英文写并附中文翻译，其余叙述用中文。 */
 import { api, ask, pollJob, srvMsg, toast } from '../core/api.js';
 import { L, pl } from '../core/i18n.js';
-import { $, esc, icon } from '../core/util.js';
+import { $, copyText, esc, icon } from '../core/util.js';
 import { guideKit } from '../components/guide-html.js';
 import { chatLinks, lastChat, wireChats } from '../components/webchat.js';
-import { R, go } from '../views/reader.js';
-import { setBack } from '../views/quiz.js';
-import { copyText, studioDialog } from './ai-tasks.js';
+import { R } from '../core/state.js';
+import { setBack } from '../core/back.js';
+import { studioDialog } from './ai-tasks.js';
 import { lookup } from './lookup.js';
 import { printDialog } from './print-dialog.js';
 
@@ -88,7 +88,7 @@ function renderDoc() {
 
 async function onDocClick(e) {
   const g = e.target.closest('[data-go]');
-  if (g) return go(+g.dataset.go);
+  if (g) return R.go(+g.dataset.go);
   const j = e.target.closest('[data-jump]');
   if (j) return document.getElementById(j.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (e.target.closest('a[data-back]')) { setBack(L('回到总结', 'Back to the summary')); return; }

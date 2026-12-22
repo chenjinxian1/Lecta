@@ -53,7 +53,8 @@ library/
   _vocab.json                   单词本
   _vocab_log.json               背单词的每日记录 {"days": {"YYYY-MM-DD": {n 复习次数, new 新学, again 忘了}}}（打卡、热力图用）
   _quizzes/<题库ID>.json         题库
-  _progress/<题库ID>.json        做题记录
+  _progress/<题库ID>.json        做题记录 {"answers": {"题号": {a, tries, wrong, fix, at}}}；fix = 做错之后又做对了几次，满 2 次就离开错题本；大题多 text / hit / prev（见 §5）
+  _reading.json                 读到哪了 {"<课件ID>": {page 现在的位置（页码 / intro / summary）, max 到过的最远一页, at}}，各设备共用
   _trash/<毫秒>-<deck|paper|quiz>-<ID>/   回收站：meta.json + item/（课件、论文）或 quiz.json + progress.json；30 天后自动清除
   _backups/lecta-YYYY-MM-DD.zip  每天自动备份（讲解、标注、题库、进度、单词本、课程；不含课件图片和 words.json），保留最近 14 份
   _index.json  _recent.json     列表缓存、最近打开（程序自己维护，删掉也没关系）
@@ -128,6 +129,8 @@ python -m kejian save   notes <课件ID> --file 临时-讲解.json            # 
 # 出题：可以一次给几份课件；题目的 chapter / page 会自动对应到课件页，题库自动放进同一门课
 python -m kejian prompt quiz <课件ID> [<课件ID> …] --count 15 --focus "容易混淆的概念" --out 临时-提示词.md
 python -m kejian save   quiz <课件ID> [<课件ID> …] --file 临时-题库.json   # 可加 --course / --title
+# 期末考大题：prompt 加 --type essay（简答、论述、情景分析，带采分点和参考答案；--count 3 到 8 比较合适），save 不变
+python -m kejian prompt quiz <课件ID> --type essay --count 5 --out 临时-提示词.md
 
 # 导读和总结：读完整份课件（每页讲解）后写，显示在第 1 页之前和最后一页之后
 python -m kejian prompt guide <课件ID> --out 临时-提示词.md
@@ -169,7 +172,7 @@ zip 格式 `lecta-course` v1：`lecta-package.json`（格式、版本、课程�
 ### 4.4 批量操作接口
 
 - `POST /api/bulk {"action": "move"|"delete", "decks": [...], "quizzes": [...], "course": "<课程ID>"}` → `{done, failed: [{id, error}]}`
-- `POST /api/studio/quiz-batch {"decks": [...], "count": 10, "focus": ""}`：每份课件各出一套题（后台任务，需要 Claude Code 或 API Key）
+- `POST /api/studio/quiz-batch {"decks": [...], "count": 10, "focus": "", "type": "choice"|"essay"}`：每份课件各出一套题（后台任务，需要 Claude Code 或 API Key）
 - `POST /api/courses/<课程ID>/generate {"decks": [...]}`：只给选中的课件生成讲解
 - `POST /api/vocab/bulk {"action": "delete"|"move"|"reset", "words": [...], "course": ""}`
 
@@ -255,6 +258,33 @@ python -m kejian quiz 题库.json --course econ101             # 导入
 ```
 
 `"a|b"` 表示两种写法都算对（显示第一种）；`"*"` 表示从 `pool` 里任取一个，顺序不限、不能重复。大小写、空格、连字符、单复数不影响判分。全部填对才算对，学生也可以点“算对”。
+
+**大题**（简答、论述、情景分析）：不写 `opts` / `ans`，改写 `points`（采分点）。和选择题、填空题可以混在一套里：
+
+```json
+{"n": 3, "chapter": "1", "marks": 6, "kind": "explain",
+ "q": "A shop raises its prices and sells less.\n\nExplain this with the law of demand.", "q_zh": "……",
+ "points": [
+   {"t": "Law of demand", "zh": "需求定律", "page": 4, "marks": 2,
+    "en": "The law of demand says that quantity demanded falls when price rises.",
+    "why": "先写定义。注意是 quantity demanded，不是 demand。",
+    "keys": ["quantity demanded falls", "inverse relationship"]}],
+ "frame": ["先写定义", "再联系题里的商店", "最后写结论"],
+ "model": "The law of demand says that … [1] In this case, … [2]",
+ "pitfalls": ["把需求量的变化说成需求的变化"],
+ "exp_zh": "这题在考什么"}
+```
+
+| 字段 | 必需 | 说明 |
+|---|---|---|
+| `points` | ✓ | 1–12 个采分点，按答题顺序。`t` 是名字（必需），`zh` 中文名，`en` 考试时可以直接写的英文句子，`why` 中文讲解，`page` 这一点在课件第几页，`marks` 几分 |
+| `points[].keys` |  | 2–4 个短说法。学生的答案里出现其中一个，网页就先替学生勾上这一点，之后可以改 |
+| `marks` / `kind` |  | 整题几分；题型 `explain` `compare` `apply` `discuss` `process` `design` `calculate` `list` |
+| `frame` |  | 答题结构，学生要提示时最先给出 |
+| `model` |  | 参考答案，句子后面写 `[1]` 表示对应第 1 个采分点 |
+| `pitfalls` |  | 容易丢分的地方 |
+
+情景和要回答的问题之间空一行，网页会把最后一段（真正要答的那句）加粗。Lecta 不给大题判分：学生先写，再对照采分点、参考答案和课件原页，自己说“会了”或“还要再练”，要再练的进错题本。这两个答案存成 `ans` 的 0 和 1；写过的内容和勾选在 `_progress` 里是 `text` / `hit`，重做时上一次的挪到 `prev`。写到一半的用 `POST /api/quizzes/<题库ID>/draft {"n", "text", "hit"}` 存，不算做过。
 
 写题时请用 `python -m kejian export <课件ID>` 读课件原文，`page` 填真实页码；`--check` 会检查页码是否超出课件页数、`deck` 是否存在。
 

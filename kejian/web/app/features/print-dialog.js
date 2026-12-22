@@ -2,7 +2,7 @@
 import { api, toast } from '../core/api.js';
 import { L, pl } from '../core/i18n.js';
 import { $, $$, esc, icon, store } from '../core/util.js';
-import { byChapter } from '../views/home.js';
+import { byChapter } from './library-dialogs.js';
 
 const DEF = { paper: 'A4', orient: 'portrait', density: 'normal', color: true, intro: false };
 const COLS = { 'A4-portrait': 2, 'A4-landscape': 3, 'A3-portrait': 3, 'A3-landscape': 4 };
@@ -12,7 +12,7 @@ async function printDialog({ decks = [], course = '' } = {}) {
   let m;
   try { m = await api('manifest'); } catch (e) { return toast(e.message); }
   const groups = [...m.courses.map(c => ({ id: c.id, name: c.name, color: c.color, decks: c.decks })),
-    { id: '', name: L('未分类', 'Unsorted'), color: '#847e72', decks: m.unassigned.decks }]
+    { id: '', name: L('未分类', 'Unsorted'), color: 'var(--muted)', decks: m.unassigned.decks }]
     .map(g => ({ ...g, decks: g.decks.slice().sort(byChapter) })).filter(g => g.decks.length)
     .sort((a, b) => (b.id === course) - (a.id === course));
   const all = groups.flatMap(g => g.decks), can = new Set(all.filter(d => d.guide).map(d => d.id));

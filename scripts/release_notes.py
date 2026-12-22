@@ -69,6 +69,7 @@ def problems() -> list:
         want = f"{REPO}/compare/v{vs[i + 1]}...v{v}" if i + 1 < len(vs) else f"{REPO}/releases/tag/v{v}"
         if link.get(v) != want:
             out.append(f"{v}：文件末尾的链接应该是 {want}")
+    for v in notes:                             # 还没发布的那一节也要中英文对应
         en, _, zh = notes[v].partition("\n### 中文\n")
         a, b = _counts(en, "###"), _counts(zh, "####")
         if not a or not set(a) <= set(KINDS):

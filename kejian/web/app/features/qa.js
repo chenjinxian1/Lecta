@@ -3,15 +3,11 @@ import { api, ask, pollJob, srvMsg, toast } from '../core/api.js';
 import { L } from '../core/i18n.js';
 import { dropPending, pendingAsks, retryAsk } from '../core/offline.js';
 import { replay } from '../core/motion.js';
-import { $, $$, esc, icon, pad2, store } from '../core/util.js';
-import { copyText } from './ai-tasks.js';
+import { $, $$, copyText, esc, icon, pad2, store } from '../core/util.js';
 import { hidePop, placePop, pop } from './lookup.js';
 import { md } from '../components/text.js';
-import { pAddHighlight } from './paper-marks.js';
-import { copyExport } from '../views/home.js';
-import { P } from '../views/paper.js';
-import { R, fitText, go, renderNotes, updateStrip } from '../views/reader.js';
-import { renderVocab, updateCount } from '../views/reader-vocab.js';
+import { copyExport } from './library-dialogs.js';
+import { R, emit } from '../core/state.js';
 
 /* ---------- 追问 ---------- */
 // 问答按“对话”保存在 library/<id>/qa.json；只显示当前页的对话
@@ -165,7 +161,7 @@ function qaMergeDialog(t, i) {
       const r = await api(`qa/${QA.kind}/${encodeURIComponent(QA.id)}/merge`, { method: 'POST', json: { thread: t.id, turn: i, text: $('#mgText').value, target: $('#mgTo').value } });
       dlg.close();
       qaUpsert(r.thread);
-      R.notes[t.page] = r.note; if (R.cur === t.page) renderNotes(); else qaRefresh(); updateStrip();
+      R.notes[t.page] = r.note; if (R.cur === t.page) emit('notes'); else { qaRefresh(); emit('strip'); }
       toast(L('已并入讲解', 'Added to the notes'));
     } catch (e) { toast(e.message); }
   };
@@ -285,7 +281,7 @@ function showTab(t) {
   $$('.tabs [data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
   ['notes', 'marks', 'vocab'].forEach(k => { $('#' + k).hidden = k !== t; });
   replay($('#' + t), 'tab-in');
-  if (t === 'vocab') renderVocab();
+  if (t === 'vocab') emit('words');
   if (t === 'marks') renderMarks();
 }
 function setupTabs() {
@@ -306,13 +302,13 @@ async function saveMarks(n) {
     await api(`decks/${encodeURIComponent(id)}/marks/${n}`, empty ? { method: 'DELETE' } : { method: 'PUT', json: m });
   } catch (e) { toast(L('标注没保存上：', 'Annotation not saved: ') + e.message); }
   if (!R || R.id !== id) return;
-  updateStrip(); updateCount();
+  emit('strip'); emit('words');
 }
 function toggleStar() {
   const m = pageMarks(R.cur);
   m.star = !m.star;
   saveMarks(R.cur);
-  updateStrip();
+  emit('strip');
   if (m.star) replay($('#starBtn'), 'star-pop');
   if (R.tab === 'marks') renderMarks();
   toast(m.star ? L(`第 ${R.cur} 页已标为重点 ★`, `Page ${R.cur} marked as key ★`) : L('已取消重点', 'Key mark removed'));
@@ -353,12 +349,11 @@ function tlText(range) {
   }).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
 }
 function addHighlight(hl, color) {
-  if (P && hl.page) return pAddHighlight(hl, color);
   if (!R) return;
   pageMarks(R.cur).hl.push({ id: 'h' + Date.now().toString(36), text: hl.text, rects: hl.rects, color, note: '', at: Date.now() / 1000 });
   saveMarks(R.cur);
   getSelection()?.removeAllRanges();
-  hidePop(); renderHl(); updateStrip();
+  hidePop(); renderHl(); emit('strip');
   if (R.tab === 'marks') renderMarks();
   toast(L('已高亮，可以在“我的标注”里写批注', 'Highlighted. Add a comment under “My marks”.'), { label: L('去写', 'Open'), fn: () => showTab('marks') });
 }
@@ -399,7 +394,7 @@ function renderMarks() {
     }).join('')}</div>` : `<p class="muted small">${L('还没有标注。按 <kbd>S</kbd> 或点顶部 ☆ 可以把当前页标为重点。', 'No marks yet. Press <kbd>S</kbd> or the ☆ at the top to mark this page as key.')}</p>`}`;
 }
 function onMarksClick(e) {
-  const g = e.target.closest('[data-goto]'); if (g) return go(+g.dataset.goto);
+  const g = e.target.closest('[data-goto]'); if (g) return R.go(+g.dataset.goto);
   const rc = e.target.closest('[data-recolor]');
   if (rc) {
     const i = +rc.closest('[data-i]').dataset.i;
@@ -433,7 +428,7 @@ function setupSplit(key = 'split', def = .64) {
   $('#split').addEventListener('pointerdown', e => {
     const sp = e.currentTarget; sp.setPointerCapture(e.pointerId); sp.classList.add('drag');
     const move = ev => set(ev.clientX / innerWidth);
-    const up = ev => { sp.classList.remove('drag'); sp.removeEventListener('pointermove', move); store.set(key, ev.clientX / innerWidth); if (R) fitText(); };
+    const up = ev => { sp.classList.remove('drag'); sp.removeEventListener('pointermove', move); store.set(key, ev.clientX / innerWidth); if (R) R.fit(); };
     sp.addEventListener('pointermove', move); sp.addEventListener('pointerup', up, { once: true });
   });
 }

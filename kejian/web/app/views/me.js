@@ -1,11 +1,13 @@
 /* 手机上的“我的”：连接状态、离线下载、阅读设置 */
 import { api, ask, toast } from '../core/api.js';
-import { L, LANG, switchLang } from '../core/i18n.js';
-import { canOffline, downloading, download, forget, isIOS, isOffline, isUnpaired, linked, onOffline, saved, skipped, standalone, stopDownload, sync, syncedAt, unsent, versions, waiting, wants } from '../core/offline.js';
+import { L, LANG } from '../core/i18n.js';
+import { switchLang } from '../core/lang.js';
+import { canOffline, downloading, download, forget, isIOS, isOffline, isUnpaired, linked, onOffline, saved, skipped, standalone, stopDownload, sync, syncedAt, unsentEdits, versions, waiting, wants } from '../core/offline.js';
+import { setCleanup } from '../core/nav.js';
 import { APP, applyPrefs } from '../core/prefs.js';
-import { $, $$, esc, icon, store } from '../core/util.js';
+import { $, $$, esc, store } from '../core/util.js';
 import { downloadFailed, installGuide, mb, runAll, total } from '../features/phone-install.js';
-import { pageBar, setCleanup, wireBar } from '../router.js';
+import { pageBar, wireBar } from '../shell.js';
 
 function when(t) {
   if (!t) return L('还没有同步过', 'Not synced yet');
@@ -16,21 +18,21 @@ function when(t) {
 async function showMe() {
   document.body.classList.remove('reading');
   document.title = L('我的', 'Me') + ' · ' + APP();
-  $('#app').innerHTML = pageBar('me') + `<main class="lib me" id="me"></main>`;
+  $('#app').innerHTML = pageBar('me') + `<main class="lib me" id="me"><h1>${L('我的', 'Me')}</h1><div class="skel h"></div></main>`;
   wireBar();
-  let m = { courses: [], unassigned: { decks: [], quizzes: [] } }, papers = [];
-  try { [m, papers] = await Promise.all([api('manifest'), api('papers').then(r => r.papers || []).catch(() => [])]); } catch {}
+  let m = { courses: [], unassigned: { decks: [], quizzes: [] } }, papers = [], ver = '';
+  try { [m, papers, ver] = await Promise.all([api('manifest'), api('papers').then(r => r.papers || []).catch(() => []), api('settings').then(r => r.version || '').catch(() => '')]); } catch {}
   const item = (kind, course) => d => ({ kind, id: d.id, title: d.title, course });
   const groups = m.courses.map(c => ({ key: c.id, name: c.name, color: c.color, n: c.decks.length, items: [...c.decks.filter(d => !d.example).map(item('deck', c.id)), ...c.quizzes.map(item('quiz', c.id))] })).filter(g => g.items.length);
   const un = m.unassigned; const loose = [...un.decks.filter(d => !d.example).map(item('deck', '-')), ...un.quizzes.map(item('quiz', '-'))];
-  if (loose.length) groups.push({ key: '-', name: L('未分类', 'Unsorted'), color: '#847e72', n: un.decks.length, items: loose });
+  if (loose.length) groups.push({ key: '-', name: L('未分类', 'Unsorted'), color: 'var(--muted)', n: un.decks.length, items: loose });
   if (papers.length) groups.push({ key: 'papers', name: L('论文', 'Papers'), color: '#7a3b69', paper: true, n: papers.length, items: papers.map(item('paper', 'papers')) });
   const everything = groups.flatMap(g => g.items);
   const paint = () => {
     const el = $('#me'); if (!el) return;
-    const s = saved(), DL = downloading(), off = isOffline(), n = unsent().length, can = canOffline(), v = versions(), more = waiting();
+    const s = saved(), DL = downloading(), off = isOffline(), n = unsentEdits().length, can = canOffline(), v = versions(), more = waiting();
     const bytes = Object.values(s).reduce((a, x) => a + (x.bytes || 0), 0), left = everything.filter(x => !s[x.id]);
-    const seg = (k, v, opts) => `<div class="seg" data-set="${k}">${opts.map(([x, t]) => `<button data-v="${x}" class="${String(v) === String(x) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    const seg = (k, v, opts) => `<div class="seg" data-set="${k}">${opts.map(([x, t]) => `<button data-v="${x}" class="${String(v) === String(x) ? 'on' : ''}" aria-pressed="${String(v) === String(x)}">${t}</button>`).join('')}</div>`;
     const pct = DL ? Math.min(99, Math.round((DL.done + DL.part) / DL.total * 100)) : 0;
     const guide = isIOS() && !standalone();
     el.innerHTML = `<h1>${L('我的', 'Me')}</h1>
@@ -57,7 +59,7 @@ async function showMe() {
       <ul class="me-set"><li><span>${L('讲解字号', 'Text size')}</span>${seg('noteSize', store.get('noteSize', 1), [[.9, L('小', 'S')], [1, L('中', 'M')], [1.12, L('大', 'L')], [1.25, L('特大', 'XL')]])}</li>
         <li><span>${L('外观', 'Theme')}</span>${seg('theme', store.get('theme', 'auto'), [['auto', L('跟随系统', 'Auto')], ['light', L('浅色', 'Light')], ['dark', L('深色', 'Dark')]])}</li>
         <li><span>${L('语言', 'Language')}</span><button class="btn sm" id="meLang">${LANG === 'zh' ? 'English' : '中文'}</button></li></ul>
-      <p class="me-foot">${L('导入课件、AI 设置和备份在电脑上操作。', 'Import slides, AI settings and backups are on the computer.')}</p>`;
+      <p class="me-foot">${L('导入课件、AI 设置和备份在电脑上操作。', 'Import slides, AI settings and backups are on the computer.')}${ver ? `<br>Lecta ${esc(ver)}` : ''}</p>`;
     $$('[data-set] button', el).forEach(b => b.onclick = () => { const k = b.parentElement.dataset.set, v = b.dataset.v; store.set(k, k === 'noteSize' ? +v : v); applyPrefs(); paint(); });
     $('#meLang').onclick = () => switchLang();
     const on = (q, f) => { const b = $(q, el); if (b) b.onclick = f; };

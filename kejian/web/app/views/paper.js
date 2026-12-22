@@ -1,44 +1,52 @@
 /* 论文阅读器：左边原文（一节一节读，或整页），右边这一节的讲解。讲解面板见 features/paper-study.js */
 import { api } from '../core/api.js';
-import { L, langBtnHTML, switchLang } from '../core/i18n.js';
+import { L, langBtnHTML } from '../core/i18n.js';
+import { switchLang } from '../core/lang.js';
 import { APP, brandHTML, toggleTheme } from '../core/prefs.js';
+import { replay } from '../core/motion.js';
 import { setupAutoSpeak } from '../core/speech.js';
 import { $, $$, esc, icon, pad3, store } from '../core/util.js';
 import { hidePop } from '../features/lookup.js';
 import { zoomFig } from '../features/fig-zoom.js';
-import { figById, goFig, onBriefClick, pShowTab } from '../features/paper-brief.js';
-import { onPMarksChange, onPMarksClick, onPMarksInput, onPageClick, pFlushNote, pRenderMarks, setPinMode, updatePCount } from '../features/paper-marks.js';
-import { flowEl, flowFind, flowHTML, flowMarks, wordsOf } from '../features/paper-flow.js';
+import { onBriefClick, renderBrief, renderFigs } from '../features/paper-brief.js';
+import { figById, goFig } from '../features/paper-figs.js';
+import { onPMarksChange, onPMarksClick, onPMarksInput, onPageClick, pFlushNote, pRenderMarks, renderPMarks, setPinMode, updatePCount } from '../features/paper-marks.js';
+import { flowEl, flowFind, flowHTML, flowMarks } from '../features/paper-flow.js';
 import { onStudyChange, onStudyClick, paintRail, renderAsk, renderStudy, secLabel, setupAsk, studySync, watchSections } from '../features/paper-study.js';
 import { sheet, sizeItem, themeItem } from '../features/phone-ui.js';
 import { setupSplit } from '../features/qa.js';
 import { loadVocab } from '../features/vocab-data.js';
-import { setCleanup } from '../router.js';
-import { openSettings } from './settings.js';
+import { arrive, replaceHash, setCleanup } from '../core/nav.js';
+import { openSettings } from '../features/ai-settings.js';
+import { P, setP } from '../core/state.js';
+import { flushReading, loadReading, posOf, track } from '../features/reading-log.js';
+import { paperDialog } from './papers.js';
 
-let P = null;  // 当前论文
 const ZOOM = [.8, .9, 1, 1.12, 1.26, 1.42];      // 原文字号：相对默认值
 
 async function openPaper(id, page) {
+  const here = arrive();
   document.body.classList.add('reading');
   const app = $('#app');
   app.innerHTML = `<header class="bar">${brandHTML()}<div class="crumb"><span class="muted">/</span><b>…</b></div></header>`;
   const pid = encodeURIComponent(id);
-  let paper, marks = {}, lib = { folders: [] }, sec = { sections: [], explain: {} }, qa = { threads: [] };
+  let paper, marks = {}, lib = { folders: [] }, sec = { sections: [], explain: {} }, qa = { threads: [] }, read = {};
   try {
-    [paper, marks, lib, sec, qa] = await Promise.all([api('papers/' + pid), api(`decks/${pid}/marks`).catch(() => ({})),
+    [paper, marks, lib, sec, qa, read] = await Promise.all([api('papers/' + pid), api(`decks/${pid}/marks`).catch(() => ({})),
       api('papers').catch(() => ({ folders: [] })), api(`papers/${pid}/sections`).catch(() => ({ sections: [], explain: {} })),
-      api(`qa/paper/${pid}`).catch(() => ({ threads: [] })), loadVocab().catch(() => [])]);
-  } catch (e) { app.innerHTML += `<main class="lib"><p>${esc(e.message)}</p><a class="btn" href="#/papers">${L('返回论文库', 'Back to papers')}</a></main>`; return; }
+      api(`qa/paper/${pid}`).catch(() => ({ threads: [] })), loadReading(), loadVocab().catch(() => [])]);
+  } catch (e) { if (here()) app.innerHTML += `<main class="lib"><p>${esc(e.message)}</p><a class="btn" href="#/papers">${L('返回论文库', 'Back to papers')}</a></main>`; return; }
   const words = await fetch(paper.base + 'words.json').then(r => r.json()).catch(() => []);
+  if (!here()) return;
   const N = paper.pages.length;
-  const cur = Math.min(Math.max(1, page || store.get('page.' + id, 1)), N);
-  P = { id, paper, words, N, cur, marks: marks || {}, folders: lib.folders || [],
+  const cur = Math.min(Math.max(1, page || +posOf(id, read[id])?.page || 1), N);
+  setP({ id, paper, words, N, cur, marks: marks || {}, folders: lib.folders || [],
         brief: paper.brief_data || {}, figs: paper.figs_list || [], tab: store.get('paper.tab2', 'study'), built: new Set(), pinMode: false,
         settings: null, job: null, noteTimer: null,
         secs: sec.sections || [], explain: sec.explain || {}, secJob: null, threads: qa.threads || [], open: {}, read: new Set(store.get('pread.' + id, [])),
         mode: sec.sections?.length ? store.get('paper.mode', 'sec') : 'page', zoom: store.get('paper.zoom', 2),
-        ask: { draft: '', quote: '', on: '', thread: '', busy: null, pending: null } };
+        ask: { draft: '', quote: '', on: '', thread: '', busy: null, pending: null },
+        curSec, secAt, goSec, pGo, pReveal, pPages, paintBlocks, showSide, showParas, stripBox, showTab: pShowTab, edit: after => paperDialog(P.paper, after) });      // 给批注、解读、讲解面板用
   const last = store.get('psec.' + id, ''), keep = P.secs.find(s => s.id === last);
   P.sec = keep && (!page || keep.strips.some(s => s.page === page)) ? last : (page ? secAt(page) : P.secs[0]?.id) || '';
   api('settings').then(s => { if (P?.id === id) { P.settings = s; renderAsk(); if (P.tab === 'study') renderStudy(); } }).catch(() => {});
@@ -149,7 +157,7 @@ async function openPaper(id, page) {
     if (P.mode === 'sec' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); stepSec(e.key === 'ArrowRight' ? 1 : -1); }
   };
   document.addEventListener('keydown', onKey);
-  setCleanup(() => { pFlushNote(); P?.io.disconnect(); ro.disconnect(); document.removeEventListener('keydown', onKey); P?.stopPoll?.(); P?.stopSecPoll?.(); P = null; });
+  setCleanup(() => { pFlushNote(); flushReading(); P?.io.disconnect(); ro.disconnect(); document.removeEventListener('keydown', onKey); P?.stopPoll?.(); P?.stopSecPoll?.(); setP(null); });
   showSide('src');
   renderSource();
   pShowTab(P.tab);
@@ -159,6 +167,20 @@ async function openPaper(id, page) {
 }
 
 /* ================================================================ 左边：原文 */
+// 右边的标签页：讲解 / 概览 / 批注 / 图表
+/* ---------- AI 解读面板 ---------- */
+function pShowTab(t) {
+  if (!$(`.tabs [data-tab="${t}"]`)) t = 'study';
+  P.tab = t; store.set('paper.tab2', t);
+  $$('.tabs [data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
+  ['study', 'brief', 'pmarks', 'figs'].forEach(k => { $('#' + k).hidden = k !== t; });
+  replay($('#' + t), 'tab-in');
+  if (t === 'study') renderStudy();
+  if (t === 'brief') renderBrief();
+  if (t === 'pmarks') renderPMarks();
+  if (t === 'figs') renderFigs();
+  renderAsk();
+}
 const curSec = () => P.secs.find(s => s.id === P.sec);
 // 页面上某处属于哪一节（和服务器 paper_split.section_at 一样）
 function secAt(page, y) {
@@ -335,9 +357,9 @@ function pTrack() {
   if (cur === P.cur && $('#pageNo').textContent) return;
   P.cur = cur; if (P.mode === 'page') paintBar();
   $('#pageNo').textContent = L(`第 ${cur} / ${P.N} 页`, `p. ${cur} / ${P.N}`);
-  store.set('page.' + P.id, cur);
+  track(P.id, cur, P.N);
   const h = `#/paper/${encodeURIComponent(P.id)}/${cur}`;
-  if (location.hash !== h) history.replaceState(null, '', h);
+  replaceHash(h);
 }
 // 正在读的段落 → 右边对应的那一块
 function syncBlock(page, y, i) {
@@ -387,4 +409,5 @@ function pFit(pg) {
 // 分段模式下这一条原文的范围（页面坐标）；整页模式没有
 const stripBox = pg => P.mode === 'sec' ? P.rs?.[+pg.dataset.i]?.rect : null;
 
-export { P, openPaper, stripBox, pPage, pPages, pGo, pReveal, pTrack, pBuild, pFit, curSec, secAt, goSec, setMode, showParas, paintBlocks, showSide };
+
+export { openPaper };

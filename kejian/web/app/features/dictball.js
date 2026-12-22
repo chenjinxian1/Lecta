@@ -16,7 +16,7 @@ function mount() {
   root.className = 'dball';
   root.dataset.lang = LANG;
   root.innerHTML = `
-    <button class="dball-btn" type="button" title="${L('查词典（/）', 'Dictionary (/)')}" aria-label="${L('查词典', 'Dictionary')}" aria-expanded="false">${icon('search')}</button>
+    <button class="dball-btn" type="button" title="${L('查词典（/）', 'Dictionary (/)')}" aria-label="${L('查词典', 'Dictionary')}" aria-expanded="false">${icon('dict')}</button>
     <div class="dball-panel" role="dialog" aria-label="${L('词典', 'Dictionary')}" hidden>
       <form class="dball-q"><input type="search" enterkeyhint="search" autocomplete="off" spellcheck="false"
         placeholder="${L('输入单词或句子，回车查询', 'Type a word or sentence, then Enter')}"></form>

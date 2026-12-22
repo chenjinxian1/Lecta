@@ -1,8 +1,12 @@
 /* 课件阅读器：幻灯片、缩略图、讲解、标注 */
 import { quizLine } from '../components/quiz-text.js';
 import { api, ask, pollJob, toast } from '../core/api.js';
-import { L, LANG, hasCJK, langBtnHTML, pl, switchLang } from '../core/i18n.js';
+import { L, LANG, hasCJK, langBtnHTML, pl } from '../core/i18n.js';
+import { switchLang } from '../core/lang.js';
+import { backChip, setBack } from '../core/back.js';
+import { arrive, replaceHash, setCleanup } from '../core/nav.js';
 import { APP, brandHTML, toggleTheme } from '../core/prefs.js';
+import { R, on, setR } from '../core/state.js';
 import { replay } from '../core/motion.js';
 import { setupAutoSpeak } from '../core/speech.js';
 import { $, $$, esc, icon, pad2, pad3, store } from '../core/util.js';
@@ -13,34 +17,35 @@ import { phoneDialog } from '../features/phone-connect.js';
 import { commonItems, isPhone, pagesSheet, setupSlim, setupZoom, sheet } from '../features/phone-ui.js';
 import { flushNote, onMarksChange, onMarksClick, onMarksInput, qaLoad, qaSection, renderHl, renderMarks, setupSplit, setupTabs, showTab, toggleStar } from '../features/qa.js';
 import { loadVocab, shortTitle } from '../features/vocab-data.js';
-import { cleanup, setCleanup } from '../router.js';
-import { getCourses, pushRecent } from './home.js';
-import { backChip, setBack } from './quiz.js';
+import { getCourses } from '../features/library-dialogs.js';
+import { flushReading, loadReading, posOf, track } from '../features/reading-log.js';
 import { deckWords, renderVocab, updateCount } from './reader-vocab.js';
-import { openSettings } from './settings.js';
+import { openSettings } from '../features/ai-settings.js';
 
 /* ================================================================ 阅读器 */
-let R = null; // 当前阅读状态
 
 async function openReader(id, page) {
+  const here = arrive();
   document.body.classList.add('reading');
   const app = $('#app');
   app.innerHTML = `<header class="bar">${brandHTML()}<div class="crumb"><span class="muted">/</span><b>…</b></div></header>`;
-  let deck, marks = {}, courses = [];
+  let deck, marks = {}, courses = [], read = {};
   try {
-    [deck, marks, courses] = await Promise.all([api('decks/' + encodeURIComponent(id)), api(`decks/${encodeURIComponent(id)}/marks`).catch(() => ({})),
-      getCourses().catch(() => []), loadVocab().catch(() => [])]);
-  } catch (e) { app.innerHTML += `<main class="lib"><p>${esc(e.message)}</p><a class="btn" href="#/">${L('返回课程', 'Back to courses')}</a></main>`; return; }
+    [deck, marks, courses, read] = await Promise.all([api('decks/' + encodeURIComponent(id)), api(`decks/${encodeURIComponent(id)}/marks`).catch(() => ({})),
+      getCourses().catch(() => []), loadReading(), loadVocab().catch(() => [])]);
+  } catch (e) { if (here()) app.innerHTML += `<main class="lib"><p>${esc(e.message)}</p><a class="btn" href="#/">${L('返回课程', 'Back to courses')}</a></main>`; return; }
+  if (!here()) return;
   if (deck.type === 'paper') { location.replace(`#/paper/${encodeURIComponent(id)}${page ? '/' + page : ''}`); return; }
-  pushRecent(id);
   const words = await fetch(deck.base + 'words.json').then(r => r.json()).catch(() => []);
+  if (!here()) return;
   const N = deck.pages.length;
   const course = courses.find(c => c.id === deck.course);
-  const saved = store.get('page.' + id, null), want = page || saved || 0;
+  const want = page || posOf(id, read[id])?.page || 0;
   const startDoc = typeof want === 'string' ? want : (!want && deck.guide?.intro ? 'intro' : null);   // 第一次打开、有导读：先看导读
-  R = { id, deck, words, N, cur: Math.min(Math.max(1, typeof want === 'number' ? want : 1), N), notes: deck.notes || {}, marks: marks || {},
+  setR({ id, deck, words, N, cur: Math.min(Math.max(1, typeof want === 'number' ? want : 1), N), notes: deck.notes || {}, marks: marks || {},
         editing: false, busy: new Set(), job: null, stopPoll: null, settings: null, tab: store.get('reader.tab', 'notes'), noteTimer: null,
-        guide: deck.guide || {}, doc: null, next: null, guideJob: null, stopGuide: null };
+        guide: deck.guide || {}, doc: null, next: null, guideJob: null, stopGuide: null,
+        go, fit: fitText, refresh: refreshInDeck });
   if (deck.example && R.tab === 'marks') R.tab = 'notes';
   qaLoad('deck', id);
   loadPageQs(id);
@@ -138,7 +143,7 @@ async function openReader(id, page) {
     else if (e.key.toLowerCase() === 's' && !R.deck.example && !R.doc) toggleStar();
   };
   document.addEventListener('keydown', onKey);
-  setCleanup(() => { flushNote(); ro.disconnect(); document.removeEventListener('keydown', onKey); zoom.destroy(); R?.stopPoll?.(); R?.stopGuide?.(); R = null; });
+  setCleanup(() => { flushNote(); flushReading(); ro.disconnect(); document.removeEventListener('keydown', onKey); zoom.destroy(); R?.stopPoll?.(); R?.stopGuide?.(); setR(null); });
 
   if (startDoc) showDoc(startDoc, true); else go(R.cur, true);
   showTab(R.tab);
@@ -146,6 +151,11 @@ async function openReader(id, page) {
   document.fonts?.ready.then(() => fitText());
   if (deck.jobs?.length) watchJob(deck.jobs[0]);
 }
+
+// 别处改了讲解、标注或单词本：把相应的部分重画（见 core/state.js）
+on('notes', () => { if (!R) return; if (!R.editing) renderNotes(); updateStrip(); });
+on('strip', () => updateStrip());
+on('words', () => { if (!R) return; updateCount(); if (R.tab === 'vocab') renderVocab(); });
 
 function go(n, first) {
   if (!R) return;
@@ -177,9 +187,9 @@ function go(n, first) {
   }
   updateStrip();
   if (changed) $(`#strip [data-n="${n}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: first ? 'auto' : 'smooth' });
-  store.set('page.' + R.id, n);
+  track(R.id, n, R.N);
   const h = `#/deck/${encodeURIComponent(R.id)}/${n}`;
-  if (location.hash !== h) history.replaceState(null, '', h);
+  replaceHash(h);
   hidePop();
   if (n < R.N) new Image().src = `${deck.base}pages/${pad3(n + 1)}.jpg`;
 }
@@ -211,9 +221,9 @@ function showDoc(kind, first) {
   $('#mNum').textContent = kind === 'intro' ? L('导读', 'Overview') : L('总结', 'Summary');
   updateStrip();
   $(`#strip [data-doc="${kind}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: first ? 'auto' : 'smooth' });
-  store.set('page.' + R.id, kind);
+  track(R.id, kind, R.N);
   const h = `#/deck/${encodeURIComponent(R.id)}/${kind}`;
-  if (location.hash !== h) history.replaceState(null, '', h);
+  replaceHash(h);
   hidePop();
   if (matchMedia('(max-width: 900px)').matches) window.scrollTo({ top: 0 });
 }
@@ -405,7 +415,7 @@ function pageQsHTML() {
     <ul>${list.map(x => {
       const t = quizLine((LANG === 'zh' && x.q_zh) || x.q);
       return `<li><a class="pq ${x.state}" href="#/quiz/${encodeURIComponent(x.quiz)}/${x.n}" data-qjump title="${esc(x.title)} · Q${x.n} · ${st[x.state][0]}">
-        <span class="pq-st">${st[x.state][1]}</span><b>Q${x.n}</b><span class="pq-t">${esc(t)}</span>${multi ? `<small>${esc(shortTitle(x.title))}</small>` : ''}${x.ever_wrong && x.state !== 'wrong' ? `<em>${L('曾错', 'missed before')}</em>` : ''}</a></li>`;
+        <span class="pq-st">${st[x.state][1]}</span><b>Q${x.n}</b><span class="pq-t">${esc(t)}</span>${multi ? `<small>${esc(shortTitle(x.title))}</small>` : ''}${x.essay ? `<small>${L('大题', 'Essay')}</small>` : ''}${x.ever_wrong && x.state !== 'wrong' ? `<em>${L('曾错', 'missed before')}</em>` : ''}</a></li>`;
     }).join('')}</ul></section>`;
 }
 
@@ -536,4 +546,5 @@ function renderJobBar() {
   }
 }
 
-export { R, openReader, go, step, showDoc, updateStrip, buildTextLayer, refreshInDeck, markKnown, fitText, renderNotes, loadPageQs, pageQsHTML, onNotesClick, saveNote, noteToText, textToNote, isWeb, generate, watchJob, renderJobBar };
+
+export { openReader };

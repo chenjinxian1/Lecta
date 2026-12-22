@@ -3,7 +3,6 @@ import { L } from '../core/i18n.js';
 import { canOffline, isOffline, linked, onOffline } from '../core/offline.js';
 import { toggleTheme } from '../core/prefs.js';
 import { $, $$, esc, icon, store } from '../core/util.js';
-import { VSTAT } from './vocab-data.js';
 
 const MQ = matchMedia('(max-width: 640px), (max-height: 500px) and (pointer: coarse)');
 const isPhone = () => MQ.matches;
@@ -13,11 +12,6 @@ let onFlip = () => {};
 MQ.addEventListener('change', () => { paintMode(); onFlip(); });
 const setFlip = fn => { onFlip = fn; };      // 旋转 / 改窗口大小，跨过手机和电脑界面时重画
 
-function tabbarHTML(active) {
-  const due = VSTAT?.due || 0;
-  const a = (k, href, ic, label, extra = '') => `<a href="${href}" class="${active === k ? 'on' : ''}" ${active === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span>${extra}</a>`;
-  return `<nav class="tabbar" aria-label="${L('主导航', 'Main')}">${a('home', '#/', 'book', L('课程', 'Courses'))}${a('quizzes', '#/quizzes', 'check', L('题库', 'Quizzes'))}${a('vocab', '#/vocab', 'cards', L('单词', 'Words'), due ? `<em>${due > 99 ? '99+' : due}</em>` : '')}${a('papers', '#/papers', 'paper', L('论文', 'Papers'))}${a('me', '#/me', 'gear', L('我的', 'Me'))}</nav>`;
-}
 
 /* 提示条：只有“必须连着电脑”的 http 地址才需要说连不上。装到手机上的不打扰，同步情况在“我的”里 */
 function paintNet() {
@@ -98,4 +92,4 @@ function setupSlim(reader, pane) {
   }, { passive: true });
 }
 
-export { commonItems, isPhone, pagesSheet, paintNet, setFlip, setupSlim, setupZoom, sheet, sizeItem, tabbarHTML, themeItem };
+export { commonItems, isPhone, pagesSheet, paintNet, setFlip, setupSlim, setupZoom, sheet, sizeItem, themeItem };

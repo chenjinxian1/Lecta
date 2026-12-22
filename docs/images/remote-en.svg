@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 590" width="960" height="590" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif"><title>Lecta on all your devices through your own private network</title>
-<rect x="0" y="0" width="960" height="590" rx="18" fill="#fbf8f2" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="960" height="590" rx="18" fill="#f0f3f1" stroke="none" stroke-width="1"/>
 <rect x="26" y="34" width="908" height="448" rx="26" fill="#eaf2f2" stroke="#0e5d6f" stroke-width="2" stroke-dasharray="9 7"/>
 <rect x="305.0" y="18" width="350" height="32" rx="16" fill="#0e5d6f" stroke="none" stroke-width="1"/>
 <text x="480" y="39.5" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">Your private network · Tailscale, encrypted</text>
 <text x="480" y="88" font-size="20" font-weight="700" fill="#24323a" text-anchor="middle">Your computer</text>
-<text x="480" y="109" font-size="13.5" font-weight="400" fill="#756f64" text-anchor="middle">runs Lecta and keeps the library</text>
+<text x="480" y="109" font-size="13.5" font-weight="400" fill="#5c6866" text-anchor="middle">runs Lecta and keeps the library</text>
 <rect x="360" y="126" width="240" height="154" rx="10" fill="#ffffff" stroke="#24323a" stroke-width="4"/>
 <rect x="373" y="139" width="124.11999999999999" height="128" rx="4" fill="#ffffff" stroke="#c9dbde" stroke-width="1"/>
 <rect x="503.12" y="139" width="83.88000000000001" height="128" rx="4" fill="#fff8e1" stroke="#ecdcae" stroke-width="1"/>
@@ -29,24 +29,24 @@
 <rect x="340" y="336" width="280" height="122" rx="14" fill="#ffffff" stroke="#0e5d6f" stroke-width="2"/>
 <g transform="translate(358 352) scale(0.75)"><rect width="32" height="32" rx="8" fill="#0e5d6f"/><path d="M9 9h9a5 5 0 0 1 5 5v9H14a5 5 0 0 1-5-5z" fill="#f3d27a"/></g>
 <text x="392" y="369" font-size="16" font-weight="700" fill="#0e5d6f" text-anchor="start">One library, on your disk</text>
-<rect x="358" y="388" width="76" height="24" rx="12" fill="#f4efe4" stroke="none" stroke-width="1"/>
+<rect x="358" y="388" width="76" height="24" rx="12" fill="#eaf0ee" stroke="none" stroke-width="1"/>
 <text x="396" y="404.5" font-size="12.5" font-weight="400" fill="#24323a" text-anchor="middle">slides</text>
-<rect x="442" y="388" width="76" height="24" rx="12" fill="#f4efe4" stroke="none" stroke-width="1"/>
+<rect x="442" y="388" width="76" height="24" rx="12" fill="#eaf0ee" stroke="none" stroke-width="1"/>
 <text x="480" y="404.5" font-size="12.5" font-weight="400" fill="#24323a" text-anchor="middle">notes</text>
-<rect x="526" y="388" width="76" height="24" rx="12" fill="#f4efe4" stroke="none" stroke-width="1"/>
+<rect x="526" y="388" width="76" height="24" rx="12" fill="#eaf0ee" stroke="none" stroke-width="1"/>
 <text x="564" y="404.5" font-size="12.5" font-weight="400" fill="#24323a" text-anchor="middle">quizzes</text>
-<rect x="358" y="420" width="76" height="24" rx="12" fill="#f4efe4" stroke="none" stroke-width="1"/>
+<rect x="358" y="420" width="76" height="24" rx="12" fill="#eaf0ee" stroke="none" stroke-width="1"/>
 <text x="396" y="436.5" font-size="12.5" font-weight="400" fill="#24323a" text-anchor="middle">words</text>
-<rect x="442" y="420" width="76" height="24" rx="12" fill="#f4efe4" stroke="none" stroke-width="1"/>
+<rect x="442" y="420" width="76" height="24" rx="12" fill="#eaf0ee" stroke="none" stroke-width="1"/>
 <text x="480" y="436.5" font-size="12.5" font-weight="400" fill="#24323a" text-anchor="middle">marks</text>
-<rect x="526" y="420" width="76" height="24" rx="12" fill="#f4efe4" stroke="none" stroke-width="1"/>
+<rect x="526" y="420" width="76" height="24" rx="12" fill="#eaf0ee" stroke="none" stroke-width="1"/>
 <text x="564" y="436.5" font-size="12.5" font-weight="400" fill="#24323a" text-anchor="middle">papers</text>
 <text x="150" y="130" font-size="18" font-weight="700" fill="#24323a" text-anchor="middle">Your other computer</text>
-<text x="150" y="150" font-size="13" font-weight="400" fill="#756f64" text-anchor="middle">just Tailscale and a browser</text>
+<text x="150" y="150" font-size="13" font-weight="400" fill="#5c6866" text-anchor="middle">just Tailscale and a browser</text>
 <rect x="66" y="166" width="168" height="108" rx="8" fill="#ffffff" stroke="#24323a" stroke-width="3.5"/>
-<rect x="76" y="175" width="148" height="13" rx="6.5" fill="#eeeae0" stroke="none" stroke-width="1"/>
+<rect x="76" y="175" width="148" height="13" rx="6.5" fill="#e4eae7" stroke="none" stroke-width="1"/>
 <circle cx="84" cy="181.5" r="2.6" fill="#0e5d6f"/>
-<rect x="91" y="179.5" width="70" height="4" rx="2" fill="#b9b3a6" stroke="none" stroke-width="1"/>
+<rect x="91" y="179.5" width="70" height="4" rx="2" fill="#a7b3af" stroke="none" stroke-width="1"/>
 <rect x="76" y="194" width="85.83999999999999" height="71" rx="4" fill="#ffffff" stroke="#c9dbde" stroke-width="1"/>
 <rect x="167.83999999999997" y="194" width="56.16000000000001" height="71" rx="4" fill="#fff8e1" stroke="#ecdcae" stroke-width="1"/>
 <rect x="85" y="204" width="42.919999999999995" height="7" rx="3.5" fill="#0e5d6f" stroke="none" stroke-width="1"/>
@@ -59,9 +59,9 @@
 <rect x="175.83999999999997" y="238" width="26.107200000000002" height="5" rx="2.5" fill="#d8bf7c" stroke="none" stroke-width="1"/>
 <path d="M48 278 H252 L243 290 H57 Z" fill="#24323a"/>
 <text x="150" y="322" font-size="13.5" font-weight="600" fill="#24323a" text-anchor="middle">Always the same library</text>
-<text x="150" y="342" font-size="13" font-weight="400" fill="#756f64" text-anchor="middle">what you change here is saved there</text>
+<text x="150" y="342" font-size="13" font-weight="400" fill="#5c6866" text-anchor="middle">what you change here is saved there</text>
 <text x="808" y="92" font-size="18" font-weight="700" fill="#24323a" text-anchor="middle">Your phone</text>
-<text x="808" y="112" font-size="13" font-weight="400" fill="#756f64" text-anchor="middle">an app on the Home Screen</text>
+<text x="808" y="112" font-size="13" font-weight="400" fill="#5c6866" text-anchor="middle">an app on the Home Screen</text>
 <rect x="752" y="128" width="112" height="208" rx="19" fill="#ffffff" stroke="#24323a" stroke-width="4"/>
 <rect x="791" y="136" width="34" height="7" rx="3.5" fill="#24323a" stroke="none" stroke-width="1"/>
 <rect x="763" y="152" width="90" height="54" rx="4" fill="#eef4f5" stroke="#c9dbde" stroke-width="1"/>
@@ -70,33 +70,33 @@
 <rect x="763" y="228" width="90" height="26" rx="4" fill="#fff1c9" stroke="none" stroke-width="1"/>
 <rect x="770" y="234" width="72" height="4" rx="2.0" fill="#d8bf7c" stroke="none" stroke-width="1"/>
 <rect x="770" y="243" width="50" height="4" rx="2.0" fill="#d8bf7c" stroke="none" stroke-width="1"/>
-<rect x="763" y="263" width="88" height="4" rx="2.0" fill="#c4bdae" stroke="none" stroke-width="1"/>
-<rect x="763" y="273" width="74" height="4" rx="2.0" fill="#c4bdae" stroke="none" stroke-width="1"/>
-<rect x="763" y="283" width="82" height="4" rx="2.0" fill="#c4bdae" stroke="none" stroke-width="1"/>
-<path d="M756 299 H860" stroke="#d8d1c2"/>
+<rect x="763" y="263" width="88" height="4" rx="2.0" fill="#b9c4c0" stroke="none" stroke-width="1"/>
+<rect x="763" y="273" width="74" height="4" rx="2.0" fill="#b9c4c0" stroke="none" stroke-width="1"/>
+<rect x="763" y="283" width="82" height="4" rx="2.0" fill="#b9c4c0" stroke="none" stroke-width="1"/>
+<path d="M756 299 H860" stroke="#d9dfdc"/>
 <circle cx="771.0" cy="313" r="4.5" fill="#0e5d6f"/>
-<circle cx="789.5" cy="313" r="4.5" fill="#cfc8b9"/>
-<circle cx="808.0" cy="313" r="4.5" fill="#cfc8b9"/>
-<circle cx="826.5" cy="313" r="4.5" fill="#cfc8b9"/>
-<circle cx="845.0" cy="313" r="4.5" fill="#cfc8b9"/>
+<circle cx="789.5" cy="313" r="4.5" fill="#cbd3d0"/>
+<circle cx="808.0" cy="313" r="4.5" fill="#cbd3d0"/>
+<circle cx="826.5" cy="313" r="4.5" fill="#cbd3d0"/>
+<circle cx="845.0" cy="313" r="4.5" fill="#cbd3d0"/>
 <rect x="726" y="352" width="164" height="30" rx="15" fill="#f3d27a" stroke="none" stroke-width="1"/>
 <path d="M744 367 l4.5 4.5 l8 -9" fill="none" stroke="#24323a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="816" y="372" font-size="13.5" font-weight="700" fill="#24323a" text-anchor="middle">Works offline</text>
-<text x="808" y="404" font-size="13" font-weight="400" fill="#756f64" text-anchor="middle">keeps its own copy and syncs</text>
-<text x="808" y="422" font-size="13" font-weight="400" fill="#756f64" text-anchor="middle">when it reaches the computer</text>
+<text x="808" y="404" font-size="13" font-weight="400" fill="#5c6866" text-anchor="middle">keeps its own copy and syncs</text>
+<text x="808" y="422" font-size="13" font-weight="400" fill="#5c6866" text-anchor="middle">when it reaches the computer</text>
 <path d="M269 226 H341" stroke="#0e5d6f" stroke-width="3"/><path d="M271 219 L258 226 L271 233 Z M339 219 L352 226 L339 233 Z" fill="#0e5d6f"/>
 <circle cx="305.0" cy="226" r="17" fill="#eaf2f2" stroke="#0e5d6f" stroke-width="2"/><rect x="298.0" y="224" width="14" height="10" rx="2.5" fill="#0e5d6f"/><path d="M301.0 224 v-3.5 a4 4 0 0 1 8 0 v3.5" fill="none" stroke="#0e5d6f" stroke-width="2"/>
 <text x="305.0" y="196" font-size="14.5" font-weight="700" fill="#0e5d6f" text-anchor="middle">Live</text>
-<text x="305.0" y="262" font-size="12.5" font-weight="400" fill="#756f64" text-anchor="middle">read, mark,</text>
-<text x="305.0" y="278" font-size="12.5" font-weight="400" fill="#756f64" text-anchor="middle">ask the AI</text>
+<text x="305.0" y="262" font-size="12.5" font-weight="400" fill="#5c6866" text-anchor="middle">read, mark,</text>
+<text x="305.0" y="278" font-size="12.5" font-weight="400" fill="#5c6866" text-anchor="middle">ask the AI</text>
 <path d="M619 226 H733" stroke="#0e5d6f" stroke-width="3"/><path d="M621 219 L608 226 L621 233 Z M731 219 L744 226 L731 233 Z" fill="#0e5d6f"/>
 <circle cx="676.0" cy="226" r="17" fill="#eaf2f2" stroke="#0e5d6f" stroke-width="2"/><rect x="669.0" y="224" width="14" height="10" rx="2.5" fill="#0e5d6f"/><path d="M672.0 224 v-3.5 a4 4 0 0 1 8 0 v3.5" fill="none" stroke="#0e5d6f" stroke-width="2"/>
 <text x="676.0" y="196" font-size="14.5" font-weight="700" fill="#0e5d6f" text-anchor="middle">Syncs both ways</text>
-<text x="676.0" y="262" font-size="12.5" font-weight="400" fill="#756f64" text-anchor="middle">paired once</text>
-<text x="676.0" y="278" font-size="12.5" font-weight="400" fill="#756f64" text-anchor="middle">with a QR code</text>
+<text x="676.0" y="262" font-size="12.5" font-weight="400" fill="#5c6866" text-anchor="middle">paired once</text>
+<text x="676.0" y="278" font-size="12.5" font-weight="400" fill="#5c6866" text-anchor="middle">with a QR code</text>
 <path d="M480 484 v22" stroke="#a63d2f" stroke-width="2.5" stroke-dasharray="4 5"/>
-<rect x="190" y="512" width="580" height="54" rx="14" fill="#ffffff" stroke="#d8d1c2" stroke-width="1.5"/>
+<rect x="190" y="512" width="580" height="54" rx="14" fill="#ffffff" stroke="#d9dfdc" stroke-width="1.5"/>
 <circle cx="222" cy="539" r="13" fill="#a63d2f"/><path d="M217 534 l10 10 M227 534 l-10 10" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
 <text x="246" y="535" font-size="14.5" font-weight="700" fill="#24323a" text-anchor="start">Everyone else: no access</text>
-<text x="246" y="554" font-size="13" font-weight="400" fill="#756f64" text-anchor="start">People on your Wi-Fi or the Internet can’t open it. Lecta has no server of its own.</text>
+<text x="246" y="554" font-size="13" font-weight="400" fill="#5c6866" text-anchor="start">People on your Wi-Fi or the Internet can’t open it. Lecta has no server of its own.</text>
 </svg>

@@ -1,15 +1,13 @@
 /* 论文上的高亮、批注、便签，划句工具，我的批注面板 */
 import { api, toast } from '../core/api.js';
 import { L, LANG } from '../core/i18n.js';
-import { $, $$, esc, icon } from '../core/util.js';
-import { copyText } from './ai-tasks.js';
+import { $, $$, copyText, esc, icon } from '../core/util.js';
 import { hidePop, lookup, placePop, pop, popToken, setPopToken, snapToWords } from './lookup.js';
 import { pAskAbout } from './paper-study.js';
 import { hlDots } from './qa.js';
-import { copyExport } from '../views/home.js';
-import { P, pPages, pReveal, secAt, stripBox } from '../views/paper.js';
+import { copyExport } from './library-dialogs.js';
+import { P } from '../core/state.js';
 import { flowMarks, flowSentence, flowWords, wordsOf } from './paper-flow.js';
-import { paperDialog } from '../views/papers.js';
 
 /* ---------- 论文上的高亮、批注、便签 ---------- */
 const pMarks = n => (P.marks[n] = P.marks[n] || { star: false, note: '', hl: [], pins: [] });
@@ -30,11 +28,11 @@ function updatePCount() {
   $('#mcount') && ($('#mcount').textContent = c);
 }
 function pRenderMarks(n) {
-  pPages(n).filter(pg => P.built.has(pg)).forEach(pg => renderMarksOn(pg, n));
+  P.pPages(n).filter(pg => P.built.has(pg)).forEach(pg => renderMarksOn(pg, n));
   flowMarks();
 }
 function renderMarksOn(pg, n) {
-  const page = P.paper.pages[n - 1], W = page.w, H = page.h, pad = 0.6, m = P.marks[n] || {}, box = stripBox(pg);
+  const page = P.paper.pages[n - 1], W = page.w, H = page.h, pad = 0.6, m = P.marks[n] || {}, box = P.stripBox(pg);
   // 分段模式：只画落在这一条原文里的
   const here = (x, y) => !box || (x >= box[0] - 2 && x <= box[2] + 2 && y >= box[1] - 2 && y <= box[3] + 2);
   const rs = h => h.rects.filter(r => here((r[0] + r[2]) / 2, (r[1] + r[3]) / 2));
@@ -178,7 +176,7 @@ async function transPop(text, at, hl) {
   if (hl) $$('[data-hl]', pop).forEach(b => b.onclick = () => pAddHighlight(hl, b.dataset.hl));
   $('[data-t="copy"]', pop).onclick = async () => { await copyText(text); toast(L('已复制', 'Copied')); };
   if (hl) $('[data-t="note"]', pop).onclick = () => pAddHighlight(hl, 'yellow', true);
-  $('[data-t="ai"]', pop).onclick = () => pAskAbout(text, P.mode === 'sec' ? P.sec : hl && secAt(hl.page, hl.rects[0][1] + 2));
+  $('[data-t="ai"]', pop).onclick = () => pAskAbout(text, P.mode === 'sec' ? P.sec : hl && P.secAt(hl.page, hl.rects[0][1] + 2));
   if (!zh) return;
   try {
     const r = await api('translate', { method: 'POST', json: { q: text } });
@@ -213,7 +211,7 @@ function paperSelection(sel, wordSpan, moved, detail) {
   const word = text.replace(/[‘’]/g, "'").replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '');
   if (word && /^[A-Za-z][A-Za-z'\- ]*$/.test(word) && word.split(' ').length <= 3 && word.length <= 40) {
     P.lastCtx = fw ? { page: hl?.page || P.cur, ctx: flowSentence(range) } : { page: +pg.dataset.n, ctx: pSentence(pg, range) };
-    return lookup(word.replace(/'s$/i, ''), at, { hl });
+    return lookup(word.replace(/'s$/i, ''), at, { dots: hl && hlDots(), pick: c => pAddHighlight(hl, c) });
   }
   transPop(text, at, hl);
 }
@@ -250,7 +248,7 @@ function onPMarksClick(e) {
   const it = e.target.closest('[data-n]');
   const b = e.target.closest('[data-pm]');
   if (b?.dataset.pm === 'copy') { pFlushNote(); return copyExport(`papers/${encodeURIComponent(P.id)}/export`, L('论文内容（含解读和批注）', 'the paper with its notes and marks')); }
-  if (b?.dataset.pm === 'info') return paperDialog(P.paper, async () => { const r = await api('papers/' + encodeURIComponent(P.id)); P.paper = { ...P.paper, ...r }; $('.crumb b').textContent = r.title; });
+  if (b?.dataset.pm === 'info') return P.edit(async () => { const r = await api('papers/' + encodeURIComponent(P.id)); P.paper = { ...P.paper, ...r }; $('.crumb b').textContent = r.title; });
   if (!it) return;
   const n = +it.dataset.n;
   if (e.target.closest('.hl-text')) return e.target.closest('.hl-text').classList.toggle('open');
@@ -258,7 +256,7 @@ function onPMarksClick(e) {
   if (b?.dataset.pm === 'delpin') { P.marks[n].pins = P.marks[n].pins.filter(p => p.id !== it.dataset.pid); pSave(n); pRenderMarks(n); return renderPMarks(); }
   if (e.target.closest('[data-jump]')) {
     const h = it.dataset.hid ? P.marks[n].hl.find(x => x.id === it.dataset.hid) : null, p = it.dataset.pid ? P.marks[n].pins.find(x => x.id === it.dataset.pid) : null;
-    pReveal(n, h ? (h.rects[0][1] + h.rects[0][3]) / 2 : p?.y, null, h ? (h.rects[0][0] + h.rects[0][2]) / 2 : p?.x);
+    P.pReveal(n, h ? (h.rects[0][1] + h.rects[0][3]) / 2 : p?.y, null, h ? (h.rects[0][0] + h.rects[0][2]) / 2 : p?.x);
     setTimeout(() => { const el = $(h ? `[data-hmark="${h.id}"]` : `[data-pin="${p?.id}"]`); if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); } }, 500);
   }
 }

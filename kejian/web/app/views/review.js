@@ -1,25 +1,26 @@
 /* 复习：闪卡 / 拼写 */
 import { api, toast } from '../core/api.js';
 import { L } from '../core/i18n.js';
+import { setBack } from '../core/back.js';
+import { arrive, setCleanup } from '../core/nav.js';
 import { APP } from '../core/prefs.js';
 import { autoSpeak, speak } from '../core/speech.js';
 import { $, esc, icon, store } from '../core/util.js';
 import { VLOG, VOCAB, dayKey, findWord, fmtDays, isNew, levelDots, loadNames, loadVocab, markWord, meaningOf, nextInterval, putLocal, srcChip, srsOf, studyQueue, todayLog, vbGoal, vbStreak, vkey } from '../features/vocab-data.js';
-import { cleanup, pageBar, paintNav, setCleanup, wireBar } from '../router.js';
-import { setBack } from './quiz.js';
+import { pageBar, paintNav, wireBar } from '../shell.js';
+import { RV_MODES } from '../features/word-dialog.js';
 
 /* ================================================================ 复习：闪卡 / 拼写 / 选择 */
 // 排期用 FSRS（服务器算）。三种练法都落到同一个评分：忘了 / 模糊 / 认识 / 太简单
 let RV = null;
-const RV_MODES = () => [['flash', L('闪卡', 'Flashcards'), L('看词回想意思，自己打分', 'See the word, recall it, grade yourself')],
-  ['spell', L('拼写', 'Spelling'), L('看释义、听发音，拼出单词', 'Read the meaning, hear it, type the word')],
-  ['choice', L('选择', 'Choice'), L('四选一选出正确释义', 'Pick the right meaning of four')]];
 async function openReview(course, all, customFlag) {
+  const here = arrive();
   document.body.classList.remove('reading');
   document.title = L('复习单词', 'Review') + ' · ' + APP();
   $('#app').innerHTML = pageBar('vocab') + `<main class="review" id="rv"><div class="skel h"></div></main>`;
   wireBar();
   try { await Promise.all([loadVocab(true), loadNames()]); } catch (e) { toast(e.message); return; }
+  if (!here()) return;
   let custom = null;
   if (customFlag) { try { custom = JSON.parse(sessionStorage.getItem('kj.rvCustom') || 'null'); } catch {} }
   const pool = custom ? VOCAB : VOCAB.filter(v => !course || (course === '-' ? !v.course : v.course === course));
@@ -207,4 +208,5 @@ function renderSummary() {
       <a class="btn" href="${RV.back}">${L('回单词本', 'Back to words')}</a></div></div>`;
 }
 
-export { RV, RV_MODES, openReview, choiceOptions, blankWord, renderCard, reveal, normW, checkSpell, pickChoice, grade, onReviewClick, renderSummary };
+
+export { openReview };

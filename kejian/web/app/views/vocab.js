@@ -1,15 +1,16 @@
 /* 单词本页面与单词详情 */
 import { api, ask, toast } from '../core/api.js';
 import { L, LANG } from '../core/i18n.js';
+import { setBack } from '../core/back.js';
+import { setCleanup } from '../core/nav.js';
+import { menuHTML } from '../components/menu.js';
 import { APP } from '../core/prefs.js';
 import { speak } from '../core/speech.js';
 import { $, $$, esc, icon, store } from '../core/util.js';
-import { ensureEnglish, fetchDict } from '../features/dict.js';
-import { NAMES, VLOG, VOCAB, dayKey, dueText, enDef, fillWord, findWord, fmtDays, isDue, isNew, levelDots, loadNames, loadVocab, markWord, meaningOf, patchWord, putLocal, removeWord, shortTitle, srcChip, srsOf, statusOf, studyQueue, todayLog, vbGoal, vbNewPerDay, vbStreak } from '../features/vocab-data.js';
-import { cleanup, pageBar, refreshNav, setCleanup, wireBar } from '../router.js';
-import { copyExport, courseOptions } from './home.js';
-import { setBack } from './quiz.js';
-import { updateCount } from './reader-vocab.js';
+import { NAMES, VLOG, VOCAB, dayKey, dueText, fillWord, findWord, fmtDays, isDue, isNew, levelDots, loadNames, loadVocab, markWord, meaningOf, removeWord, shortTitle, srcChip, srsOf, statusOf, studyQueue, todayLog, vbGoal, vbNewPerDay, vbStreak } from '../features/vocab-data.js';
+import { pageBar, refreshNav, wireBar } from '../shell.js';
+import { copyExport, courseOptions } from '../features/library-dialogs.js';
+import { VB_GROUPS, wordDialog } from '../features/word-dialog.js';
 
 /* ================================================================ 单词本页面 */
 let VB = null;
@@ -22,8 +23,10 @@ async function showVocab(course) {
   $('#app').innerHTML = pageBar('vocab') + `
     <main class="lib vb">
       <div class="lib-head">
-        <div><h1>${L('单词本', 'Word book')}</h1><p>${L('读课件、做题时收藏的词都在这里，记着出处。用 FSRS 记忆模型安排复习：没记牢的词很快再见，记牢的词间隔越来越长；可以用闪卡、拼写、选择三种方式练。', 'Every word you saved from slides and quizzes, with where it came from. Reviews are scheduled with the FSRS memory model: shaky words come back soon, solid ones less and less often. Practise with flashcards, spelling or multiple choice.')}</p></div>
-        <div class="row"><button class="btn" id="vFill" style="display:none"></button><button class="btn" id="vSel">${icon('check')}${L('批量管理', 'Select')}</button><button class="btn" id="vExport">${icon('copy')}${L('复制给 AI', 'Copy for AI')}</button><button class="btn" id="vCsv">${L('导出 CSV', 'Export CSV')}</button></div>
+        <div><h1>${L('单词本', 'Word book')}</h1></div>
+        <div class="row"><button class="btn" id="vFill" style="display:none"></button><button class="btn" id="vSel">${icon('check')}${L('批量管理', 'Select')}</button>
+          ${menuHTML(icon('share') + L('导出', 'Export'), [{ id: 'vExport', icon: 'copy', label: L('复制给 AI', 'Copy for AI'), sub: L('连同释义和出处，贴进聊天框就能用', 'With meanings and sources, ready to paste') },
+            { id: 'vCsv', icon: 'download', label: L('存成 CSV', 'Save as CSV'), sub: L('可以导进 Anki 或表格', 'For Anki or a spreadsheet') }])}</div>
       </div>
       <div class="vb-hero" id="vHero"></div>
       <div class="vb-tools">
@@ -34,7 +37,7 @@ async function showVocab(course) {
         <span class="spacer"></span>
         <label class="vb-lab">${L('分组', 'Group')}<select id="vGroup">${VB_GROUPS().map(([k, l]) => `<option value="${k}" ${VB.group === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="vb-lab">${L('排序', 'Sort')}<select id="vSort">${[['new', L('最近加入', 'Recently added')], ['az', L('字母顺序', 'A–Z')], ['lapse', L('最常忘记', 'Most forgotten')], ['hard', L('最难', 'Hardest')], ['due', L('下次复习', 'Next review')]].map(([k, l]) => `<option value="${k}" ${VB.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-        <div class="seg ico" id="vView"><button data-view="list" class="${VB.view === 'list' ? 'on' : ''}" title="${L('紧凑列表', 'Compact list')}">${icon('menu')}</button><button data-view="cards" class="${VB.view === 'cards' ? 'on' : ''}" title="${L('卡片（带原句和出处）', 'Cards (with context and sources)')}">${icon('cards')}</button></div>
+        <div class="seg ico" id="vView"><button data-view="list" class="${VB.view === 'list' ? 'on' : ''}" aria-pressed="${VB.view === 'list'}" title="${L('紧凑列表', 'Compact list')}">${icon('menu')}</button><button data-view="cards" class="${VB.view === 'cards' ? 'on' : ''}" aria-pressed="${VB.view === 'cards'}" title="${L('卡片（带原句和出处）', 'Cards (with context and sources)')}">${icon('cards')}</button></div>
       </div>
       <div id="vList"><div class="skel h"></div></div>
     </main>`;
@@ -46,7 +49,7 @@ async function showVocab(course) {
   $('#vCourse').onchange = e => { VB.course = e.target.value; renderVocabPage(); };
   $('#vSort').onchange = e => { VB.sort = e.target.value; store.set('vb.sort', VB.sort); renderVocabList(); };
   $('#vGroup').onchange = e => { VB.group = e.target.value; store.set('vb.group', VB.group); renderVocabList(); };
-  $('#vView').onclick = e => { const b = e.target.closest('[data-view]'); if (!b) return; VB.view = b.dataset.view; store.set('vb.view', VB.view); $$('#vView button').forEach(x => x.classList.toggle('on', x === b)); renderVocabList(); };
+  $('#vView').onclick = e => { const b = e.target.closest('[data-view]'); if (!b) return; VB.view = b.dataset.view; store.set('vb.view', VB.view); $$('#vView button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); renderVocabList(); };
   const onKey = e => {
     if (!VB?.open || e.target.closest('input, textarea, select, dialog') || $('#dlg')?.open || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') closeWordPanel();
@@ -71,7 +74,12 @@ async function showVocab(course) {
   $('#vList').addEventListener('change', e => { if (e.target.id === 'vbMove' && e.target.value !== '__') { const c = e.target.value || null; e.target.value = '__'; vbBulk('move', c); } });
   renderVocabPage();
   refreshNav('vocab');
-  api('vocab/where').then(w => { if (VB) { VB.where = w; renderVocabList(); } }).catch(() => {});
+}
+// 每个词还出现在哪些课件和题目里：查一遍全部课件比较慢，看卡片或单词详情时才查
+let whereJob = null;
+function needWhere() {
+  if (VB.where || whereJob) return;
+  whereJob = api('vocab/where').then(w => { if (!VB) return; VB.where = w; if (VB.view === 'cards') renderVocabList(); if (VB.open) paintWordPanel(); }).catch(() => {}).finally(() => { whereJob = null; });
 }
 // 单词本卡片：除了收藏时的出处，还列出它在同一门课里出现的其他地方
 function alsoChips(v) {
@@ -104,9 +112,9 @@ function renderVocabPage() {
   $('#vHero').innerHTML = `
     <div class="vb-today">
       <div class="vb-due"><b>${queue.length}</b><span>${L('今天要学', 'to study today')}</span>
-        <small>${L(`复习 ${due} · 新词 ${newToday}`, `${due} reviews · ${newToday} new`)}</small></div>
+        <small>${L(`复习 ${due} · 新词 ${newToday}`, `${due} review${due === 1 ? '' : 's'} · ${newToday} new`)}</small></div>
       <div class="vb-goal">
-        <div class="row"><span>${L(`今天已复习 ${t.n} 次`, `${t.n} reviews today`)}</span><span class="spacer"></span>${streak ? `<span class="streak" title="${L('连续每天都复习的天数', 'Days in a row with reviews')}">🔥 ${L(`连续 ${streak} 天`, `${streak}-day streak`)}</span>` : ''}</div>
+        <div class="row"><span>${L(`今天已复习 ${t.n} 次`, `${t.n} review${t.n === 1 ? '' : 's'} today`)}</span><span class="spacer"></span>${streak ? `<span class="streak" title="${L('连续每天都复习的天数', 'Days in a row with reviews')}">🔥 ${L(`连续 ${streak} 天`, `${streak}-day streak`)}</span>` : ''}</div>
         <span class="meter"><i style="width:${Math.min(100, t.n / goal * 100)}%"></i></span>
         <div class="vb-set"><label>${L('每天新词', 'New per day')} <select id="vNew">${[5, 10, 15, 20, 30, 50].map(n => `<option ${n === vbNewPerDay() ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
           <label>${L('每天目标', 'Daily goal')} <select id="vGoal">${[10, 20, 30, 50, 100].map(n => `<option ${n === goal ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
@@ -175,8 +183,6 @@ function filteredWords() {
   }[VB.sort];
   return list.sort(by);
 }
-const VB_GROUPS = () => [['deck', L('按课件', 'By lecture')], ['course', L('按课程', 'By course')], ['status', L('按掌握程度', 'By progress')],
-  ['letter', L('按首字母', 'A–Z')], ['added', L('按加入时间', 'By date added')], ['none', L('不分组', 'No groups')]];
 const ST_LABEL = () => ({ due: L('今天要复习', 'Due today'), new: L('新词', 'New'), learning: L('学习中', 'Learning'), mastered: L('已掌握', 'Mastered') });
 function groupWords(list) {
   const g = VB.group;
@@ -207,7 +213,10 @@ function groupWords(list) {
   }
   return [...map.values()].sort((a, b) => (a.order - b.order) || String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
 }
-const foldKey = () => 'vb.fold.' + VB.group;
+/* 分组的开合：词多时默认只展开第一组；自己点过的以点的为准；搜索时全部展开 */
+const FEW = 120, CHUNK = 60;
+const foldKey = () => 'vb.open.' + VB.group;
+function isOpen(g, i, total) { return !g.name || !!VB.q.trim() || (store.get(foldKey(), {})[g.key] ?? (total <= FEW || i === 0)); }
 const visibleWords = () => groupWords(filteredWords()).flatMap(g => g.items).map(v => v.w);
 function vRowHTML(v) {
   const sel = VB.sel, st = isDue(v) ? 'due' : statusOf(v);
@@ -245,23 +254,35 @@ function renderVocabList() {
     return;
   }
   if (!list.length) { el.innerHTML = `<p class="muted center">${L('没有符合条件的单词。', 'No words match.')}</p>`; return; }
-  const sel = VB.sel, folded = new Set(store.get(foldKey(), []));
+  const sel = VB.sel;
   el.classList.toggle('selecting', !!sel);
-  const groups = groupWords(list);
+  const groups = groupWords(list), row = VB.view === 'cards' ? vCardHTML : vRowHTML;
+  if (VB.view === 'cards') needWhere();
+  VB.groups = new Map(groups.map(g => [g.key, g]));
   el.innerHTML = (sel ? `<div class="vb-bulk"><label class="check"><input type="checkbox" id="vAll" ${list.length && list.every(v => sel.has(v.w)) ? 'checked' : ''}><span>${L(`全选（${list.length}）`, `All (${list.length})`)}</span></label>
       <b>${L(`已选 ${sel.size} 个`, `${sel.size} selected`)}</b><span class="spacer"></span>
       <select id="vbMove" ${sel.size ? '' : 'disabled'}><option value="__">${L('移到课程…', 'Move to…')}</option>${courseOptions(NAMES.courses, '__none__')}</select>
       <button class="btn sm" id="vbReset" ${sel.size ? '' : 'disabled'}>${icon('redo')}${L('重新学', 'Relearn')}</button>
       <button class="btn sm danger ghost" id="vbDel" ${sel.size ? '' : 'disabled'}>${icon('trash')}${L('删除', 'Delete')}</button></div>` : '') +
-    groups.map(g => {
-      const fold = g.name && folded.has(g.key), due = g.items.filter(isDue).length;
-      const body = g.items.map(VB.view === 'cards' ? vCardHTML : vRowHTML).join('');
+    groups.map((g, i) => {
+      const fold = !isOpen(g, i, list.length), due = g.items.filter(isDue).length, body = g.items.slice(0, CHUNK).map(row).join('');
       return `<section class="vgroup ${fold ? 'fold' : ''}" data-g="${esc(g.key)}">
         ${g.name ? `<header class="vg-head"><button class="vg-t" data-fold="${esc(g.key)}" aria-expanded="${!fold}">${icon('right')}<b>${esc(g.name)}</b><span class="vg-n">${g.items.length}</span>${due ? `<span class="vg-due">${L(`${due} 个待复习`, `${due} due`)}</span>` : ''}</button>
           <span class="spacer"></span>${sel ? `<button class="btn sm ghost" data-gpick="${esc(g.key)}">${L('选中这组', 'Select group')}</button>` : `<button class="btn sm ghost" data-greview="${esc(g.key)}" title="${L('把这一组的词全部复习一遍', 'Review every word in this group')}">${icon('cards')}${L('复习这组', 'Review group')}</button>`}</header>` : ''}
-        <div class="vg-body ${VB.view === 'cards' ? 'vcards' : 'vrows'}">${fold ? '' : body}</div></section>`;
+        <div class="vg-body ${VB.view === 'cards' ? 'vcards' : 'vrows'}">${fold ? '' : body}</div>${!fold && g.items.length > CHUNK ? moreHTML(g, CHUNK) : ''}</section>`;
     }).join('');
+  $$('.vg-more', el).forEach(b => more.observe(b));
 }
+// 一组几百个词：先画 60 个，滚到底再接着画
+const moreHTML = (g, n) => `<button type="button" class="vg-more" data-from="${n}">${L(`还有 ${g.items.length - n} 个`, `${g.items.length - n} more`)}</button>`;
+function drawMore(b) {
+  const sec = b.closest('.vgroup'), g = VB?.groups?.get(sec?.dataset.g); if (!g) return;
+  const n = +b.dataset.from, to = n + CHUNK;
+  $('.vg-body', sec).insertAdjacentHTML('beforeend', g.items.slice(n, to).map(VB.view === 'cards' ? vCardHTML : vRowHTML).join(''));
+  more.unobserve(b); b.remove();
+  if (g.items.length > to) { sec.insertAdjacentHTML('beforeend', moreHTML(g, to)); more.observe($('.vg-more', sec)); }
+}
+const more = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && drawMore(e.target)), { rootMargin: '600px' });
 // ---------- 单词详情：右侧抽屉，可以直接复习这个词
 function startCustomReview(words) {
   if (!words.length) return;
@@ -279,7 +300,7 @@ function stepWord(d) {
   const w = list[i + d]; if (w) openWordPanel(w);
 }
 function openWordPanel(w) {
-  VB.open = w;
+  VB.open = w; needWhere();
   let p = $('#wpanel');
   if (!p) {
     p = document.createElement('aside'); p.id = 'wpanel'; p.className = 'wpanel'; document.body.appendChild(p);
@@ -354,7 +375,7 @@ async function vbBulk(action, course) {
   try {
     const r = await api('vocab/bulk', { method: 'POST', json: { action, words, course } });
     VB.sel = new Set();
-    await loadVocab(true); updateCount(); renderVocabPage();
+    await loadVocab(true); renderVocabPage();
     toast(L(`已处理 ${r.done} 个词`, `${r.done} words updated`));
   } catch (e) { toast(e.message); }
 }
@@ -363,9 +384,12 @@ async function onVocabClick(e) {
   if (a) { setBack(L('回到单词本', 'Back to words')); return; }
   const fold = e.target.closest('[data-fold]');
   if (fold) {
-    const f = new Set(store.get(foldKey(), [])), k = fold.dataset.fold;
-    f.has(k) ? f.delete(k) : f.add(k); store.set(foldKey(), [...f]);
-    return renderVocabList();
+    store.set(foldKey(), { ...store.get(foldKey(), {}), [fold.dataset.fold]: fold.getAttribute('aria-expanded') !== 'true' });
+    renderVocabList();
+    return $(`[data-fold="${CSS.escape(fold.dataset.fold)}"]`)?.focus();
+  }
+  const mb = e.target.closest('.vg-more');
+  if (mb) { drawMore(mb); return;
   }
   const gr = e.target.closest('[data-greview], [data-gpick]');
   if (gr) {
@@ -391,48 +415,6 @@ async function onVocabClick(e) {
     await removeWord(w); renderVocabPage(); paintWordPanel(); toast(L('已删除', 'Deleted'));
   }
 }
-async function wordDialog(v, after) {
-  if (!NAMES.courses.length) await loadNames();
-  const dlg = $('#dlg');
-  dlg.innerHTML = `<form method="dialog">
-    <div class="dlg-head"><h2>${esc(v.w)}</h2><button class="ibtn" value="cancel" aria-label="${L('关闭', 'Close')}">${icon('x')}</button></div>
-    <div class="dlg-body">
-      ${(() => {
-        const mF = `<label class="field"><span>${L('中文释义', 'Chinese meaning')}</span><input type="text" id="wM" value="${esc(v.m)}"></label>`;
-        const dF = `<label class="field"><span>${L('英文释义', 'English definition')}</span><textarea id="wD" rows="2">${esc(v.d)}</textarea></label>`;
-        return LANG === 'en' ? dF + mF : mF + dF;   // 当前语言的释义放前面
-      })()}
-      <div class="two"><label class="field"><span>${L('英式音标', 'British IPA')}</span><input type="text" id="wUk" value="${esc(v.uk)}" placeholder="${L('可空', 'optional')}"></label>
-        <label class="field"><span>${L('所属课程', 'Course')}</span><select id="wCourse">${courseOptions(NAMES.courses, v.course)}</select></label></div>
-      <label class="field"><span>${L('备注 / 例句 / 记忆方法', 'Notes / example / memory aid')}</span><textarea id="wNote" rows="3">${esc(v.note)}</textarea></label>
-      <label class="field"><span>${L('标签（空格分隔）', 'Tags (space separated)')}</span><input type="text" id="wTags" value="${esc((v.tags || []).join(' '))}" placeholder="${L('例如 Mintzberg 考点', 'e.g. Mintzberg exam')}"></label>
-      ${(v.src || []).length ? `<div class="note-box">${L('出处', 'Sources')}: ${v.src.map(srcChip).join(' ')}</div>` : ''}
-    </div>
-    <div class="dlg-foot"><button class="btn ghost sm" type="button" id="wReset" title="${L('把这个词当成新词重新学', 'Learn this word again from scratch')}">${icon('redo')}${L('重新学', 'Relearn')}</button>
-      <button class="btn ghost sm" type="button" id="wLook">${icon('spark')}${L('查词补全', 'Fill from dictionary')}</button>
-      <span class="spacer"></span><button class="btn" value="cancel">${L('取消', 'Cancel')}</button><button class="btn primary" id="wSave">${L('保存', 'Save')}</button></div></form>`;
-  $('#wLook').onclick = async () => {
-    const d = await fetchDict(v.w); await ensureEnglish(d, v.w);
-    if (!$('#wM').value.trim() && (d.zh?.[0] || d.web?.[0])) $('#wM').value = d.zh?.[0] || d.web[0];
-    if (!$('#wD').value.trim() && enDef(d)) $('#wD').value = enDef(d);
-    if (!$('#wUk').value.trim() && d.uk) $('#wUk').value = d.uk;
-  };
-  $('#wSave').onclick = async e => {
-    e.preventDefault();
-    try {
-      await patchWord(v.w, { m: $('#wM').value.trim(), d: $('#wD').value.trim(), uk: $('#wUk').value.trim(), note: $('#wNote').value.trim(),
-        tags: $('#wTags').value.split(/[\s,，]+/).filter(Boolean), course: $('#wCourse').value || null });
-    } catch (err) { return toast(err.message); }
-    dlg.close(); after?.(); toast(L('已保存', 'Saved'));
-  };
-  $('#wReset').onclick = async () => {
-    // 用一次“忘了”把它退回 0 级
-    try { putLocal(await api(`vocab/${encodeURIComponent(v.w)}/review`, { method: 'POST', json: { grade: 'again' } })); } catch (err) { return toast(err.message); }
-    dlg.close(); after?.(); toast(L('已退回新学阶段，10 分钟后出现在复习里', 'Reset to new. It will come up for review in 10 minutes.'));
-  };
-  $$('a[data-back]', dlg).forEach(a => a.onclick = () => { setBack(L('回到单词本', 'Back to words')); dlg.close(); });
-  dlg.showModal();
-}
 function exportCsv() {
   const cell = x => `"${String(x ?? '').replace(/"/g, '""')}"`;
   const rows = [['word', 'meaning_zh', 'definition_en', 'uk', 'note', 'tags', 'course', 'sources', 'level', 'lapses', 'due']];
@@ -447,4 +429,5 @@ function exportCsv() {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export { VB, showVocab, alsoChips, inCourse, renderVocabPage, heatmapHTML, missingWords, fillMissing, filteredWords, VB_GROUPS, ST_LABEL, groupWords, foldKey, visibleWords, vRowHTML, vCardHTML, renderVocabList, startCustomReview, closeWordPanel, stepWord, openWordPanel, paintWordPanel, onWordPanelClick, vbBulk, onVocabClick, wordDialog, exportCsv };
+
+export { showVocab };

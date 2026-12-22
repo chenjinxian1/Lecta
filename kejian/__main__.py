@@ -34,7 +34,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import (__version__, ai, backup, config, dictionary, guide, importer, jobs, library, manifest, manual, package, paper_sections, papers, planner, qa, quiz,
+from . import (__version__, ai, backup, config, dictionary, guide, importer, jobs, library, manifest, manual, package, paper_sections, papers, planner, qa, quiz, sprint,
                server, studio, trash, userdata)
 
 
@@ -151,6 +151,7 @@ def main(argv=None):
     pr.add_argument("--pages", default="", help="页码范围，如 1-8；notes 默认 missing（还没有讲解的页）")
     pr.add_argument("--count", type=int, default=0, help="题数 / 生词数")
     pr.add_argument("--focus", default="", help="出题侧重点，如“计算题”“容易混淆的概念”")
+    pr.add_argument("--type", choices=studio.QUIZ_TYPES, default="choice", help="quiz：choice 选择题（默认）/ essay 大题（带采分点和参考答案）")
     pr.add_argument("--out", help="写入文件（默认打印）")
     _ask_args(pr)
 
@@ -224,6 +225,11 @@ def main(argv=None):
     rs.add_argument("file", help="备份包：library/_backups/lecta-YYYY-MM-DD.zip")
     dc = sub.add_parser("dict", help="做离线词典：手机没网时查词用。需要开源词典 ECDICT 的 ecdict.csv")
     dc.add_argument("file", nargs="?", help="ecdict.csv；不写则显示现在的离线词典有多少词")
+    sp = sub.add_parser("sprint", help="考前冲刺：save 保存 AI 写好的冲刺（JSON）/ list 列出")
+    spsub = sp.add_subparsers(dest="sprint_cmd", required=True)
+    sps = spsub.add_parser("save", help="保存冲刺 JSON（格式见 kejian/sprint.py 开头）")
+    sps.add_argument("--file", required=True)
+    spsub.add_parser("list", help="列出冲刺")
     sub.add_parser("doctor", help="检查运行环境")
     cf = sub.add_parser("config", help="查看 / 修改设置（API Key 不在这里显示）")
     cf.add_argument("key", nargs="?")
@@ -455,6 +461,19 @@ def main(argv=None):
             return 0
         r = dictionary.build_mini(a.file)
         print(f"离线词典做好了：{r['words']} 个词，{r['bytes'] / 1e6:.1f} MB。手机下次同步时会带上")
+    elif cmd == "sprint":
+        if a.sprint_cmd == "list":
+            for x in sprint.list_sprints():
+                print(f"{x['id']:<32} 考试 {x['exam']}  {x['days']} 天计划  {x['families']} 个概念族  {x['signals']} 道信号词题  {x['stems']} 道长题干  {x['title']}")
+            return 0
+        try:
+            sid, warn = sprint.save(json.loads(Path(a.file).read_text(encoding="utf-8")))
+        except (ValueError, OSError) as e:
+            print(f"没有保存：{e}")
+            return 1
+        for w in warn:
+            print("  注意：" + w)
+        print(f"已保存冲刺：{sid}（网页里打开 #/sprint/{sid}）")
     elif cmd == "doctor":
         return _doctor()
     elif cmd == "config":
@@ -653,7 +672,7 @@ def _prompt(ap, a):
         text = manual.build_prompt(deck, pages, lang)
         text += f"\n\n（页面图片在 {library.deck_dir(ids[0]).as_posix()}/pages/NNN.jpg，能看图就对照图片写，图表页更准。）"
     elif a.kind == "quiz":
-        text = studio.quiz_prompt(ids, a.count or 10, a.focus, lang)
+        text = studio.quiz_prompt(ids, studio.quiz_count(a.count, a.type), a.focus, lang, a.type)
     else:
         total = len(library.get_deck(ids[0])["pages"])
         text = studio.words_prompt(ids[0], a.count or 20, server._parse_pages(a.pages, total) if a.pages else None, lang)

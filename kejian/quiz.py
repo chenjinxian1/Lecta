@@ -15,6 +15,7 @@ library/_quizzes/<quiz-id>.json
      "page": 5                      # 对应课件页码（课件见 chapters[chapter].deck）
   }]
 }
+填空题用 blanks（见 _fill），大题用 points（采分点，见 essay.py），都存成和选择题一样有 opts / ans 的样子。
 
 import_pptx() 能直接解析“每页一道题、选项 A–D、演讲者备注写 Answer: X”的练习题 PPT；
 中文翻译、详细解析和课件页码可以之后再补进 JSON。
@@ -27,16 +28,14 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import library, progress
+from . import essay, library, progress
 from .config import LIBRARY
 
 LETTERS = "ABCDEFGH"
 
 
 def quiz_root() -> Path:
-    d = LIBRARY / "_quizzes"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    return library.ensure_dir(LIBRARY / "_quizzes")
 
 
 def quiz_path(quiz_id: str) -> Path:
@@ -63,7 +62,7 @@ def stats(quiz_id: str, questions: list[dict]) -> dict:
 def list_quizzes() -> list[dict]:
     out = []
     for p in sorted(quiz_root().glob("*.json")):
-        data = library._read(p, None)
+        data = library.read_cached(p)
         if not data or not data.get("questions"):
             continue
         out.append({
@@ -73,11 +72,60 @@ def list_quizzes() -> list[dict]:
             "created": data.get("created", 0),
             "course": data.get("course") or None,
             "count": len(data["questions"]),
+            "essay": sum(essay.is_essay(q) for q in data["questions"]),       # 其中几道是大题
             "chapters": [{"key": k, "title": c.get("title", ""), "title_zh": c.get("title_zh", ""), "deck": c.get("deck")}
                          for k, c in data.get("chapters", {}).items()],
             "stats": stats(p.stem, data["questions"]),
+            "mistakes": _count_mistakes(p.stem, data["questions"]),
         })
     out.sort(key=lambda x: -x["created"])
+    return out
+
+
+def _count_mistakes(quiz_id: str, questions: list[dict]) -> int:
+    ans = progress.load(quiz_id)
+    return sum(progress.fix_of(q, ans.get(str(q["n"]))) is not None for q in questions)
+
+
+MISTAKE_ROUND = 20
+
+
+def mistakes(course: str | None = None, limit: int = MISTAKE_ROUND) -> dict:
+    """错题本：把各套题里还没解决的错题合成一套“虚拟题库”，做题页可以直接打开。
+
+    题号重新从 1 排起，src 记着原来是哪套题的第几题（作答仍然记到原来那套题上）。
+    course="-" 表示没分课程的题库。先出还没做对的，再出做对过一次的；同一档里错得多的、放得久的在前。
+    """
+    items = []
+    for p in sorted(quiz_root().glob("*.json")):
+        data = library.read_cached(p)
+        if not data or not data.get("questions"):
+            continue
+        cid = data.get("course") or None
+        if course and cid != (None if course == "-" else course):
+            continue
+        ans = progress.load(p.stem)
+        for q in data["questions"]:
+            rec = ans.get(str(q["n"])) or {}
+            fix = progress.fix_of(q, rec)
+            if fix is not None:
+                items.append((fix, -rec.get("wrong", 0), rec.get("at", 0), p.stem, q["n"], data, q, rec))
+    items.sort(key=lambda x: x[:5])
+    total, picked = len(items), items[:max(1, limit)]
+    keys, chapters, questions, prog = {}, {}, [], {}
+    for i, (fix, _w, _at, qid, n, data, q, rec) in enumerate(picked, 1):
+        old = (data.get("chapters") or {}).get(str(q.get("chapter"))) or {}
+        slot = old.get("deck") or f"{qid}/{q.get('chapter')}"          # 同一份课件的题归到一章
+        if slot not in keys:
+            keys[slot] = str(len(keys) + 1)
+            chapters[keys[slot]] = {**old, "title": old.get("title") or data.get("title", qid), "deck_ok": _deck_ok(old.get("deck"))}
+        questions.append({**q, "n": i, "chapter": keys[slot], "src": {"quiz": qid, "n": n, "title": data.get("title", qid)}, "fix": fix})
+        prog[str(i)] = {"tries": rec.get("tries", 0), "wrong": rec.get("wrong", 0)}
+        if essay.is_essay(q):               # 大题：上次写了什么、漏了哪几条，做完再对照
+            prog[str(i)]["prev"] = {k: rec[k] for k in ("text", "hit") if k in rec} or rec.get("prev") or {}
+    out = {"id": "@mistakes", "virtual": True, "course": course if course and course != "-" else None, "total": total,
+           "open": sum(x[0] == 0 for x in items), "chapters": chapters, "questions": questions, "progress": prog}
+    out["slide_notes"] = chapter_notes(out)
     return out
 
 
@@ -85,7 +133,7 @@ def questions_for_deck(deck_id: str) -> list[dict]:
     """所有题库里出自这份课件的题目（有页码的），给阅读页按页显示“本页题目”。"""
     out = []
     for p in sorted(quiz_root().glob("*.json")):
-        data = library._read(p, None)
+        data = library.read_cached(p)
         if not data or not data.get("questions"):
             continue
         keys = {k for k, c in (data.get("chapters") or {}).items() if c.get("deck") == deck_id}
@@ -93,15 +141,17 @@ def questions_for_deck(deck_id: str) -> list[dict]:
             continue
         prog = None
         for q in data["questions"]:
-            if str(q.get("chapter")) not in keys or not isinstance(q.get("page"), int):
+            pages = essay.pages_of(q)
+            if str(q.get("chapter")) not in keys or not pages:
                 continue
             if prog is None:
                 prog = progress.load(p.stem)
             rec = prog.get(str(q["n"])) or {}
             state = progress.state_of(q, rec)
-            out.append({"quiz": p.stem, "title": data.get("title", p.stem), "n": q["n"], "page": q["page"],
-                        "q": q.get("q", ""), "q_zh": q.get("q_zh", ""), "state": state,
-                        "ever_wrong": bool(rec.get("wrong"))})
+            for page in pages:              # 大题的采分点分在好几页：每一页都列出来
+                out.append({"quiz": p.stem, "title": data.get("title", p.stem), "n": q["n"], "page": page,
+                            "q": q.get("q", ""), "q_zh": q.get("q_zh", ""), "state": state, "essay": essay.is_essay(q),
+                            "ever_wrong": bool(rec.get("wrong"))})
     return out
 
 
@@ -130,14 +180,27 @@ def get_quiz(quiz_id: str) -> dict:
     return data
 
 
-def answer(quiz_id: str, n: int, a: int | None) -> dict:
-    """记录一次作答（a=None 表示清空这题重做），返回这题现在的状态。"""
-    data = library._read(quiz_path(quiz_id), None) or {}
+def _item(quiz_id: str, n: int) -> dict:
+    data = library.read_cached(quiz_path(quiz_id), {}) or {}
     item = next((x for x in data.get("questions", []) if x["n"] == int(n)), None)
     if not item:
         raise KeyError(f"第 {n} 题")
-    progress.record(quiz_id, item["n"], a, None if a is None else int(a) == item["ans"])
+    return item
+
+
+def answer(quiz_id: str, n: int, a: int | None, text: str | None = None, hit: list | None = None, amend: bool = False) -> dict:
+    """记录一次作答（a=None 表示清空这题重做），返回这题现在的状态。text / hit / amend 只有大题用，见 progress.record。"""
+    item = _item(quiz_id, n)
+    progress.record(quiz_id, item["n"], a, None if a is None else int(a) == item["ans"], text=text, hit=hit, amend=amend)
     return {"state": progress.state_of(item, progress.load(quiz_id).get(str(item["n"])))}
+
+
+def draft(quiz_id: str, n: int, text: str | None = None, hit: list | None = None):
+    """存大题里写到一半的答案和勾选。"""
+    item = _item(quiz_id, n)
+    if not essay.is_essay(item):
+        raise ValueError("只有大题可以存草稿")
+    progress.draft(quiz_id, item["n"], text, hit)
 
 
 def _raw(quiz_id: str) -> dict:
@@ -216,6 +279,11 @@ def validate(data: dict) -> tuple[dict, list[str]]:
                 errs.append(f"{where}：{err}")
                 continue
             q = {**q, **fill}
+        big, err = essay.normalize(q) if q.get("points") is not None and blanks is None else ({}, None)
+        if err:                     # 大题：没有选项，自评存成“会了 / 还要再练”两项
+            errs.append(f"{where}：{err}")
+            continue
+        q = {**q, **big}
         opts = q.get("opts", q.get("options"))
         if isinstance(opts, dict):
             opts = [opts[k] for k in sorted(opts)]
@@ -243,6 +311,8 @@ def validate(data: dict) -> tuple[dict, list[str]]:
                 item[k] = str(q[k])
         if blanks is not None:
             item.update({k: q[k] for k in ("blanks", "pool") if q.get(k)})
+        elif big:
+            item.update({k: v for k, v in big.items() if k not in ("opts", "ans", "page")})
         elif isinstance(q.get("opts_zh"), list) and len(q["opts_zh"]) == len(opts):
             item["opts_zh"] = [str(x) for x in q["opts_zh"]]
         if isinstance(q.get("terms"), list):
@@ -261,10 +331,11 @@ def validate(data: dict) -> tuple[dict, list[str]]:
         if deck and not _deck_ok(deck):
             errs.append(f"chapters.{k}.deck = {deck!r} 在课件库里不存在（用 `python -m kejian list` 查看课件 ID）")
         for q in out_q:
-            if q["chapter"] == k and q.get("page") and deck and _deck_ok(deck):
-                total = len(library._read(library.deck_dir(deck) / "deck.json", {}).get("pages", []))
-                if not 1 <= q["page"] <= total:
-                    errs.append(f"第 {q['n']} 题：page={q['page']} 超出课件 {deck} 的页数 1–{total}")
+            if q["chapter"] == k and essay.pages_of(q) and deck and _deck_ok(deck):
+                total = len(library.read_cached(library.deck_dir(deck) / "deck.json", {}).get("pages", []))
+                for page in essay.pages_of(q):
+                    if not 1 <= page <= total:
+                        errs.append(f"第 {q['n']} 题：page={page} 超出课件 {deck} 的页数 1–{total}")
     norm = {"title": str(data.get("title") or "未命名题库").strip(), "source": str(data.get("source") or ""),
             "created": data.get("created") or time.time(), "chapters": chapters, "questions": sorted(out_q, key=lambda x: x["n"])}
     if data.get("course"):
@@ -323,7 +394,7 @@ def chapter_notes(data: dict) -> dict:
     """{章: {页码: 讲解}}：题库自带的（同学导出的）优先，其次取本机课件里的讲解。"""
     out = {}
     for k, c in (data.get("chapters") or {}).items():
-        pages = [q.get("page") for q in data.get("questions", []) if q.get("chapter") == k and q.get("page")]
+        pages = [p for q in data.get("questions", []) if q.get("chapter") == k for p in essay.pages_of(q)]
         notes = {}
         if c.get("deck") and _deck_ok(c["deck"]):
             notes = _slide_notes(c["deck"], pages)
@@ -430,10 +501,11 @@ def import_package(data: dict, title: str | None = None, course: str | None = No
     if bad and len(bad) == len(errs):
         for q in norm["questions"]:
             deck = chapters.get(q["chapter"], {}).get("deck")
-            if deck and q.get("page"):
-                total = len(library._read(library.deck_dir(deck) / "deck.json", {}).get("pages", []))
-                if not 1 <= q["page"] <= total:
-                    q.pop("page")
+            if deck:
+                total = len(library.read_cached(library.deck_dir(deck) / "deck.json", {}).get("pages", []))
+                for x in [q, *(q.get("points") or [])]:
+                    if x.get("page") and not 1 <= x["page"] <= total:
+                        x.pop("page")
         errs = []
     if errs:
         raise ValueError("题库文件有问题：\n  - " + "\n  - ".join(errs))
@@ -522,10 +594,14 @@ def export_markdown(quiz_id: str) -> str:
         lines.append(f"- Chapter {k}: {c.get('title', '')}" + (f" → 课件 `{c['deck']}`" if c.get("deck") else ""))
     for x in q["questions"]:
         rec = prog.get(str(x["n"])) or {}
-        state = "未做" if "a" not in rec else ("答对" if rec["a"] == x["ans"] else "答错" if x.get("blanks") else f"答错（选了 {LETTERS[rec['a']]}）")
+        big = essay.is_essay(x)
+        state = ("未做" if "a" not in rec else ("会了" if rec["a"] == x["ans"] else "还要再练") if big else
+                 "答对" if rec["a"] == x["ans"] else "答错" if x.get("blanks") else f"答错（选了 {LETTERS[rec['a']]}）")
         lines += ["", f"## Q{x['n']}（Ch.{x['chapter']}{'，第 ' + str(x['page']) + ' 页' if x.get('page') else ''}）· {state}"
-                  + (f" · 累计答错 {rec['wrong']} 次" if rec.get("wrong") else ""), "", x["q"]]
-        if x.get("blanks"):
+                  + (f" · 累计{'没答全' if big else '答错'} {rec['wrong']} 次" if rec.get("wrong") else ""), "", x["q"]]
+        if big:
+            lines += essay.markdown(x, rec)
+        elif x.get("blanks"):
             lines += ["", f"答案：{x['opts'][0]}" + (f"（任选，顺序不限：{'、'.join(p.split('|')[0] for p in x['pool'])}）" if x.get("pool") else "")]
         else:
             lines += [f"- {LETTERS[i]}. {o}" for i, o in enumerate(x["opts"])]

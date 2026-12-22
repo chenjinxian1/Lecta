@@ -3,7 +3,7 @@
    行内公式是从页面图片上裁的小图，大小用 em，跟着字号走。 */
 import { L } from '../core/i18n.js';
 import { $, $$, esc, icon, pad3 } from '../core/util.js';
-import { P } from '../views/paper.js';
+import { P } from '../core/state.js';
 
 const raw = (n, i) => (P.words[n - 1]?.[i]?.[4] || '').replace(/\s+$/, '');
 const wordsOf = el => el.dataset.w.split(',').map(s => { const [n, i] = s.split(':').map(Number); return { n, i, box: P.words[n - 1]?.[i] }; }).filter(w => w.box);

@@ -1,40 +1,13 @@
 /* 论文 AI 导读面板 */
 import { api, ask, pollJob, srvMsg, toast } from '../core/api.js';
 import { L } from '../core/i18n.js';
-import { replay } from '../core/motion.js';
-import { $, $$, esc, icon, store } from '../core/util.js';
-import { md, tex } from '../components/text.js';
-import { copyText } from './ai-tasks.js';
+import { $, copyText, esc, icon } from '../core/util.js';
+import { md } from '../components/text.js';
 import { chatLinks, lastChat as savedChat, wireChats } from '../components/webchat.js';
-import { renderPMarks } from './paper-marks.js';
-import { capText } from './fig-zoom.js';
-import { paintRail, renderAsk, renderStudy } from './paper-study.js';
-import { P, curSec, goSec, pGo, pReveal, paintBlocks, showSide } from '../views/paper.js';
+import { figById, figHTML, onFigClick } from './paper-figs.js';
+import { paintRail } from './paper-study.js';
+import { P } from '../core/state.js';
 
-/* ---------- AI 解读面板 ---------- */
-function pShowTab(t) {
-  if (!$(`.tabs [data-tab="${t}"]`)) t = 'study';
-  P.tab = t; store.set('paper.tab2', t);
-  $$('.tabs [data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
-  ['study', 'brief', 'pmarks', 'figs'].forEach(k => { $('#' + k).hidden = k !== t; });
-  replay($('#' + t), 'tab-in');
-  if (t === 'study') renderStudy();
-  if (t === 'brief') renderBrief();
-  if (t === 'pmarks') renderPMarks();
-  if (t === 'figs') renderFigs();
-  renderAsk();
-}
-const figById = (id, kind) => {
-  id = String(id ?? ''); if (/^T\d+$/i.test(id)) { kind = 'table'; id = id.slice(1); }
-  kind = kind || 'figure';
-  return P.figs.find(f => f.id === id && f.kind === kind) || P.figs.find(f => f.id === id);
-};
-function figHTML(f, big, short) {      // short：讲解里已经说了看什么，图注只留编号
-  if (!f) return '';
-  return `<figure class="pfig ${big ? 'big' : ''}"><button class="fimg" data-figgo="${f.page}" data-y="${f.rect[1]}" title="${L(`在论文第 ${f.page} 页查看`, `Show on page ${f.page}`)}"><img loading="lazy" src="${P.paper.base}${f.img}?v=${P.paper.figs_at || 0}" alt="" style="aspect-ratio:auto ${Math.max(1, f.rect[2] - f.rect[0]).toFixed(1)} / ${Math.max(1, f.rect[3] - f.rect[1]).toFixed(1)}"></button>
-    <figcaption><b>${f.kind === 'table' ? L('表', 'Table') : L('图', 'Figure')} ${esc(f.id)}</b> · ${L(`第 ${f.page} 页`, `p.${f.page}`)}${short ? '' : ` · ${esc(capText(f.caption).replace(/^(Figure|Fig\.|Table|Tab\.)\s*\d+\s*[.:|]\s*/i, '').replace(/^(.{0,220})\b.*$/s, (m, a) => a.length < m.length ? a.trimEnd() + '…' : m))}`}</figcaption></figure>`;
-}
-const pageLink = n => n ? `<a class="pglink" data-goto="${n}">${L(`第 ${n} 页`, `p.${n}`)}</a>` : '';
 const ul = xs => xs?.length ? `<ul class="blist">${xs.map(x => `<li>${md(x).replace(/^<p>|<\/p>$/g, '')}</li>`).join('')}</ul>` : '';
 const BRIEF_SECS = () => [
   ['problem', L('研究问题', 'The problem')], ['solution', L('解决思路', 'The approach')], ['framework', L('整体框架', 'The framework')],
@@ -90,17 +63,6 @@ function renderFigs() {
   el.innerHTML = P.figs.length ? `<p class="muted small">${L('从 PDF 里自动裁出来的图和表。点图片跳到论文里对应的位置。', 'Figures and tables cut out of the PDF. Click one to jump to it in the paper.')}</p>` + P.figs.map(f => figHTML(f)).join('')
     : `<div class="vocab-empty"><b>${L('没有识别到图表', 'No figures found')}</b>${L('这篇 PDF 里没有找到 “Figure N.” 开头的图注。', 'No captions starting with “Figure N.” were found in this PDF.')}</div>`;
 }
-// 去看一张图：这一节里有就滚过去；在别的节就弹出来看，不打断正在读的地方
-function goFig(f) {
-  const id = (f.kind === 'table' ? 'T' : '') + f.id, here = P.mode === 'page' || curSec()?.strips.some(t => t.fig === id);
-  if (here) { const el = $(`#pscroll [data-figid="${id}"]`); if (el) { showSide('src'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); return setTimeout(() => el.classList.remove('flash'), 1600); } }
-  if (here) return pReveal(f.page, (f.rect[1] + f.rect[3]) / 2, null, (f.rect[0] + f.rect[2]) / 2);
-  const own = P.secs.find(s => s.figs.includes(id)), dlg = $('#dlg');
-  dlg.innerHTML = `<form method="dialog" class="figdlg"><div class="dlg-head"><h2>${f.kind === 'table' ? L('表', 'Table') : L('图', 'Figure')} ${esc(f.id)}</h2><button class="ibtn" value="cancel" aria-label="${L('关闭', 'Close')}">${icon('x')}</button></div>
-    <div class="dlg-body">${figHTML(f, true)}</div>${own ? `<div class="dlg-foot"><span class="spacer"></span><button class="btn" type="button" id="figGo">${L('去它所在的小节', 'Go to its section')}${icon('right')}</button></div>` : ''}</form>`;
-  if (own) $('#figGo').onclick = () => { dlg.close(); goSec(own.id); pReveal(f.page, (f.rect[1] + f.rect[3]) / 2, null, (f.rect[0] + f.rect[2]) / 2); };
-  dlg.showModal();
-}
 async function onBriefClick(e) {
   const s = e.target.closest('[data-sec]');
   if (s) {
@@ -108,10 +70,7 @@ async function onBriefClick(e) {
     if (t) { t.style.scrollMarginTop = (toc ? toc.offsetHeight + 12 : 12) + 'px'; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     return;
   }
-  const g = e.target.closest('[data-goto]'); if (g) return pGo(+g.dataset.goto);
-  const fg = e.target.closest('[data-figgo]'); if (fg) return goFig(P.figs.find(f => f.page === +fg.dataset.figgo && String(f.rect[1]) === fg.dataset.y));
-  const fr = e.target.closest('[data-fig]');
-  if (fr) { const f = figById(fr.dataset.fig, fr.dataset.kind); return f ? goFig(f) : toast(L('没找到这张图', 'Figure not found')); }
+  if (onFigClick(e)) return;
   const a = e.target.closest('[data-act]'); if (!a) return;
   if (a.dataset.act === 'brief') return briefDialog();
   if (a.dataset.act === 'delbrief' && await ask(L('删除这篇论文的全文概览？', 'Delete the overview of this paper?'))) {
@@ -120,7 +79,7 @@ async function onBriefClick(e) {
 }
 // 旧的整篇解读里有小节内容：概览变了，小节讲解也重新取一次
 async function reloadSecs() {
-  try { P.explain = (await api(`papers/${encodeURIComponent(P.id)}/sections`)).explain; paintRail(); paintBlocks(); } catch {}
+  try { P.explain = (await api(`papers/${encodeURIComponent(P.id)}/sections`)).explain; paintRail(); P.paintBlocks(); } catch {}
 }
 function watchBrief(job, engine) {
   P.job = job; renderBrief();
@@ -134,7 +93,7 @@ function watchBrief(job, engine) {
     if (!P) return;
     P.job = j; bar();
     if (j.status === 'running') return;
-    if (j.status === 'done') { P.brief = j.result.brief; toast(L('全文概览写好了', 'The overview is ready')); pShowTab('brief'); }
+    if (j.status === 'done') { P.brief = j.result.brief; toast(L('全文概览写好了', 'The overview is ready')); P.showTab('brief'); }
     else { toast(srvMsg(j.message)); renderBrief(); }
   }, 3000);
 }
@@ -184,16 +143,17 @@ async function briefDialog() {
       const names = Object.fromEntries(BRIEF_SECS());
       msg(r.missing.length ? 'ok' : 'ok', L(`已保存：${r.saved.map(k => names[k] || k).join('、')}。`, `Saved: ${r.saved.map(k => names[k] || k).join(', ')}.`) +
         (r.missing.length ? L(` 还缺 ${r.missing.map(k => names[k] || k).join('、')}。`, ` Still missing: ${r.missing.map(k => names[k] || k).join(', ')}.`) : ''));
-      pShowTab('brief');
+      P.showTab('brief');
     } catch (e) { msg('bad', esc(e.message)); }
   };
   if ($('#bRun')) $('#bRun').onclick = async () => {
     try {
       const job = await api(`papers/${encodeURIComponent(P.id)}/brief/run`, { method: 'POST', json: {} });
-      dlg.close(); pShowTab('brief'); watchBrief(job, engine);
+      dlg.close(); P.showTab('brief'); watchBrief(job, engine);
     } catch (e) { msg('bad', esc(e.message)); }
   };
   dlg.showModal();
 }
 
-export { pShowTab, goFig, md, figById, figHTML, tex, pageLink, ul, BRIEF_SECS, renderBrief, renderFigs, onBriefClick, watchBrief, briefDialog };
+
+export { onBriefClick, renderBrief, renderFigs };

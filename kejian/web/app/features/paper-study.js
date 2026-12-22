@@ -3,15 +3,14 @@
 import { api, ask, pollJob, srvMsg, toast } from '../core/api.js';
 import { L, pl } from '../core/i18n.js';
 import { pendingAsks } from '../core/offline.js';
-import { $, $$, esc, icon, store } from '../core/util.js';
+import { $, $$, copyText, esc, icon, store } from '../core/util.js';
 import { explainKit } from '../components/explain-html.js';
 import { chatLinks, lastChat as savedChat, wireChats } from '../components/webchat.js';
 import { md, mdLine } from '../components/text.js';
-import { P, curSec, goSec, paintBlocks, showParas, showSide } from '../views/paper.js';
-import { copyText } from './ai-tasks.js';
+import { P } from '../core/state.js';
 import { hidePop } from './lookup.js';
 import { waitingHTML } from './qa.js';
-import { figById, figHTML, onBriefClick, pShowTab } from './paper-brief.js';
+import { figById, figHTML, onFigClick } from './paper-figs.js';
 
 const base = () => `papers/${encodeURIComponent(P.id)}/sections`;
 const qaBase = () => `qa/paper/${encodeURIComponent(P.id)}/`;
@@ -96,7 +95,7 @@ function waitHTML() {
 }
 function renderStudy() {
   const el = $('#study'); if (!el || !P) return;
-  const s = curSec();
+  const s = P.curSec();
   if (!s) { el.innerHTML = `<div class="empty"><h3>${L('这篇论文没能拆成小节', 'This paper could not be split')}</h3><p>${L('它可能是扫描件。可以看“全文概览”。', 'It may be a scan. Try the Overview tab.')}</p></div>`; return; }
   const e = P.explain[s.id], ts = threadsOf(s.id);
   const inPlace = ts.filter(t => t.note && t.note.on !== false), rest = ts.filter(t => !inPlace.includes(t));
@@ -136,8 +135,8 @@ const restHTML = ts => ts.length ? `<h2>${L('没放进讲解的问答', 'Questio
 
 // 左边读到哪一块，右边就标出哪一块；jump：点了编号，一定滚过去
 function studySync(id, jump) {
-  if (P.tab !== 'study') { if (!jump) return; pShowTab('study'); }
-  if (jump) showSide('ai');
+  if (P.tab !== 'study') { if (!jump) return; P.showTab('study'); }
+  if (jump) P.showSide('ai');
   const pane = $('#study'), el = $(`.st-b[data-b="${id}"]`, pane); if (!el) return;
   if (!jump && (el.classList.contains('on') || pane.matches(':hover') || pane.contains(document.activeElement))) return;
   $$('.st-b.on', pane).forEach(x => x.classList.remove('on')); el.classList.add('on');
@@ -151,9 +150,9 @@ async function onStudyClick(ev) {
   const on = ev.target.closest('[data-askon]');
   if (on) { Object.assign(P.ask, { on: on.dataset.askon, thread: '', quote: '' }); renderAsk(); return $('#askIn')?.focus(); }
   const pa = ev.target.closest('[data-para]');
-  if (pa) { const b = P.explain[P.sec].blocks.find(x => x.id === pa.dataset.para); $$('.st-b').forEach(x => x.classList.toggle('on', x.dataset.b === b.id)); showSide('src'); return showParas(b.p, true); }
+  if (pa) { const b = P.explain[P.sec].blocks.find(x => x.id === pa.dataset.para); $$('.st-b').forEach(x => x.classList.toggle('on', x.dataset.b === b.id)); P.showSide('src'); return P.showParas(b.p, true); }
   const b = ev.target.closest('[data-st]');
-  if (!b) return onBriefClick(ev);
+  if (!b) return onFigClick(ev);
   if (b.dataset.st === 'move') return;
   const box = b.closest('[data-tid]'), t = box && P.threads.find(x => x.id === box.dataset.tid);
   switch (b.dataset.st) {
@@ -184,7 +183,7 @@ function showNote(tid) {
 /* ================================================================ 底部的提问框（固定，不随讲解滚动） */
 function renderAsk() {
   const el = $('#askBar'); if (!el || !P) return;
-  const s = curSec(), a = P.ask, show = P.tab === 'study' && !!s;
+  const s = P.curSec(), a = P.ask, show = P.tab === 'study' && !!s;
   el.hidden = !show; if (!show) return;
   const focus = document.activeElement?.id, e = P.explain[P.sec];
   const t = a.thread && P.threads.find(x => x.id === a.thread), part = a.on && partsOf(e).find(([id]) => id === a.on);
@@ -229,9 +228,9 @@ function setupAsk() {
 // 选中原文 → 问 AI
 function pAskAbout(text, sec) {
   hidePop(); getSelection()?.removeAllRanges();
-  if (sec && sec !== P.sec) goSec(sec, { keepScroll: true });
+  if (sec && sec !== P.sec) P.goSec(sec, { keepScroll: true });
   Object.assign(P.ask, { quote: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 3000), on: '', thread: '' });
-  pShowTab('study'); showSide('ai'); renderAsk(); $('#askIn')?.focus();
+  P.showTab('study'); P.showSide('ai'); renderAsk(); $('#askIn')?.focus();
 }
 function quoteOf() {
   const a = P.ask, part = a.on && partsOf(P.explain[P.sec]).find(([id]) => id === a.on);
@@ -241,7 +240,7 @@ async function send() {
   const a = P.ask, id = P.id, q = a.draft.trim(), quote = quoteOf();
   if (a.busy) return toast(L('上一个问题还在回答中…', 'Still answering the last question…'));
   if (!q && !a.quote) { $('#askIn')?.focus(); return; }
-  const body = { sec: P.sec, page: curSec().page, q, quote, ...(a.thread ? { thread: a.thread } : {}) };
+  const body = { sec: P.sec, page: P.curSec().page, q, quote, ...(a.thread ? { thread: a.thread } : {}) };
   if (!P.settings) { try { P.settings = await api('settings'); } catch { P.settings = {}; } }
   if (isWeb()) {
     try { const r = await api(qaBase() + 'prompt', { method: 'POST', json: body }); await copyText(r.prompt); a.pending = { body, prompt: r.prompt, text: '' }; Object.assign(a, { draft: '', quote: '', on: '', thread: '' }); renderAsk(); $('#askPaste')?.focus(); }
@@ -268,7 +267,7 @@ async function send() {
 function answered(t) {
   upsert(t); P.open[t.id] = true;
   paintRail(); renderAsk();
-  if (t.sec !== P.sec) return toast(L(`回答好了：${t.note?.title || t.turns[0].q}`, `Answered: ${t.note?.title || t.turns[0].q}`), { label: L('去看', 'Show'), ms: 8000, fn: () => { goSec(t.sec); showNote(t.id); } });
+  if (t.sec !== P.sec) return toast(L(`回答好了：${t.note?.title || t.turns[0].q}`, `Answered: ${t.note?.title || t.turns[0].q}`), { label: L('去看', 'Show'), ms: 8000, fn: () => { P.goSec(t.sec); showNote(t.id); } });
   renderStudy(); showNote(t.id);
 }
 
@@ -291,7 +290,7 @@ function watchSections(job) {
       const fresh = j.finished.includes(P.sec) && !P.explain[P.sec];
       try { P.explain = (await api(base())).explain; } catch {}
       if (P?.id !== id) return;
-      if (fresh || j.finished.includes(P.sec)) { paintBlocks(); if (P.tab === 'study') renderStudy(); renderAsk(); }
+      if (fresh || j.finished.includes(P.sec)) { P.paintBlocks(); if (P.tab === 'study') renderStudy(); renderAsk(); }
     }
     bar(); paintRail();
     if (j.status === 'running') return;
@@ -303,7 +302,7 @@ function watchSections(job) {
 }
 async function secDialog(ids) {
   try { P.settings = await api('settings'); } catch {}
-  const run = async list => { const job = await api(base() + '/run', { method: 'POST', json: { secs: list } }); pShowTab('study'); watchSections(job); };
+  const run = async list => { const job = await api(base() + '/run', { method: 'POST', json: { secs: list } }); P.showTab('study'); watchSections(job); };
   if (!isWeb() && ids.length === 1) { try { return await run(ids); } catch (e) { return toast(e.message); } }
   const dlg = $('#dlg'), sel = new Set(ids), auto = !isWeb();
   let chat = savedChat();
@@ -331,7 +330,7 @@ async function secDialog(ids) {
     $('#sSave').onclick = async () => {
       try {
         const r = await api(base() + '/save', { method: 'POST', json: { secs: list(), text: $('#sText').value, by: chat } });
-        P.explain = r.explain; paintBlocks(); paintRail(); pShowTab('study');
+        P.explain = r.explain; P.paintBlocks(); paintRail(); P.showTab('study');
         const left = list().filter(id => !r.saved.includes(id));
         if (!left.length) { dlg.close(); return toast(L(`已保存 ${r.saved.length} 节讲解`, `Saved ${pl(r.saved.length, 'section')}`)); }
         $('#sText').value = ''; msg('ok', L(`已保存 ${r.saved.length} 节，还差：${left.map(id => secLabel(P.secs.find(s => s.id === id))).join('、')}。对 AI 说“继续”，再粘贴一次。`, `Saved ${r.saved.length}. Still missing: ${left.map(id => secLabel(P.secs.find(s => s.id === id))).join(', ')}. Say “continue” and paste again.`));

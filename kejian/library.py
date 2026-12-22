@@ -24,9 +24,47 @@ def _read(p: Path, default):
         return default
 
 
+_cache: dict[str, tuple] = {}
+
+
+def read_cached(p: Path, default=None):
+    """同 _read，但文件没变就直接用上次解析好的结果。返回的是共用的对象：只读，绝不能改。
+    给要反复扫全部题库 / 课件文字的地方用（课程总览、单词出处、搜索、错题本）。"""
+    try:
+        st = p.stat()
+    except OSError:
+        return default
+    sig, hit = (st.st_mtime_ns, st.st_size), _cache.get(str(p))
+    if hit and hit[0] == sig:
+        return hit[1]
+    data = _read(p, None)
+    if data is None:
+        return default
+    if len(_cache) > 1500:
+        _cache.clear()
+    _cache[str(p)] = (sig, data)
+    return data
+
+
+_made: set[str] = set()
+
+
+def ensure_dir(d: Path) -> Path:
+    """建目录，每个目录只真的建一次：列题库、算进度时会调用几百次，在 Windows 上每次都很慢。"""
+    if str(d) not in _made:
+        d.mkdir(parents=True, exist_ok=True)
+        _made.add(str(d))
+    return d
+
+
 def _write(p: Path, data):
     tmp = p.with_suffix(p.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    try:
+        tmp.write_text(text, encoding="utf-8")
+    except FileNotFoundError:                    # 目录中途被删了
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(text, encoding="utf-8")
     # Windows 上别的线程正在读这个文件时 replace 会被拒绝，稍等再试
     for i in range(20):
         try:
@@ -40,8 +78,7 @@ def _write(p: Path, data):
 
 def roots():
     """(根目录, 是否只读)。examples/ 里的示例课件只读。"""
-    LIBRARY.mkdir(parents=True, exist_ok=True)
-    yield LIBRARY, False
+    yield ensure_dir(LIBRARY), False
     if EXAMPLES.is_dir():
         yield EXAMPLES, True
 

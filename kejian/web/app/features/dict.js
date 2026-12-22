@@ -2,9 +2,7 @@
 import { api } from '../core/api.js';
 import { LANG, forLang } from '../core/i18n.js';
 import { canOffline, isOffline } from '../core/offline.js';
-import { P } from '../views/paper.js';
-import { QZ, quizSrc } from '../views/quiz.js';
-import { R } from '../views/reader.js';
+import { P, QZ, R } from '../core/state.js';
 
 /* ================================================================ 词典 */
 const dictCache = new Map();
@@ -83,7 +81,7 @@ function pageCtx(w) {
   return out.slice(0, 300);
 }
 function srcEntry(w) {
-  if (QZ) return quizSrc(w);
+  if (QZ) return QZ.src(w);
   if (P) return { course: null, src: [{ kind: 'deck', id: P.id, page: P.lastCtx?.page || P.cur, ctx: P.lastCtx?.ctx || '' }] };
   if (R) return { course: R.deck.course || null, src: [{ kind: 'deck', id: R.id, page: R.cur, ctx: pageCtx(w) }] };
   return {};

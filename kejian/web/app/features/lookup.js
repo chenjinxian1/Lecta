@@ -4,14 +4,8 @@ import { L, LANG, hasCJK } from '../core/i18n.js';
 import { autoSpeak, speak } from '../core/speech.js';
 import { $, $$, esc, icon } from '../core/util.js';
 import { courseMeaning, fetchDict, srcEntry } from './dict.js';
-import { paperSelection } from './paper-marks.js';
 import { isPhone } from './phone-ui.js';
-import { addHighlight, hlDots, selHighlight, showHlPop, tlText } from './qa.js';
 import { addWord, enDef, findWord, inVocab, meaningOf, removeWord } from './vocab-data.js';
-import { P } from '../views/paper.js';
-import { QZ } from '../views/quiz.js';
-import { R } from '../views/reader.js';
-import { renderVocab } from '../views/reader-vocab.js';
 
 /* ================================================================ 查词弹窗 */
 const pop = $('#pop');
@@ -33,6 +27,7 @@ function placePop(at) {
 }
 function hidePop() { pop.hidden = true; popToken++; }
 const popHead = w => `<div class="head"><div class="word">${esc(w)}</div><button class="speak" title="${L('英式发音', 'British pronunciation')}">${icon('speak')}</button><button class="x" title="${L('关闭', 'Close')} (Esc)">${icon('x')}</button></div>`;
+// extra.dots / extra.pick：选中的文字还能高亮时，颜色按钮和点了以后做什么
 async function lookup(q, at, extra = {}) {
   const token = ++popToken;
   const course = courseMeaning(q);
@@ -63,7 +58,7 @@ async function lookup(q, at, extra = {}) {
     (course ? `<div class="course"><small>${L('本课释义', 'In this course')}</small>${esc(course)}</div>` : '') +
     (myMean && myMean !== course ? `<div class="course mine"><small>${L('我的单词本', 'My word book')}</small>${esc(myMean)}</div>` : '') +
     body +
-    (extra.hl ? `<div class="hlrow"><span>${L('高亮', 'Highlight')}</span>${hlDots()}</div>` : '') +
+    (extra.dots ? `<div class="hlrow"><span>${L('高亮', 'Highlight')}</span>${extra.dots}</div>` : '') +
     `<div class="foot"><span>${d.offline ? L('离线词典', 'Offline dictionary') : d.fallback ? L('备用词典', 'Backup dictionary') : L('有道词典', 'Youdao')}${LANG === 'en' && (d.enTried || d.fallback) ? ' + Free Dictionary' : ''} · ${L('英式发音', 'UK audio')}</span>
       ${mine ? `<button class="ibtn unsave" title="${L('移出单词本', 'Remove from word book')}">${icon('trash')}</button>` : ''}
       <button class="save ${mine ? 'on' : ''}">${icon('star')}<span>${mine ? L('已收藏', 'Saved') : L('收藏', 'Save')}</span></button></div>`;
@@ -73,24 +68,23 @@ async function lookup(q, at, extra = {}) {
 function wirePop(word, entry, extra = {}) {
   $('.speak', pop).onclick = () => speak(word);
   $('.x', pop).onclick = hidePop;
-  if (extra.hl) $$('[data-hl]', pop).forEach(b => b.onclick = () => addHighlight(extra.hl, b.dataset.hl));
+  if (extra.dots) $$('[data-hl]', pop).forEach(b => b.onclick = () => extra.pick(b.dataset.hl));
   const s = $('.save', pop);
   if (s && entry) s.onclick = async () => {
     const was = inVocab(word);
     try { await addWord(entry); } catch (e) { return toast(e.message); }
     s.classList.add('on'); $('span', s).textContent = L('已收藏', 'Saved');
-    if (R?.tab === 'vocab') renderVocab();
     toast(was ? L('已在单词本里，记下了这个出处', 'Already saved; this source was added') : L('已加入单词本', 'Added to word book'), { label: L('打开单词本', 'Open word book'), fn: () => { location.hash = `#/vocab?q=${encodeURIComponent(word)}`; } });
   };
   const u = $('.unsave', pop);
   if (u) u.onclick = async () => {
     try { await removeWord(word); } catch (e) { return toast(e.message); }
-    hidePop(); if (R?.tab === 'vocab') renderVocab();
+    hidePop();
     toast(L('已移出单词本', 'Removed from word book'));
   };
 }
 
-/* ---------- 划词：拖选 / 双击 / 在课件上单击一个词 ---------- */
+// 选区两头补齐成整个单词
 function snapToWords(sel) {
   const r = sel.getRangeAt(0).cloneRange();
   const isL = c => /[A-Za-z'’-]/.test(c || '');
@@ -105,36 +99,6 @@ function snapToWords(sel) {
   }
   try { r.setStart(sc, so); r.setEnd(ec, eo); if (!r.collapsed) { sel.removeAllRanges(); sel.addRange(r); } } catch {}
 }
-let downAt = null;
-document.addEventListener('mousedown', e => { downAt = { x: e.clientX, y: e.clientY }; if (!pop.hidden && !e.target.closest('.pop')) hidePop(); });
-document.addEventListener('mouseup', e => {
-  if ((!R && !QZ && !P) || R?.editing || P?.pinMode || e.target.closest('.pop, .dball, .tools, .strip, .tabs, .nav, .topnav, [data-say], [data-act], button, input, textarea, select, dialog, a, aside.panel')) return;
-  const moved = downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4;
-  const wordSpan = e.target.closest('.tl span, .flow .fw');
-  const detail = e.detail;
-  setTimeout(() => {
-    const sel = getSelection();
-    if (P) return paperSelection(sel, wordSpan, moved, detail);
-    if (wordSpan && !moved && detail === 1 && (!sel || sel.isCollapsed)) {
-      const tn = wordSpan.firstChild;
-      const m = tn.data.match(/[A-Za-z][A-Za-z'’-]*[A-Za-z]|[A-Za-z]/);
-      if (!m) return;
-      const r = document.createRange(); r.setStart(tn, m.index); r.setEnd(tn, m.index + m[0].length);
-      sel.removeAllRanges(); sel.addRange(r);
-    }
-    if (!sel || sel.isCollapsed) return;
-    snapToWords(sel);
-    const range = sel.getRangeAt(0);
-    const hl = selHighlight(range);
-    const rect = range.getBoundingClientRect();
-    const at = { x: rect.left, y: rect.bottom, top: rect.top };
-    const inTl = $('#tl')?.contains(range.commonAncestorContainer);
-    let q = (inTl ? tlText(range) : sel.toString()).replace(/[‘’]/g, "'").replace(/\s+/g, ' ').replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '').trim();
-    if (!q || /[一-鿿]/.test(q) || q.length > 60 || q.split(' ').length > 6) { if (hl) showHlPop(hl, at); return; }
-    q = q.replace(/'s$/i, '');
-    lookup(q, at, { hl });
-  }, 10);
-});
 
 export function setPopToken(v) { return (popToken = v); }
-export { pop, popToken, placePop, hidePop, popHead, lookup, wirePop, snapToWords, downAt };
+export { pop, popToken, placePop, hidePop, lookup, snapToWords };

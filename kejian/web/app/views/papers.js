@@ -1,12 +1,14 @@
 /* 论文库：文件夹、列表、导入 */
 import { api, ask, pollJob, srvMsg, toast, undoToast } from '../core/api.js';
 import { L, pl } from '../core/i18n.js';
+import { replaceHash, setCleanup } from '../core/nav.js';
 import { APP } from '../core/prefs.js';
 import { $, $$, esc, icon, store } from '../core/util.js';
 import { renderPMarks } from '../features/paper-marks.js';
-import { cleanup, pageBar, refreshNav, setCleanup, wireBar } from '../router.js';
-import { SWATCHES, copyExport } from './home.js';
-import { P } from './paper.js';
+import { pageBar, refreshNav, wireBar } from '../shell.js';
+import { SWATCHES, swatchesHTML, wireSwatches } from '../components/swatches.js';
+import { copyExport } from '../features/library-dialogs.js';
+import { P } from '../core/state.js';
 
 /* ================================================================ 论文库 */
 const pendingPapers = new Map();   // key -> {id, name, job, folder}
@@ -68,7 +70,7 @@ function renderFolders() {
     if (e.target.closest('#newFolder')) return folderDialog();
     const f = e.target.closest('[data-f]'); if (!f) return;
     PL.folder = f.dataset.f;
-    history.replaceState(null, '', '#/papers' + (PL.folder ? '?f=' + encodeURIComponent(PL.folder) : ''));
+    replaceHash('#/papers' + (PL.folder ? '?f=' + encodeURIComponent(PL.folder) : ''));
     renderFolders(); renderPaperList();
   };
   // 把论文拖到文件夹上
@@ -212,11 +214,11 @@ async function folderDialog(f) {
   dlg.innerHTML = `<form method="dialog"><div class="dlg-head"><h2>${f ? L('文件夹设置', 'Folder settings') : L('新建文件夹', 'New folder')}</h2><button class="ibtn" value="cancel" aria-label="${L('关闭', 'Close')}">${icon('x')}</button></div>
     <div class="dlg-body">
       <label class="field"><span>${L('名称', 'Name')}</span><input type="text" id="fName" value="${esc(f?.name || '')}" placeholder="${L('例如：3D 重建、毕业论文、CVPR 2025', 'e.g. 3D reconstruction, Thesis, CVPR 2025')}" autofocus></label>
-      <div class="field"><span>${L('颜色', 'Colour')}</span><div class="swatches">${SWATCHES.map(c => `<button type="button" class="sw ${c === color ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>
+      <div class="field"><span>${L('颜色', 'Colour')}</span>${swatchesHTML(color)}</div>
       ${f ? `<p class="muted small">${L('删除文件夹不会删除论文，里面的论文会回到“未归档”。', 'Deleting a folder keeps its papers; they become unfiled.')}</p>` : ''}</div>
     <div class="dlg-foot">${f ? `<button class="btn ghost danger" type="button" id="fDel">${L('删除文件夹', 'Delete folder')}</button>` : ''}<span class="spacer"></span>
       <button class="btn" value="cancel">${L('取消', 'Cancel')}</button><button class="btn primary" id="fOk" value="ok">${L('保存', 'Save')}</button></div></form>`;
-  $$('.sw', dlg).forEach(b => b.onclick = () => { color = b.dataset.c; $$('.sw', dlg).forEach(x => x.classList.toggle('on', x === b)); });
+  wireSwatches(dlg, c => { color = c; });
   $('#fOk').onclick = async e => {
     e.preventDefault();
     const name = $('#fName').value.trim(); if (!name) return $('#fName').focus();
@@ -272,4 +274,12 @@ async function paperDialog(p, after) {
   dlg.showModal();
 }
 
-export { pendingPapers, PL, authorsText, showPapers, loadPapers, folderOf, renderFolders, filteredPapers, paperRow, pendingPaperRows, renderPaperList, editRowNote, watchPaperJob, importPaper, folderSelect, ensureFolders, addPaperDialog, folderDialog, paperDialog };
+
+// 把 PDF 拖到论文库里：导入到正在看的文件夹
+document.addEventListener('drop', e => {
+  if (!$('#plist')) return;
+  e.preventDefault();
+  [...(e.dataTransfer?.files || [])].forEach(f => importPaper(f, PL?.folder && PL.folder !== '-' ? PL.folder : null));
+});
+
+export { paperDialog, showPapers };

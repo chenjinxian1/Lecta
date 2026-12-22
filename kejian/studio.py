@@ -6,16 +6,18 @@
     再 python -m kejian save … 存进课件库（见 AGENTS.md）
   * 设置成 Claude Code / API Key 时，网页里也可以一键自动生成
 
-  quiz_prompt / save_quiz_reply     根据一份或几份课件出选择题，题目带课件页码，自动挂到同一门课
+  quiz_prompt / save_quiz_reply     根据一份或几份课件出选择题或大题（essay），题目带课件页码，自动挂到同一门课
   words_prompt / save_words_reply   从课件里挑生词，带页码和原句，进单词本
   collect_from_notes / _from_quiz   不用 AI：把讲解卡片、题目里的关键术语收进单词本
   where(words)                      每个生词还出现在本课程的哪些课件页、哪些题里
 """
+import bisect
+import functools
 import json
 import re
 import time
 
-from . import config, library, manual, qa, quiz, userdata
+from . import config, essay, library, manual, qa, quiz, userdata
 
 PAGE_CHARS = 1500           # 每页文字最多带多少字符进提示词
 
@@ -140,7 +142,20 @@ _QUIZ_FORMAT = """Output only one ```json code block and nothing else:
 ```"""
 
 
-def quiz_prompt(deck_ids: list[str], count: int = 10, focus: str = "", language: str | None = None) -> str:
+QUIZ_TYPES = ("choice", "essay")
+
+
+def quiz_type(v) -> str:
+    return v if v in QUIZ_TYPES else "choice"
+
+
+def quiz_count(v, kind: str = "choice") -> int:
+    """题数：选择题 3–60（默认 10），大题 1–20（默认 5）。"""
+    lo, hi, usual = (1, 20, 5) if kind == "essay" else (3, 60, 10)
+    return max(lo, min(hi, int(v or usual)))
+
+
+def quiz_prompt(deck_ids: list[str], count: int = 10, focus: str = "", language: str | None = None, kind: str = "choice") -> str:
     language = language or _lang()
     keys = _chapter_keys(deck_ids)
     fields = '"q_zh": "...", "opts_zh": ["...", "...", "...", "..."], "exp_zh": "...", "exp_en": "...",' if language == "zh" else '"exp_en": "...",'
@@ -157,6 +172,8 @@ def quiz_prompt(deck_ids: list[str], count: int = 10, focus: str = "", language:
         "",
         _QUIZ_LANG.get(language, _QUIZ_LANG["zh"]),
     ]
+    if kind == "essay":
+        parts = essay.prompt_rules(count, language)
     if focus.strip():
         parts += ["", f"Focus: {focus.strip()}"]
     asked = qa.quiz_focus(deck_ids)
@@ -164,15 +181,16 @@ def quiz_prompt(deck_ids: list[str], count: int = 10, focus: str = "", language:
         parts += ["", "While studying, the student asked the AI these questions. They show what was unclear, so make a few "
                       "questions (not all of them) that check these points:"]
         parts += [f"- (chapter {keys[d]}, slide {p}) {q}" for d, p, q in asked]
-    parts += ["", _QUIZ_FORMAT.replace("%LANG_FIELDS%", fields), "", "Slides:", ""]
+    parts += ["", essay.prompt_format(language) if kind == "essay" else _QUIZ_FORMAT.replace("%LANG_FIELDS%", fields), "", "Slides:", ""]
     parts += [_slides_block(d, keys[d]) for d in deck_ids]
     return "\n".join(parts)
 
 
 def save_quiz_reply(text: str, deck_ids: list[str], course: str | None = None, title: str | None = None) -> dict:
     data = _payload(text)
-    if isinstance(data, list):
-        data = {"questions": data}
+    if isinstance(data, list):          # 回复中途断了：只留完整的题，断掉那题里零散的采分点不要
+        whole = [x for x in data if isinstance(x, dict) and (x.get("q") or x.get("question"))]
+        data = {"questions": whole or data}
     if not isinstance(data, dict):
         raise ValueError("回复里的 JSON 不是题库格式")
     keys = _chapter_keys(deck_ids)
@@ -315,11 +333,65 @@ def collect_from_quiz(quiz_id: str) -> dict:
 
 
 # ---------------------------------------------------------------- 生词出现在哪里
+@functools.lru_cache(maxsize=8192)
 def _word_re(w: str) -> re.Pattern:
     toks = [re.escape(t) for t in userdata._key(w).split(" ") if t]
     body = r"[\s\-]+".join(toks)
     tail = r"(?:s|es|ed|d|ing|'s)?" if len(toks) == 1 and len(toks[0]) > 3 else r"(?:s|es)?"
     return re.compile(r"(?<![A-Za-z])" + body + tail + r"(?![A-Za-z])", re.I)
+
+
+class _Blob:
+    """一份课件（或一套题）的全部文字拼成一整段，记着每一页（题）从哪里开始。
+    找一个词先用很快的 str.find 定位词头，再用正则确认，比逐页跑正则快一个数量级；
+    找过的词记下来，文件没变就不用再找。"""
+
+    def __init__(self, sig, parts: list[tuple]):
+        self.sig, self.nos, self.starts, self.found = sig, [n for n, _ in parts], [], {}
+        pos, out = 0, []
+        for _, t in parts:
+            t = t.lower()
+            self.starts.append(pos)
+            out.append(t)
+            pos += len(t) + 1
+        self.text = "\0".join(out)              # \0 不算空白，跨页的词组不会误配
+
+    def find(self, w: str) -> list:
+        key = userdata._key(w)
+        if len(key) < 3:
+            return []
+        hit = self.found.get(key)
+        if hit is None:
+            head, at, idx = key.split(" ")[0], 0, []
+            while (at := self.text.find(head, at)) >= 0:
+                i = bisect.bisect_right(self.starts, at) - 1
+                if _word_re(key).match(self.text, at):
+                    idx.append(self.nos[i])
+                    if i + 1 == len(self.starts):
+                        break
+                    at = self.starts[i + 1]       # 这一页已经有了，直接去下一页
+                else:
+                    at += 1
+            hit = self.found[key] = sorted(set(idx))
+        return hit
+
+
+_blobs: dict[tuple, _Blob] = {}
+
+
+def _blob(kind: str, iid: str) -> _Blob:
+    path = library.deck_dir(iid) / "deck.json" if kind == "deck" else quiz.quiz_path(iid)
+    st = path.stat()
+    sig, hit = (st.st_mtime_ns, st.st_size), _blobs.get((kind, iid))
+    if hit and hit.sig == sig:
+        return hit
+    data = library.read_cached(path, {})
+    if kind == "deck":
+        parts = [(p["n"], (p.get("text") or "") + "\n" + (p.get("notes") or "")) for p in data.get("pages", [])]
+    else:
+        parts = [(q.get("n"), q.get("q", "") + "\n" + "\n".join(essay.texts(q))) for q in data.get("questions", [])]
+    b = _blobs[(kind, iid)] = _Blob(sig, parts)
+    return b
 
 
 def _scope(course):
@@ -331,35 +403,34 @@ def _scope(course):
 def where(words: list[str], course: str | None = None) -> dict:
     """{单词: [{"kind": "deck", "id", "pages": [...]}, {"kind": "quiz", "id", "n": [...]}]}"""
     decks, quizzes = _scope(course)
-    texts = []        # (kind, id, 编号, 小写文字)
-    for d in decks:
-        for p in _deck(d["id"]).get("pages", []):
-            t = (p.get("text") or "") + "\n" + (p.get("notes") or "")
-            texts.append(("deck", d["id"], p["n"], t.lower()))
-    for z in quizzes:
-        for q in quiz._raw(z["id"]).get("questions", []):
-            texts.append(("quiz", z["id"], q.get("n"), (q.get("q", "") + "\n" + "\n".join(q.get("opts", []))).lower()))
+    blobs = [("deck", d["id"], _blob("deck", d["id"])) for d in decks] + [("quiz", z["id"], _blob("quiz", z["id"])) for z in quizzes]
     out = {}
     for w in words:
-        key = userdata._key(w)
-        if len(key) < 3:
-            continue
-        stem = key.split(" ")[0][:max(3, len(key.split(" ")[0]) - 2)]
-        rx, hits = _word_re(w), {}
-        for kind, iid, no, low in texts:
-            if stem in low and rx.search(low):
-                hits.setdefault((kind, iid), []).append(no)
+        hits = [{"kind": k, "id": i, ("pages" if k == "deck" else "n"): b.find(w)} for k, i, b in blobs if b.find(w)]
         if hits:
-            out[w] = [{"kind": k, "id": i, ("pages" if k == "deck" else "n"): sorted(set(v))} for (k, i), v in hits.items()]
+            out[w] = hits
     return out
 
 
+_where_last: dict = {}
+
+
 def where_by_course(course: str | None = None) -> dict:
-    """单词本里每个词出现在哪些课件页和题目里。每个词只在它自己那门课里找（没分课程的词在全部里找）。"""
+    """单词本里每个词出现在哪些课件页和题目里。每个词只在它自己那门课里找（没分课程的词在全部里找）。
+    单词、课件和题库都没变时直接用上次的结果。"""
+    words = [(v["w"], v.get("course")) for v in userdata.load_vocab()]
+    sig = (words, [(d["id"], d["created"], d.get("course")) for d in library.list_decks()],
+           [(p.name, p.stat().st_mtime_ns) for p in quiz.quiz_root().glob("*.json")])
+    if _where_last.get(course, (None,))[0] != sig:
+        _where_last[course] = (sig, _where_all(words, course))
+    return _where_last[course][1]
+
+
+def _where_all(words: list[tuple], course: str | None) -> dict:
     groups = {}
-    for v in userdata.load_vocab():
-        if not course or v.get("course") == course:
-            groups.setdefault(v.get("course") or None, []).append(v["w"])
+    for w, c in words:
+        if not course or c == course:
+            groups.setdefault(c or None, []).append(w)
     out = {}
     for c, ws in groups.items():
         out.update(where(ws, c))
@@ -368,16 +439,5 @@ def where_by_course(course: str | None = None) -> dict:
 
 def deck_words(deck_id: str) -> list[dict]:
     """单词本里所有出现在这份课件里的词（不管是在哪里收藏的）：[{w, pages}]。"""
-    pages = _deck(deck_id).get("pages", [])
-    low = [(p["n"], ((p.get("text") or "") + "\n" + (p.get("notes") or "")).lower()) for p in pages]
-    out = []
-    for v in userdata.load_vocab():
-        key = userdata._key(v["w"])
-        if len(key) < 3:
-            continue
-        stem = key.split(" ")[0][:max(3, len(key.split(" ")[0]) - 2)]
-        rx = _word_re(v["w"])
-        hit = [n for n, t in low if stem in t and rx.search(t)]
-        if hit:
-            out.append({"w": v["w"], "pages": hit})
-    return out
+    b = _blob("deck", deck_id)
+    return [{"w": v["w"], "pages": b.find(v["w"])} for v in userdata.load_vocab() if b.find(v["w"])]

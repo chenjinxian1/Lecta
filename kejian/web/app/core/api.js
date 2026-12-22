@@ -20,7 +20,15 @@ function srvMsg(m) {
 }
 // 每一页标注“动手之前的样子”：保存时一起交上去，服务器就能和别的设备改过的内容合并，而不是整页覆盖
 const SEEN = new Map(), MARKS = /^(decks\/[^/]+\/marks)\/(\d+)$/;
+// 一个页面里好几处同时要同一份数据（侧栏和首页都要课程清单）：只问服务器一次，各拿一份拷贝。改过东西后重新问
+const flying = new Map();
 async function api(path, opts = {}) {
+  if (opts.method && opts.method !== 'GET') { flying.clear(); try { return await call(path, opts); } finally { flying.clear(); } }
+  if (flying.has(path)) return structuredClone(await flying.get(path));
+  const p = call(path, opts); flying.set(path, p);
+  try { return await p; } finally { if (flying.get(path) === p) flying.delete(path); }
+}
+async function call(path, opts) {
   const mk = opts.method && path.match(MARKS), seen = mk && SEEN.get(mk[1]);
   const remember = out => { if (seen) { const { base: _b, ...pg } = opts.json; seen[mk[2]] = structuredClone(pg); } return out; };
   if (seen) opts = { method: 'PUT', json: { ...(opts.json || { star: false, note: '', hl: [] }), base: seen[mk[2]] || null } };
@@ -32,6 +40,7 @@ async function api(path, opts = {}) {
   if (later) init.signal = AbortSignal.timeout(12000);
   if (opts.json !== undefined) { init.body = JSON.stringify(opts.json); init.headers['Content-Type'] = 'application/json'; }
   if (opts.body) init.body = opts.body;
+  if (opts.keepalive) init.keepalive = true;                                                                // 关页面时也要发出去
   let r;
   try {
     r = await fetch('/api/' + path, init);
@@ -58,14 +67,14 @@ async function api(path, opts = {}) {
     remember(); touch(path);
     if (data?.id && data.status === 'running') JOBS.set(data.id, path);
   }
-  if (!r.ok) throw new Error(data.error || L(`请求失败 (${r.status})`, `Request failed (${r.status})`));
+  if (!r.ok) throw Object.assign(new Error(data.error || L(`请求失败 (${r.status})`, `Request failed (${r.status})`)), { status: r.status });
   return data;
 }
 let toastTimer;
 function toast(msg, action) {
   const t = $('#toast');
-  t.innerHTML = esc(msg) + (action?.label ? ` <a>${esc(action.label)}</a>` : '');
-  if (action?.label) $('a', t).onclick = () => { t.classList.remove('show'); action.fn(); };
+  t.innerHTML = esc(msg) + (action?.label ? ` <button type="button">${esc(action.label)}</button>` : '');
+  if (action?.label) $('button', t).onclick = () => { t.classList.remove('show'); action.fn(); };
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), action?.ms || (action?.label ? 5000 : 1800));
@@ -85,7 +94,7 @@ function ask(message, { ok, cancel, danger = false, title = '' } = {}) {
     d.addEventListener('close', () => resolve(d.returnValue === 'ok'), { once: true });
     d.returnValue = '';
     d.showModal();
-    $('[value="ok"]', d).focus();
+    $(danger ? '[value="cancel"]' : '[value="ok"]', d).focus();             // 删东西的确认框：直接按回车是“取消”
   });
 }
 

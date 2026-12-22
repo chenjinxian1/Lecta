@@ -38,6 +38,7 @@ mimetypes.add_type("text/css", ".css")
 SPA_PREFIXES = ("/deck/", "/quiz/", "/vocab", "/quizzes", "/course/", "/paper", "/settings")
 GZIP_TYPES = ("text/", "application/javascript", "application/json", "image/svg+xml")
 CHUNK = 256 * 1024
+IDLE = 60                    # 空闲连接留多少秒
 _gz_cache: dict[tuple, bytes] = {}
 _gz_lock = threading.Lock()
 
@@ -61,14 +62,14 @@ def _auth_token(pin: str) -> str:
 
 LOGIN_PAGE = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Lecta · 课读</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;background:#f6f3ec;color:#2b2a27;display:grid;place-items:center;min-height:100vh;margin:0}
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#f0f3f1;color:#161b1b;display:grid;place-items:center;min-height:100vh;margin:0}
 form{background:#fff;padding:28px 32px;border-radius:16px;box-shadow:0 8px 30px #0001;width:min(340px,90vw)}
-h1{font-size:20px;margin:0 0 6px}p{margin:0 0 16px;color:#6b665c;font-size:14px}
-input{width:100%;box-sizing:border-box;font-size:18px;padding:10px 12px;border:1.5px solid #d9d3c5;border-radius:10px;letter-spacing:.2em}
+h1{font-size:20px;margin:0 0 6px}p{margin:0 0 16px;color:#5c6866;font-size:14px}
+input{width:100%;box-sizing:border-box;font-size:18px;padding:10px 12px;border:1.5px solid #c4ccc9;border-radius:8px;letter-spacing:.2em}
 input:focus-visible{outline:2px solid #0e5d6f;outline-offset:1px}
-button{margin-top:14px;width:100%;padding:10px;border:0;border-radius:10px;background:#0e5d6f;color:#fff;font-size:16px;cursor:pointer}
+button{margin-top:14px;width:100%;padding:10px;border:0;border-radius:8px;background:#0e5d6f;color:#fff;font-size:16px;cursor:pointer}
 #err{color:#a63d2f;min-height:1.5em;margin:8px 0 0;font-size:14px}
-@media (prefers-color-scheme:dark){body{background:#1d1c1a;color:#ece7dc}form{background:#2a2926}input{background:#1d1c1a;color:#ece7dc;border-color:#4a463e}}</style>
+@media (prefers-color-scheme:dark){body{background:#111516;color:#e8ecea}form{background:#1f2526}input{background:#111516;color:#e8ecea;border-color:#46514f}p{color:#bdc7c4}}</style>
 </head><body><form id="f"><h1>Lecta · 课读</h1><p>这台电脑设置了远程访问口令。<br>Enter the access code set on the host computer.</p>
 <label for="pin" style="position:absolute;left:-9999px">口令 / Access code</label>
 <input id="pin" type="password" autocomplete="current-password" autofocus required>
@@ -81,6 +82,17 @@ if(r.ok)location.reload();else document.getElementById('err').textContent=(await
 
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = "Lecta"
+    protocol_version = "HTTP/1.1"          # 读请求复用同一条连接：打开一页要几十个小请求，手机走 Tailscale 时每次重连都要多等一个来回
+    disable_nagle_algorithm = True         # 复用连接时，头和正文分两次发会被 Nagle 拖慢几十毫秒
+
+    def handle_one_request(self):
+        self.connection.settimeout(IDLE)   # 等下一个请求时最多等这么久
+        super().handle_one_request()
+
+    def parse_request(self):
+        ok = super().parse_request()
+        self.connection.settimeout(None)   # 收到请求以后不限时：上传和 AI 生成都可能很久
+        return ok
 
     def log_message(self, fmt, *args):
         if os.environ.get("KEJIAN_DEBUG"):
@@ -98,8 +110,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _json(self, data, status=200, headers=None):
-        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
-        self._send(status, body, "application/json; charset=utf-8", {"Cache-Control": "no-store", **(headers or {})})
+        """大一点的结果用 gzip 压缩；读接口带 ETag，内容没变就只回 304（单词表有 500 多 KB，换页时常常没变）。"""
+        body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        head = {"Cache-Control": "no-store", **(headers or {})}
+        if status == 200 and self.command == "GET" and len(body) > 2048:
+            etag = f'"{hashlib.sha1(body).hexdigest()[:20]}"'
+            head.update({"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"})
+            if etag in [t.strip() for t in (self.headers.get("If-None-Match") or "").split(",")]:
+                self.send_response(304)
+                for k, v in head.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+            if "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                body = gzip.compress(body, compresslevel=4)
+                head["Content-Encoding"] = "gzip"
+        self._send(status, body, "application/json; charset=utf-8", head)
 
     def _result(self, r):
         """把 api 处理函数的返回值发出去。"""
@@ -226,6 +252,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         raise ApiError(401, "口令不对")
 
     # ------------------------------------------------------------ 分发
+    def end_headers(self):
+        # 带正文的请求可能没读完正文就回复了（比如被拒绝），剩下的字节会被当成下一个请求，所以这类连接用完就关
+        if self.command not in ("GET", "HEAD") or self.headers.get("Content-Length") or self.headers.get("Transfer-Encoding"):
+            self.send_header("Connection", "close")
+        super().end_headers()
+
     def _dispatch(self, method):
         url = urllib.parse.urlparse(self.path)
         path, qs = url.path, urllib.parse.parse_qs(url.query)
@@ -276,6 +308,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
         except Exception as e:  # noqa: BLE001 —— 兜底：一定给前端一个能看懂的回答，而不是直接断开
             traceback.print_exc()
+            self.close_connection = True               # 可能已经发出去一半了
             try:
                 self._json({"error": f"服务器内部错误（{type(e).__name__}）：{e}"}, 500)
             except OSError:

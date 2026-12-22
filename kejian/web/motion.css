@@ -21,7 +21,7 @@
 @keyframes turn-prev { from { opacity: .35; transform: translateX(-16px); } }
 @keyframes star-pop { 0% { transform: scale(.6); } 55% { transform: scale(1.28); } 100% { transform: scale(1); } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
-@keyframes ring-draw { from { stroke-dashoffset: var(--c); } }
+
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
 /* ---------- 页面切换：只有路由切换后的第一次渲染播放（core/motion.js 的 markNav） ---------- */
@@ -54,9 +54,9 @@
 :is(.btn, .chip-btn, .ibtn):active:not(:disabled) { transform: scale(.96); transition-duration: 60ms; }
 .btn.primary:hover { box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 28%, transparent); }
 
-.ccard, .quiz-card, .prow, .rcard { transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) ease, border-color var(--dur-1) ease; }
-:is(.ccard:not(.add), .quiz-card, .prow, .rcard):hover { transform: translateY(-2px); box-shadow: var(--shadow); }
-:is(.ccard:not(.add), .quiz-card, .prow, .rcard):active { transform: translateY(0) scale(.99); transition-duration: 80ms; }
+.ccard, .quiz-card, .prow { transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) ease, border-color var(--dur-1) ease; }
+:is(.ccard:not(.add), .quiz-card, .prow):hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+:is(.ccard:not(.add), .quiz-card, .prow):active { transform: translateY(0) scale(.99); transition-duration: 80ms; }
 .ccard .cc-cover img { transition: transform var(--dur-3) var(--ease-out); }
 .ccard:hover .cc-cover img:nth-child(1) { transform: translateY(-5px) rotate(-3deg); }
 .ccard:hover .cc-cover img:nth-child(2) { transform: translateY(4px); }
@@ -69,7 +69,7 @@
 /* ---------- 标签页：下划线从中间展开，内容淡入 ---------- */
 .tabs button { position: relative; }
 .tabs button.on { border-bottom-color: transparent; }
-.tabs button::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--ink); transform: scaleX(0); transition: transform var(--dur-2) var(--ease-out); }
+.tabs button::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); transform: scaleX(0); transition: transform var(--dur-2) var(--ease-out); }
 .tabs button.on::after { transform: scaleX(1); }
 .tab-in { animation: fade-up var(--dur-2) var(--ease-out); }
 .seg button.on { transition: background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) ease, color var(--dur-1) ease; }
@@ -117,13 +117,6 @@ body.shell { transition: --side-w var(--dur-3) var(--ease-out); }
   body.side-open .side-scrim { opacity: 1; transition: opacity var(--dur-3) ease; }
   @starting-style { body.side-open .side-scrim { opacity: 0; } }
 }
-
-/* ---------- 测验 ---------- */
-.qcard.enter { animation: fade-up var(--dur-3) var(--ease-out); }
-.qcard.just .opt.right { animation: qPop .4s var(--ease-spring); }
-.qsum .ring .fg { animation: ring-draw .9s var(--ease-out) backwards; animation-delay: 120ms; }
-.opt { transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease, transform var(--dur-1) var(--ease-out); }
-.opt:not(:disabled):active { transform: scale(.99); }
 
 /* ---------- 加载中：骨架屏扫光 ---------- */
 .skel { background: linear-gradient(90deg, var(--line) 30%, color-mix(in srgb, var(--line) 35%, var(--card)) 50%, var(--line) 70%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }

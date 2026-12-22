@@ -1,4 +1,4 @@
-"""自动备份用户自己产生的数据（讲解、标注、追问、导读、题库、做题进度、单词本、课程）。
+"""自动备份用户自己产生的数据（讲解、标注、追问、导读、题库、做题进度、单词本、课程、考前冲刺）。
 
 不备份课件图片、PDF、words.json：它们都能从原文件重新导入，体积也大。
 备份放在 library/_backups/lecta-YYYY-MM-DD.zip，保留最近 KEEP 份。
@@ -16,7 +16,7 @@ from .config import LIBRARY
 
 KEEP = 14
 EVERY = 20 * 3600            # 距离上次备份超过这么久才自动备份
-DATA_DIRS = ("_progress", "_quizzes", "_planners")
+DATA_DIRS = ("_progress", "_quizzes", "_planners", "_sprints")
 SKIP_TOP = {"_index.json"}   # 能重建的缓存
 SKIP_ITEM = {"words.json"}
 

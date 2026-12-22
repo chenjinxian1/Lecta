@@ -1,13 +1,11 @@
 /* AI 生成：网页版 AI 向导、整门课生成讲解、课程计划、出题 / 提取生词、批量出题 */
 import { api, ask, pollJob, srvMsg, toast } from '../core/api.js';
 import { L, pl } from '../core/i18n.js';
-import { $, $$, esc, icon, store } from '../core/util.js';
+import { R, emit } from '../core/state.js';
+import { $, $$, copyText, esc, icon, store } from '../core/util.js';
 import { chatLinks, lastChat as savedChat, wireChats } from '../components/webchat.js';
-import { VOCAB, loadVocab, setVOCAB } from './vocab-data.js';
-import { renderHome } from '../views/home.js';
-import { R, renderNotes, updateStrip } from '../views/reader.js';
-import { renderVocab, updateCount } from '../views/reader-vocab.js';
-import { openSettings } from '../views/settings.js';
+import { loadVocab, setVOCAB } from './vocab-data.js';
+import { openSettings } from './ai-settings.js';
 
 /* ================================================================ 网页版 AI 向导 */
 
@@ -85,7 +83,7 @@ function openWebWizard(focusPage) {
     try {
       const r = await api(`decks/${encodeURIComponent(R.id)}/paste`, { method: 'POST', json: { text: $('#wText').value, pages: g } });
       R.notes = await api(`decks/${encodeURIComponent(R.id)}/notes`);
-      updateStrip(); if (!R.editing) renderNotes();
+      emit('notes');
       $('#wText').value = ''; parsePreview();
       const next = groups.findIndex((x, i) => i > gi && doneIn(x) < x.length);
       msg.className = 'test-msg ' + (r.missing.length ? 'bad' : 'ok');
@@ -128,7 +126,7 @@ function trackCourseJob(cid, job) {
     t.job = j;
     // 每做完一份课件刷新一次首页，讲解进度条跟着变
     const nd = (j.finished_decks || []).length;
-    if ((nd !== t.decks || j.status !== 'running') && $('#home')) { t.decks = nd; renderHome(); } else paintCourseJob(cid);
+    if (nd !== t.decks || j.status !== 'running') { t.decks = nd; emit('library'); } else paintCourseJob(cid);
     if (j.status !== 'running' && j.status !== 'error' && !(j.errors || []).length) setTimeout(() => { if (COURSE_JOBS.get(cid) === t) { COURSE_JOBS.delete(cid); paintCourseJob(cid); } }, 6000);
   }, 1500);
 }
@@ -284,16 +282,28 @@ async function plannerDialog(c) {
     try {
       const r = await api(base + '/apply', { method: 'POST', json: { items } });
       dlg.close(); toast(L(`已排好 ${r.count} 份课件`, `${pl(r.count, 'deck')} ordered`));
-      if ($('#home')) renderHome();
+      emit('library');
     } catch (err) { msg('bad', esc(err.message)); }
   };
   $('#pReset').onclick = async () => {
     if (!await ask(L('把这门课的课件恢复成原来的名字，并去掉排序？', 'Restore the original deck names and remove the order?'))) return;
-    try { const r = await api(base + '/reset', { method: 'POST', json: {} }); dlg.close(); toast(L(`已恢复 ${r.count} 份课件`, `${pl(r.count, 'deck')} restored`)); if ($('#home')) renderHome(); }
+    try { const r = await api(base + '/reset', { method: 'POST', json: {} }); dlg.close(); toast(L(`已恢复 ${r.count} 份课件`, `${pl(r.count, 'deck')} restored`)); emit('library'); }
     catch (err) { msg('bad', esc(err.message)); }
   };
   dlg.showModal();
 }
+
+/* 选择题还是大题。旧版后台只会出选择题（设置里没有 quiz_types）：不显示这一行，也不传 type */
+const COUNTS = { choice: [[5, 10, 15, 20, 30], 10], essay: [[2, 3, 5, 8, 10], 5] };
+const countOptions = type => COUNTS[type][0].map(n => `<option ${n === COUNTS[type][1] ? 'selected' : ''}>${n}</option>`).join('');
+const canEssay = settings => (settings.quiz_types || []).includes('essay');
+const savedType = settings => canEssay(settings) && store.get('quiz.type') === 'essay' ? 'essay' : 'choice';
+const typeHTML = (settings, type) => !canEssay(settings) ? '' : `<fieldset class="qkinds"><legend>${L('题型', 'Question type')}</legend>${[
+  ['choice', L('选择题', 'Multiple choice'), L('四选一，做完马上知道对错', 'Four options, checked at once')],
+  ['essay', L('大题', 'Essay questions'), L('自己写，再对照采分点，适合期末', 'Write it, then check the points. For finals')],
+].map(([k, name, about]) => `<label><input type="radio" name="qtype" value="${k}" ${k === type ? 'checked' : ''}><span><b>${name}</b><small>${about}</small></span></label>`).join('')}</fieldset>`;
+const typeOf = root => $('[name="qtype"]:checked', root)?.value;
+const wireType = (root, sel) => $$('[name="qtype"]', root).forEach(r => { r.onchange = () => { store.set('quiz.type', r.value); $(sel).innerHTML = countOptions(r.value); }; });
 
 async function studioDialog(kind, decks, pick, course) {
   const dlg = $('#dlg');
@@ -306,16 +316,16 @@ async function studioDialog(kind, decks, pick, course) {
   const sel = new Set(pick && pick.length ? pick : decks.slice(0, 1).map(d => d.id));
   dlg.innerHTML = `<form method="dialog" class="wiz studio">
     <div class="dlg-head"><div><h2>${isQuiz ? L('AI 出题', 'Make a quiz with AI') : L('AI 挑生词', 'Pick words with AI')}</h2>
-      <p class="sub">${isQuiz ? L('根据课件出选择题：每道题都标好出自哪一页，自动放进同一门课，做错的题能一键跳回课件。', 'Multiple-choice questions from your slides. Each one links back to its slide, and the quiz goes into the same course.')
+      <p class="sub">${isQuiz ? L('根据课件出题：每道题都标好出自哪一页，自动放进同一门课，做题时旁边就是那一页课件。', 'Questions from your slides. Each one shows its slide next to it, and the quiz goes into the same course.')
         : L('从课件里挑出该背的术语和难词：带中英释义、页码和原句，直接进单词本复习。', 'Subject terms and hard words from the slides, with meanings, page numbers and the original sentence, straight into your word book.')}</p></div>
       <button class="ibtn" value="cancel" aria-label="${L('关闭', 'Close')}">${icon('x')}</button></div>
     <div class="dlg-body">
       <div class="st-opts">
-        ${isQuiz ? `<div class="field"><span>${L('出自哪些课件', 'From these decks')}</span><div class="deck-picks">${decks.map(d => `<label class="check"><input type="checkbox" value="${esc(d.id)}" ${sel.has(d.id) ? 'checked' : ''}><span>${esc(d.title)}</span></label>`).join('')}</div>
+        ${isQuiz ? `${typeHTML(settings, savedType(settings))}<div class="field"><span>${L('出自哪些课件', 'From these decks')}</span><div class="deck-picks">${decks.map(d => `<label class="check"><input type="checkbox" value="${esc(d.id)}" ${sel.has(d.id) ? 'checked' : ''}><span>${esc(d.title)}</span></label>`).join('')}</div>
           ${decks.length > 1 ? `<a class="small" id="sBatch">${L('选中的课件不合成一套，而是每份各出一套题 →', 'Make a separate quiz for each ticked deck instead →')}</a>` : ''}</div>`
           : `<div class="note-box">${esc(decks.find(d => sel.has(d.id))?.title || '')}</div>`}
         <div class="row">
-          <label class="field"><span>${isQuiz ? L('题数', 'Questions') : L('最多几个词', 'Up to')}</span><select id="sCount">${(isQuiz ? [5, 10, 15, 20, 30] : [10, 20, 30, 40]).map(n => `<option ${n === (isQuiz ? 10 : 20) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label class="field"><span>${isQuiz ? L('题数', 'Questions') : L('最多几个词', 'Up to')}</span><select id="sCount">${isQuiz ? countOptions(savedType(settings)) : [10, 20, 30, 40].map(n => `<option ${n === 20 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
           ${isQuiz ? `<label class="field grow"><span>${L('侧重点（可不填）', 'Focus (optional)')}</span><input type="text" id="sFocus" placeholder="${L('例如：计算题、容易混淆的概念、第 3–5 页', 'e.g. calculations, easily confused ideas, slides 3–5')}"></label>`
             : `<label class="field grow"><span>${L('页码（可不填）', 'Pages (optional)')}</span><input type="text" id="sPages" placeholder="${L('例如 1-10；不填就是整份课件', 'e.g. 1-10; blank means all')}"></label>`}
         </div>
@@ -337,24 +347,24 @@ async function studioDialog(kind, decks, pick, course) {
 
   const body = () => {
     const b = { count: +$('#sCount').value, course: course || null };
-    if (isQuiz) { b.decks = $$('.deck-picks input:checked', dlg).map(x => x.value); b.focus = $('#sFocus').value; }
+    if (isQuiz) { b.decks = $$('.deck-picks input:checked', dlg).map(x => x.value); b.focus = $('#sFocus').value; if (typeOf(dlg)) b.type = typeOf(dlg); }
     else { b.decks = [...sel]; if ($('#sPages').value.trim()) b.pages = $('#sPages').value.trim(); }
     if (!b.decks.length) throw new Error(L('至少选一份课件', 'Pick at least one deck'));
     return b;
   };
   const msg = (cls, html) => { const m = $('#sMsg'); m.className = 'test-msg ' + cls; m.innerHTML = html; };
   let saved = false;
-  dlg.addEventListener('close', () => { if (saved && $('#home')) renderHome(); }, { once: true });
+  dlg.addEventListener('close', () => { if (saved) emit('library'); }, { once: true });
   const done = r => {
     saved = true;
     if (isQuiz) msg('ok', L(`已生成题库《${esc(r.title)}》，${r.count} 题。`, `Saved “${esc(r.title)}”: ${pl(r.count, 'question')}.`) + ` <a href="#/quiz/${encodeURIComponent(r.id)}" data-close>${L('去做题 →', 'Start the quiz →')}</a>`);
     else {
       msg('ok', L(`单词本新加 ${r.added.length} 个词`, `${pl(r.added.length, 'new word')} added`) + (r.merged.length ? L(`，${r.merged.length} 个已有的词补上了出处`, `; ${r.merged.length} existing words got a new source`) : '') +
         `。 <a href="#/vocab${course ? '?course=' + encodeURIComponent(course) : ''}" data-close>${L('打开单词本 →', 'Open the word book →')}</a>`);
-      setVOCAB(null); loadVocab().then(() => { if (R) { updateCount(); if (R.tab === 'vocab') renderVocab(); } }).catch(() => {});
+      setVOCAB(null); loadVocab().then(() => emit('words')).catch(() => {});
     }
   };
-  wireChats(dlg, n => { lastChat = n; });
+  wireChats(dlg, n => { lastChat = n; }); wireType(dlg, '#sCount');
   dlg.addEventListener('click', e => { if (e.target.closest('[data-close]')) dlg.close(); });
   if ($('#sBatch')) $('#sBatch').onclick = () => {
     const ids = $$('.deck-picks input:checked', dlg).map(x => x.value);
@@ -398,16 +408,18 @@ async function batchQuizDialog(decks) {
   try { settings = await api('settings'); } catch {}
   const auto = !!settings.provider && !['web', 'outline'].includes(settings.provider);
   const engine = settings.provider === 'claude-cli' ? 'Claude Code' : 'API';
-  const suffix = L(' · 自测', ' · self-test');
+  const suffix = () => typeOf(dlg) === 'essay' ? L(' · 大题', ' · essay questions') : L(' · 自测', ' · self-test');
+  const opts = () => ({ count: +$('#bqCount').value, focus: $('#bqFocus').value, ...(typeOf(dlg) ? { type: typeOf(dlg) } : {}) });
   const st = {};          // deck id -> {state: 'wait'|'run'|'ok'|'bad', quiz, count, error}
   let jobId = null, step = 0, made = 0;
   dlg.innerHTML = `<form method="dialog" class="wiz studio bquiz">
     <div class="dlg-head"><div><h2>${L('每份课件各出一套题', 'One quiz for each deck')}</h2>
-      <p class="sub">${L('每份课件单独成一套题，标题是「课件名 · 自测」，自动放进课件所在的课程。做错的题能一键跳回那一页。', 'Each deck gets its own quiz, titled “deck name · self-test”, in the deck’s course. Wrong answers link back to their slide.')}</p></div>
+      <p class="sub">${L('每份课件单独成一套题，标题带课件名，自动放进课件所在的课程。做题时旁边就是那一页课件。', 'Each deck gets its own quiz, named after the deck, in the deck’s course. Each question shows its slide next to it.')}</p></div>
       <button class="ibtn" value="cancel" aria-label="${L('关闭', 'Close')}">${icon('x')}</button></div>
     <div class="dlg-body">
+      ${typeHTML(settings, savedType(settings))}
       <div class="row">
-        <label class="field"><span>${L('每套题数', 'Questions each')}</span><select id="bqCount">${[5, 8, 10, 15, 20].map(n => `<option ${n === 10 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="field"><span>${L('每套题数', 'Questions each')}</span><select id="bqCount">${countOptions(savedType(settings))}</select></label>
         <label class="field grow"><span>${L('侧重点（可不填）', 'Focus (optional)')}</span><input type="text" id="bqFocus" placeholder="${L('例如：计算题、容易混淆的概念', 'e.g. calculations, easily confused ideas')}"></label>
       </div>
       <ol class="bq-list" id="bqList"></ol>
@@ -431,21 +443,21 @@ async function batchQuizDialog(decks) {
           : s.state === 'run' ? `<span class="muted">${L('正在出题…', 'Writing…')}</span>` : cur ? `<span class="muted">${L('当前', 'Now')}</span>` : ''}</span></li>`;
     }).join('');
   };
-  list();
+  list(); wireType(dlg, '#bqCount');
   $('#bqList').addEventListener('change', e => {
     if (e.target.type !== 'checkbox') return;
     e.target.checked ? chosen.add(e.target.value) : chosen.delete(e.target.value);
     if (!auto) web();
   });
   dlg.addEventListener('click', e => { if (e.target.closest('[data-close]')) dlg.close(); });
-  dlg.addEventListener('close', () => { if (made && $('#home')) renderHome(); }, { once: true });
+  dlg.addEventListener('close', () => { if (made) emit('library'); }, { once: true });
 
   if (auto) {
     $('#bqGo').onclick = async () => {
       if (jobId) { await api('jobs/' + jobId, { method: 'DELETE' }).catch(() => {}); return; }
       const ids = picked(); if (!ids.length) return msg('bad', L('至少选一份课件', 'Pick at least one deck'));
       try {
-        const job = await api('studio/quiz-batch', { method: 'POST', json: { decks: ids, count: +$('#bqCount').value, focus: $('#bqFocus').value } });
+        const job = await api('studio/quiz-batch', { method: 'POST', json: { decks: ids, ...opts() } });
         jobId = job.id;
         $('#bqGo').innerHTML = icon('x') + L('停止', 'Stop');
         msg('', L(`${engine} 正在一份一份出题，每份一般 1–3 分钟。可以关掉窗口，题库出好就会出现在课程里。`, `${engine} is writing one quiz at a time, usually 1–3 minutes each. You can close this window; the quizzes appear in the course when ready.`));
@@ -454,7 +466,7 @@ async function batchQuizDialog(decks) {
           (j.result || []).forEach(r => { st[r.deck] = r.id ? { state: 'ok', quiz: r.id, count: r.count } : { state: 'bad', error: r.error }; });
           const next = ids.find(id => st[id].state === 'wait'); if (next && j.status === 'running') st[next].state = 'run';
           made = (j.result || []).filter(r => r.id).length;
-          if (!dlg.open) { if (j.status !== 'running') { toast(srvMsg(j.message)); if ($('#home')) renderHome(); } return; }
+          if (!dlg.open) { if (j.status !== 'running') { toast(srvMsg(j.message)); emit('library'); } return; }
           list();
           if (j.status === 'running') return;
           jobId = null; $('#bqGo').remove();
@@ -479,7 +491,7 @@ async function batchQuizDialog(decks) {
       <div class="row"><span class="spacer"></span><button class="btn primary" type="button" id="bqSave" disabled>${L('保存，下一份', 'Save, next deck')}</button></div></div>`;
     $('#bqCopy').onclick = async () => {
       try {
-        const r = await api('studio/quiz/prompt', { method: 'POST', json: { decks: [d.id], count: +$('#bqCount').value, focus: $('#bqFocus').value } });
+        const r = await api('studio/quiz/prompt', { method: 'POST', json: { decks: [d.id], ...opts() } });
         await copyText(r.prompt);
         msg('ok', L('已复制。去网页版 AI 新开对话粘贴发送，再把回复贴到下面。', 'Copied. Paste it into a new web AI chat, then paste the reply below.'));
       } catch (e) { msg('bad', esc(e.message)); }
@@ -488,7 +500,7 @@ async function batchQuizDialog(decks) {
     $('#bqText').oninput = () => { $('#bqSave').disabled = !$('#bqText').value.trim(); };
     $('#bqSave').onclick = async () => {
       try {
-        const r = await api('studio/quiz/save', { method: 'POST', json: { decks: [d.id], text: $('#bqText').value, title: d.title + suffix } });
+        const r = await api('studio/quiz/save', { method: 'POST', json: { decks: [d.id], text: $('#bqText').value, title: d.title + suffix() } });
         st[d.id] = { state: 'ok', quiz: r.id, count: r.count }; made++;
         msg('ok', L(`《${esc(r.title)}》已保存，${r.count} 题。`, `Saved “${esc(r.title)}”: ${pl(r.count, 'question')}.`));
         step++; web();
@@ -505,15 +517,9 @@ async function collectTerms(json) {
     const r = await api('vocab/collect', { method: 'POST', json });
     setVOCAB(null); await loadVocab().catch(() => {});
     toast(L(`单词本新加 ${r.added.length} 个术语`, `${pl(r.added.length, 'term')} added to your word book`) + (r.merged.length ? L(`，${r.merged.length} 个已有`, `, ${r.merged.length} already there`) : ''));
-    if (R) { updateCount(); if (R.tab === 'vocab') renderVocab(); }
+    emit('words');
   } catch (e) { toast(e.message); }
 }
 
-async function copyText(t) {
-  try { await navigator.clipboard.writeText(t); return; } catch {}
-  const ta = Object.assign(document.createElement('textarea'), { value: t });
-  ta.style.cssText = 'position:fixed;opacity:0'; $('#dlg').appendChild(ta); ta.select();
-  document.execCommand('copy'); ta.remove();
-}
 
-export { groupsOf, rangeLabel, openWebWizard, COURSE_JOBS, courseJobBar, bindCourseJobBars, paintCourseJob, trackCourseJob, courseGenDialog, plannerDialog, studioDialog, batchQuizDialog, collectTerms, copyText };
+export { groupsOf, rangeLabel, openWebWizard, COURSE_JOBS, courseJobBar, bindCourseJobBars, paintCourseJob, trackCourseJob, courseGenDialog, plannerDialog, studioDialog, batchQuizDialog, collectTerms };

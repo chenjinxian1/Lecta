@@ -12,4 +12,11 @@ const store = {
   set(k, v) { try { localStorage.setItem('kj.' + k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 
-export { $, $$, esc, pad3, pad2, icon, store };
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return; } catch {}
+  const ta = Object.assign(document.createElement('textarea'), { value: t });
+  ta.style.cssText = 'position:fixed;opacity:0'; $('#dlg').appendChild(ta); ta.select();
+  document.execCommand('copy'); ta.remove();
+}
+
+export { $, $$, esc, pad3, pad2, icon, store, copyText };

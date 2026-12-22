@@ -5,6 +5,66 @@ Versions follow [semantic versioning](https://semver.org/): while Lecta is below
 
 To update · 更新方法: `git pull`, then restart Lecta.
 
+## [0.4.0] - 2026-12-22
+
+The home page now shows what to do today, one search covers everything, and mistakes from every quiz are in one place.
+
+### Added
+
+- **Today.** The home page opens with today's sprint tasks, words due, mistakes to redo, and the slides you were reading.
+- **Search everything** with Ctrl+K (or the magnifier on a phone): slides, notes, questions, sprint concepts, words and papers.
+- **Mistakes.** Questions you got wrong in any quiz, up to 20 per round, for all courses or one. A question leaves after you answer it right twice.
+- **Essay questions.** Write your answer, then compare it with the points that earn marks. Each point has a sentence you could write, an explanation and its slide, and there is a sample answer. Lecta ticks the points you mentioned; you decide whether you can answer it. AI quiz can write these for finals.
+- **The slide beside the question.** After you answer, the slide the question comes from appears next to it with the key words highlighted, together with its study note.
+- **Exam sprint**: a countdown, daily tasks and reading drills for one exam.
+- **Reading position on every device.** Stop on the phone, go on at the computer. Progress bars now show the pages you have read, not the pages that have notes.
+- **Version number** in Settings → About Lecta, with a link to what that version changed. On a phone it is at the bottom of the Me tab.
+
+### Changed
+
+- **New look**: a light neutral background instead of beige, one set of font sizes and corners, one style for "selected", and text that is easier to read in light and dark.
+- **Answering a question** no longer redraws the page: the question and the Next button stay where they are, and the reason a choice is wrong is written under that choice.
+- **Quizzes** are listed one per line and can be filtered by not started, unfinished, with mistakes or essay questions.
+- **Word book**: groups open one at a time and long lists load as you scroll.
+- Pages load less: data is compressed, unchanged data is not sent again, and fonts no longer hold up the first screen.
+
+### Fixed
+
+- Going back returns to where you were on the page.
+- Leaving a page before it had loaded no longer brings that page back over the new one.
+- Undo in the message bar works with the keyboard, and Enter in a delete dialog no longer deletes by default.
+- Switches, colour buttons and quiz controls have names for screen readers.
+
+### 中文
+
+首页告诉你今天该做什么，一个搜索框能找到所有内容，各套题的错题放到了一起。
+
+#### 新增
+
+- **今天**：打开首页先看到今天的冲刺任务、到期的单词、要重练的错题，还有上次在读的课件。
+- **全站搜索**：按 Ctrl+K（手机上点放大镜），课件、讲解、题目、冲刺概念、单词和论文一起找。
+- **错题本**：所有题库里做错的题放在一起，一轮最多 20 题，可以只练一门课。同一题做对两次就拿掉。
+- **大题**：先自己写，再对照采分点。每个采分点有可以直接写进答卷的英文句子、讲解和对应的课件页，还有一份参考答案。写到的采分点会先替你勾上，会不会由你自己说。“AI 出题”可以专门出期末大题。
+- **课件就在题目旁边**：答完后，这道题出自的那一页课件会出现在旁边，考点划了出来，下面是这一页的讲解。
+- **考前冲刺**：一场考试一份，有倒计时、每日任务和读题训练。
+- **各设备共用阅读位置**：手机上读到哪，电脑上接着读。进度条现在表示读了多少页，不再是写了多少讲解。
+- **版本号**：在“设置 → 关于 Lecta”里，旁边可以打开这一版的更新说明；手机上在“我的”页底部。
+
+#### 变化
+
+- **新外观**：米色底换成很浅的中性色，字号和圆角各用一套规格，“选中”只有一种样子，浅色和深色下的文字都更清楚。
+- **答题**时页面不再整页重画：题目和“下一题”按钮都留在原位，每个选项为什么错就写在那个选项下面。
+- **题库页**改成一套题一行，可以只看还没做、没做完、有错题的，或者只看大题。
+- **单词本**的分组逐个展开，长列表滚到哪加载到哪。
+- 打开页面要传的数据更少：数据会压缩，没变的不再重传，字体也不再挡住第一屏。
+
+#### 修复
+
+- 按返回会回到离开时的位置。
+- 页面还没加载完就离开，它不会再跳出来盖住新页面。
+- 提示条里的“撤销”可以用键盘操作；删除确认框里按回车不再默认删除。
+- 开关、颜色按钮和做题页的控件都有了读屏能念的名字。
+
 ## [0.3.0] - 2026-12-17
 
 Fill-in-the-blank questions, code and explanations that are easier to read in quizzes, and papers that are recognised correctly.
@@ -139,6 +199,7 @@ The first numbered version: lecture slides with AI notes, quizzes, a word book a
 - **不需要 API Key**：可以和网页版聊天机器人复制粘贴，也可以用 Claude Code 或 API Key。`AGENTS.md` 教 AI 助手用命令行操作 Lecta。
 - **中文或英文学习**，浅色和深色主题，可以调字号、颜色和动效。
 
+[0.4.0]: https://github.com/chenjinxian1/Lecta/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/chenjinxian1/Lecta/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/chenjinxian1/Lecta/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/chenjinxian1/Lecta/releases/tag/v0.1.0

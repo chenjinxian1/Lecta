@@ -9,7 +9,7 @@
 import os
 import time
 
-from . import config, guide, library, papers, progress, qa, quiz, userdata
+from . import config, guide, library, papers, progress, qa, quiz, reading, userdata
 
 SCHEMA_VERSION = 2
 
@@ -19,6 +19,7 @@ def manifest() -> dict:
     decks = library.list_decks()
     quizzes = quiz.list_quizzes()
     known = {c["id"] for c in courses}
+    read = reading.load()
 
     def deck_brief(d):
         out = {k: d.get(k) for k in ("id", "title", "pages", "noted", "source", "base", "example", "marks", "order", "unit")}
@@ -26,11 +27,13 @@ def manifest() -> dict:
             out["guide"] = (library.deck_dir(d["id"]) / guide.FILE).is_file()
         except KeyError:
             out["guide"] = False
+        if d["id"] in read:
+            out["read"] = read[d["id"]]          # {"page", "max", "at"}：读到哪一页、最远到哪一页
         return out
 
     def quiz_brief(z):
-        return {"id": z["id"], "title": z["title"], "count": z["count"], "stats": z["stats"],
-                "chapters": z["chapters"]}
+        return {"id": z["id"], "title": z["title"], "count": z["count"], "essay": z["essay"], "stats": z["stats"],
+                "mistakes": z["mistakes"], "chapters": z["chapters"]}
 
     out = []
     for c in courses:

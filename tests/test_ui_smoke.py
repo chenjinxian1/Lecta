@@ -10,6 +10,7 @@ import threading
 import unittest
 
 import _env  # noqa: F401,E402  —— 必须在导入 kejian 之前（共用临时课件库）
+import kejian  # noqa: E402
 from kejian import backup, config, importer, library, quiz, server, trash, userdata  # noqa: E402
 import make_demo_pdf  # noqa: E402
 
@@ -52,6 +53,14 @@ class UiSmokeTest(unittest.TestCase):
                                                   "exp_zh": "需求定律：价格上升，需求量下降。"},
                                                  {"n": 2, "chapter": "1", "page": 1, "q": "Price is set by…",
                                                   "opts": ["supply only", "demand only", "supply and demand", "the state"], "ans": 2}]})
+        cls.essay = quiz.save_quiz(quiz.validate({"title": "UI Smoke Essay", "course": cls.cid,
+                                    "chapters": {"1": {"title": "UI Smoke Deck", "deck": cls.deck}},
+                                    "questions": [{"n": 1, "chapter": "1", "q": "Explain how price is set.", "marks": 4, "kind": "explain",
+                                                   "frame": ["先讲需求，再讲供给"], "model": "Demand falls as price rises. [1] Supply rises. [2]",
+                                                   "points": [{"t": "Law of demand", "zh": "需求定律", "page": 2, "marks": 2, "keys": ["quantity demanded"],
+                                                               "en": "When price rises, quantity demanded falls.", "why": "需求曲线向下。"},
+                                                              {"t": "Law of supply", "zh": "供给定律", "page": 1, "marks": 2, "keys": ["quantity supplied"]}]},
+                                                  {"n": 2, "chapter": "1", "q": "Discuss equilibrium.", "points": [{"t": "Equilibrium", "page": 1}]}]})[0])
         cls.srv = server.Server(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.srv.server_address[1]}/"
@@ -106,14 +115,52 @@ class UiSmokeTest(unittest.TestCase):
     def test_quiz_answer(self):
         self.go(f"#/quiz/{self.quiz}")
         self.page.locator('[data-act="start"]').click()
-        self.page.locator('.opt[data-pick="1"]').first.click()
+        top = "document.querySelector('.qtext').getBoundingClientRect().top"
+        self.page.locator(".sv").wait_for()
+        before = self.page.evaluate(top)
+        self.page.locator('.opt[data-pick="1"] .opt-b').click()
         self.page.locator(".verdict.ok").wait_for()
-        for _ in range(50):                 # 先显示对错、再存记录：等保存请求落盘
-            prog = json.loads(json.dumps(quiz.get_quiz(self.quiz)["progress"]))
-            if "1" in prog:
+        self.assertEqual(self.page.evaluate(top), before, "答题后题干不能动")
+        self.page.locator(".sv.open").wait_for()                      # 对应的那一页课件露出来
+        self.assertEqual(self.saved(self.quiz, "1", "a")["a"], 1)
+
+    def saved(self, qid, n, key):
+        for _ in range(50):                 # 先显示、再存记录：等保存请求落盘
+            rec = json.loads(json.dumps(quiz.get_quiz(qid)["progress"])).get(n, {})
+            if key in rec:
                 break
             self.page.wait_for_timeout(100)
-        self.assertEqual(prog["1"]["a"], 1)
+        return rec
+
+    def test_essay_is_checked_against_its_points(self):
+        self.go(f"#/quiz/{self.essay}")
+        self.page.locator('[data-act="start"]').click()
+        box = self.page.locator("#esText")
+        box.fill("When price rises, quantity demanded falls.")
+        self.assertEqual(self.saved(self.essay, "1", "text")["text"], "When price rises, quantity demanded falls.")
+        box.press("Control+Enter")
+        self.page.locator(".es-pt").nth(1).wait_for()
+        self.assertEqual(self.page.locator(".es-pt .es-tick[aria-checked='true']").count(), 1)       # 写到的那条先替学生勾上
+        self.page.keyboard.press("2")
+        self.assertEqual(self.page.locator(".es-pt .es-tick[aria-checked='true']").count(), 2)
+        self.page.keyboard.press("2")
+        self.page.locator('[data-act="again1"]').click()
+        self.page.locator(".verdict.again").wait_for()
+        rec = self.saved(self.essay, "1", "a")
+        self.assertEqual((rec["a"], rec["hit"]), (1, [0]))
+        self.go(f"#/quiz/{self.essay}")                                # 关掉再打开还在；成绩单列出漏掉的采分点
+        self.page.locator("#qNum").click()
+        self.page.locator("#sumBtn").click()
+        self.page.locator(".qs-gaps li", has_text="Law of supply").wait_for()
+
+    def test_quiz_on_a_phone_does_not_scroll_sideways(self):
+        self.page.set_viewport_size({"width": 390, "height": 780})
+        for qid in (self.quiz, self.essay):
+            self.go(f"#/quiz/{qid}/2")
+            self.page.locator(".qtext").wait_for()
+            self.page.keyboard.press("s")
+            self.page.locator(".qmain .sv.open").wait_for()
+            self.assertLessEqual(self.page.evaluate("(m => m.scrollWidth - m.clientWidth)(document.querySelector('#qmain'))"), 0)
 
     def test_other_pages_render(self):
         for h, text in (("#/quizzes", "UI Smoke Quiz"), ("#/vocab", None), ("#/papers", None), ("#/settings", None)):
@@ -122,9 +169,51 @@ class UiSmokeTest(unittest.TestCase):
                 self.page.get_by_text(text).first.wait_for()
             self.assertTrue(self.page.locator("main, #app").first.is_visible(), h)
 
+    def test_late_data_does_not_replace_the_new_page(self):
+        self.go("")
+        self.page.locator("#home .terms").wait_for()
+        for h, api in ((f"#/deck/{self.deck}/1", "**/api/decks/**"), (f"#/quiz/{self.quiz}", "**/api/quizzes/**"), ("#/mistakes", "**/api/mistakes*")):
+            held = []
+            self.page.route(api, lambda route: held.append(route))                  # 数据先扣着，等用户离开了再放行
+            self.page.evaluate("h => { location.hash = h; }", h)
+            self.page.wait_for_function("() => !document.querySelector('#home')")
+            self.page.wait_for_timeout(150)
+            self.page.evaluate("history.back()")
+            self.page.locator("#home .terms").wait_for()
+            for route in held:
+                route.continue_()
+            self.page.wait_for_timeout(500)
+            self.page.unroute(api)
+            self.assertTrue(self.page.locator("#home .terms").is_visible(), h)
+            self.assertFalse(self.page.evaluate("document.body.classList.contains('reading')"), h)
+
+    def test_back_keeps_the_scroll_position(self):
+        self.page.set_viewport_size({"width": 1000, "height": 260})
+        self.go("#/quizzes")
+        link = self.page.locator(".qr-a", has_text="UI Smoke Quiz")
+        link.wait_for()
+        self.page.evaluate("scrollTo(0, 120)")
+        self.page.wait_for_timeout(100)
+        y = self.page.evaluate("scrollY")
+        self.assertGreater(y, 0)
+        self.page.evaluate("h => { location.hash = h; }", f"#/quiz/{self.quiz}")
+        self.page.locator("#qmain").wait_for()
+        self.page.go_back()
+        self.page.locator(".qr-a").first.wait_for()
+        self.page.wait_for_function("y => Math.abs(scrollY - y) < 3", arg=y)
+
+    def test_search_opens_a_slide(self):
+        self.go("")
+        self.page.locator("#home .terms").wait_for()
+        self.page.keyboard.press("Control+k")
+        self.page.locator("#find[open] input").fill("需求定律")
+        self.page.locator("#find a", has_text="需求定律").first.click()
+        self.page.wait_for_function("d => location.hash.startsWith('#/deck/' + encodeURIComponent(d) + '/2')", arg=self.deck)
+        self.page.locator("#notes").get_by_text("需求量下降").first.wait_for()
+
     def test_mobile_no_horizontal_scroll(self):
         self.page.set_viewport_size({"width": 375, "height": 812})
-        for h in ("", f"#/deck/{self.deck}/1", f"#/quiz/{self.quiz}"):
+        for h in ("", f"#/deck/{self.deck}/1", f"#/quiz/{self.quiz}", "#/quizzes", "#/vocab", "#/mistakes"):
             self.go(h)
             self.page.wait_for_timeout(300)
             sw, cw = self.page.evaluate("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")
@@ -150,7 +239,7 @@ class UiSmokeTest(unittest.TestCase):
         key = trash.move("quiz", qid)["key"]
         self.go("#/quizzes")
         self.page.evaluate("async k => (await import('/app/core/api.js')).undoToast('已删除', [k])", key)
-        self.page.locator("#toast a").click()
+        self.page.locator("#toast button").click()
         self.page.locator("#toast", has_text="已恢复").wait_for()
         self.assertEqual(quiz.get_quiz(qid)["title"], "Undo Me Quiz")
         quiz.delete_quiz(qid)
@@ -175,6 +264,11 @@ class UiSmokeTest(unittest.TestCase):
         self.page.locator("#bkInfo", has_text="上次备份").wait_for()
         self.assertTrue(backup.list_backups())
         self.page.locator("#pinIn").wait_for()           # 本机访问：可以设口令
+
+    def test_settings_show_the_version(self):
+        self.go("#/settings/about")
+        self.page.locator("#setVer", has_text=kejian.__version__).wait_for()
+        self.assertTrue(self.page.locator("#setNews").get_attribute("href").endswith("/releases/tag/v" + kejian.__version__))
 
 
 if __name__ == "__main__":

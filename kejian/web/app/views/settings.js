@@ -1,154 +1,34 @@
 /* 设置页与 AI 设置 */
 import { api, ask, toast } from '../core/api.js';
-import { L, LANG, setLangLocal, switchLang } from '../core/i18n.js';
+import { L, LANG } from '../core/i18n.js';
+import { switchLang } from '../core/lang.js';
+import { emit } from '../core/state.js';
 import { ACCENTS, APP, applyPrefs } from '../core/prefs.js';
-import { autoSpeak, setAutoSpeak } from '../core/speech.js';
+import { setAutoSpeak } from '../core/speech.js';
 import { setDictBall } from '../features/dictball.js';
 import { $, $$, esc, icon, store } from '../core/util.js';
 import { vbGoal, vbNewPerDay } from '../features/vocab-data.js';
 import { phoneDialog } from '../features/phone-connect.js';
-import { pageBar, refreshNav, route, sideRefresh, wireBar } from '../router.js';
-import { aiDialog, importPackage } from './home.js';
-import { R, renderNotes } from './reader.js';
-import { RV_MODES } from './review.js';
-import { VB_GROUPS } from './vocab.js';
+import { pageBar, refreshNav, wireBar } from '../shell.js';
+import { aiDialog } from '../features/library-dialogs.js';
+import { importPackage } from '../features/imports.js';
+import { MODES, aiActionsHTML, aiFormHTML, modeOf, wireAiForm } from '../features/ai-settings.js';
+import { RV_MODES, VB_GROUPS } from '../features/word-dialog.js';
 
-/* ================================================================ AI 设置 */
-const MODES = () => [
-  { id: 'web', name: L('网页版 AI', 'AI in browser'), tag: L('推荐 · 免 Key', 'Recommended · no key'), desc: L('用你已有的 ChatGPT / Claude / Kimi / DeepSeek 网页账号：复制提示词、粘贴回复，几分钟搞定一整章。', 'Use your ChatGPT / Claude / Kimi / DeepSeek account: copy a prompt, paste the reply back. A whole chapter takes minutes.') },
-  { id: 'claude-cli', name: 'Claude Code', tag: L('订阅账号 · 自动', 'Subscription · automatic'), desc: L('电脑上装了 Claude Code 并登录了 Claude 订阅？一键自动批量生成，用的是订阅额度。', 'Claude Code installed and signed in to a Claude plan? Generate in one click using your plan’s usage.') },
-  { id: 'api', name: 'API Key', tag: L('自动 · 按量付费', 'Automatic · pay per use'), desc: L('Claude、OpenAI、DeepSeek、通义、Kimi、Ollama… 填入 Key，全自动、可并发。', 'Claude, OpenAI, DeepSeek, Qwen, Kimi, Ollama… Enter a key; fully automatic and parallel.') },
-  { id: 'outline', name: L('离线提纲', 'Offline outline'), tag: L('不用 AI', 'No AI'), desc: L('直接把页面文字整理成提纲，之后随时可以换成 AI 重写。', 'Turn the slide text into an outline. You can rewrite it with AI later.') },
-];
-const modeOf = prov => (prov === 'web' || prov === 'claude-cli' || prov === 'outline') ? prov : 'api';
 
-/* AI 设置表单：设置页里直接内嵌，阅读器等处用对话框打开，两处是同一份代码。 */
-function aiFormHTML(s) {
-  const mode = modeOf(s.provider);
-  const apiProv = mode === 'api' ? s.provider : 'anthropic';
-  const opts = Object.entries(s.presets).filter(([k]) => modeOf(k) === 'api')
-    .map(([k, p]) => `<option value="${k}" ${k === apiProv ? 'selected' : ''}>${esc(p.label)}</option>`).join('');
-  return `<div class="aiform">
-      <div class="modes" role="radiogroup">${MODES().map(m => `
-        <button type="button" class="mode" role="radio" data-mode="${m.id}">
-          <b>${m.name}</b><em>${m.tag}</em><span>${m.desc}</span></button>`).join('')}</div>
-
-      <div class="msec" data-for="web">
-        <label class="field"><span>${L('每组几页', 'Pages per batch')}</span><select id="sBatch">
-          ${[5, 8, 12, 20].map(v => `<option ${+s.batch === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
-          <small>${L('一组复制粘贴一次。页数越多次数越少，但太多时网页版可能写不完，8 页左右最稳。', 'One copy-paste per batch. Bigger batches mean fewer rounds, but web chats may stop early; about 8 pages is safest.')}</small></label>
-      </div>
-
-      <div class="msec" data-for="claude-cli">
-        <div class="status ${s.claude_cli ? 'ok' : 'bad'}">${s.claude_cli ? L('✓ 已检测到本机的 Claude Code。第一次用请点“测试连接”确认已登录。', '✓ Claude Code found on this computer. Click “Test connection” the first time to check you are signed in.') :
-          L('没有检测到 Claude Code。安装后在终端运行一次 <code>claude</code> 用你的账号登录，再回来点“测试连接”。', 'Claude Code was not found. Install it, run <code>claude</code> once in a terminal to sign in, then click “Test connection”.')}</div>
-        <div class="two">
-          <label class="field"><span>${L('模型', 'Model')}</span><select id="sCliModel">
-            ${[['', L('账号默认', 'Account default')], ['sonnet', L('Sonnet（快、省额度）', 'Sonnet (fast, light on usage)')], ['opus', L('Opus（更细致）', 'Opus (more thorough)')]].map(([v, l]) => `<option value="${v}" ${s.cli_model === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-          <label class="check"><input type="checkbox" class="sImg" ${s.send_images ? 'checked' : ''}><span>${L('让它看幻灯片图片', 'Let it see slide images')}<br><small class="muted">${L('图表页更准，稍慢一些', 'Better on charts, a bit slower')}</small></span></label>
-        </div>
-        <small class="muted">${L('每页调用一次 Claude Code，最多同时 2 页，消耗的是你的订阅用量。', 'One Claude Code call per page, at most 2 at a time, using your plan’s usage.')}</small>
-      </div>
-
-      <div class="msec" data-for="api">
-        <label class="field"><span>${L('服务商', 'Provider')}</span><select id="sProv">${opts}</select><small id="sProvHint"></small></label>
-        <div class="two">
-          <label class="field"><span>${L('模型', 'Model')}</span><input type="text" id="sModel" value="${esc(mode === 'api' ? s.model : '')}"></label>
-          <label class="field" id="sBaseF"><span>${L('接口地址 Base URL', 'Base URL')}</span><input type="text" id="sBase" value="${esc(mode === 'api' ? s.base_url : '')}" placeholder="${L('留空使用官方地址', 'Leave empty for the official endpoint')}"></label>
-        </div>
-        <label class="field"><span>API Key</span>
-          <input type="password" id="sKey" placeholder="${s.api_key_set ? L('已保存：', 'Saved: ') + esc(s.api_key_hint) + L('（留空保持不变）', ' (leave empty to keep)') : (s.env_key_set ? L('已从环境变量读取，可留空', 'Read from an environment variable; can stay empty') : L('粘贴你的 API Key', 'Paste your API key'))}" autocomplete="off">
-          <small>${L('Key 只保存在本机的 config.local.json 里，不会上传到任何地方。', 'The key is stored only in config.local.json on this computer and is never uploaded.')}</small></label>
-        <div class="two">
-          <label class="field" id="sEffF"><span>${L('推理强度（Claude）', 'Effort (Claude)')}</span><select id="sEff">
-            ${['low', 'medium', 'high'].map(v => `<option ${s.effort === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-          <label class="field"><span>${L('并发数', 'Parallel requests')}</span><input type="number" id="sConc" min="1" max="8" value="${s.concurrency}"></label>
-        </div>
-        <label class="check"><input type="checkbox" class="sImg" ${s.send_images ? 'checked' : ''}><span>${L('把幻灯片图片一起发给模型', 'Send slide images to the model')}<br><small class="muted">${L('图表页更准；模型不支持看图时自动退回纯文字', 'Better on charts; falls back to text if the model cannot read images')}</small></span></label>
-      </div>
-
-      <label class="field"><span>${L('学习语言（界面、查词释义、单词本和 AI 讲解）', 'Study language (interface, definitions, word book and AI notes)')}</span><select id="sLang">
-        <option value="zh" ${s.language === 'zh' ? 'selected' : ''}>中文（保留英文术语）</option>
-        <option value="en" ${s.language === 'en' ? 'selected' : ''}>English</option></select></label>
-      <div class="test-msg" id="sMsg"></div>
-</div>`;
-}
-function wireAiForm(root, s, { onSaved, actions } = {}) {
-  const q = sel => root.querySelector(sel);
-  let mode = modeOf(s.provider);
-  const prov = q('#sProv');
-  const syncProv = fill => {
-    const p = s.presets[prov.value];
-    q('#sEffF').style.visibility = prov.value === 'anthropic' ? 'visible' : 'hidden';
-    q('#sBaseF').style.display = prov.value === 'anthropic' ? 'none' : '';
-    if (fill) { q('#sModel').value = p.model; q('#sBase').value = p.base_url; }
-    q('#sProvHint').textContent = prov.value === 'anthropic' ? L('官方 anthropic SDK，结构化输出 + 提示缓存。', 'Official anthropic SDK with structured output and prompt caching.') : L('OpenAI 及兼容接口（DeepSeek、通义、Kimi、Ollama 等）。', 'OpenAI and compatible APIs (DeepSeek, Qwen, Kimi, Ollama…).');
-  };
-  const setMode = m => {
-    mode = m;
-    root.querySelectorAll('.mode').forEach(b => b.setAttribute('aria-checked', b.dataset.mode === m));
-    root.querySelectorAll('.msec').forEach(x => { x.hidden = x.dataset.for !== m; });
-    actions.querySelector('#sTest').style.visibility = (m === 'claude-cli' || m === 'api') ? 'visible' : 'hidden';
-    q('#sMsg').textContent = '';
-  };
-  root.querySelectorAll('.mode').forEach(b => b.onclick = () => setMode(b.dataset.mode));
-  root.querySelectorAll('.sImg').forEach(c => c.onchange = () => root.querySelectorAll('.sImg').forEach(o => { o.checked = c.checked; }));
-  prov.onchange = () => syncProv(true);
-  syncProv(mode !== 'api');
-  setMode(mode);
-
-  const collect = () => {
-    const base = { language: q('#sLang').value, lang_chosen: true, send_images: q('.sImg').checked, batch: +q('#sBatch').value, cli_model: q('#sCliModel').value };
-    if (mode !== 'api') return { ...base, provider: mode };
-    return { ...base, provider: prov.value, model: q('#sModel').value.trim(), base_url: q('#sBase').value.trim(), effort: q('#sEff').value,
-      concurrency: Math.max(1, Math.min(8, +q('#sConc').value || 3)), ...(q('#sKey').value.trim() ? { api_key: q('#sKey').value.trim() } : {}) };
-  };
-  const applied = r => { if (R) { R.settings = r; if (!R.editing) renderNotes(); } };
-  actions.querySelector('#sSave').onclick = async e => {
-    e.preventDefault();
-    let r;
-    try { r = await api('settings', { method: 'PUT', json: collect() }); } catch (err) { return toast(err.message); }
-    applied(r);
-    q('#sKey').value = '';
-    toast(L('设置已保存', 'Settings saved'));
-    onSaved?.(r);
-    if (r.language !== LANG) { setLangLocal(r.language); route(); }
-  };
-  actions.querySelector('#sTest').onclick = async () => {
-    const msg = q('#sMsg'); msg.className = 'test-msg'; msg.textContent = L('正在测试…（Claude Code 第一次启动可能要十几秒）', 'Testing… (Claude Code can take a few seconds to start the first time)');
-    try {
-      applied(await api('settings', { method: 'PUT', json: collect() }));
-      const r = await api('settings/test', { method: 'POST', json: {} });
-      msg.className = 'test-msg ' + (r.ok ? 'ok' : 'bad'); msg.textContent = r.message;
-    } catch (err) { msg.className = 'test-msg bad'; msg.textContent = err.message; }
-  };
-}
-const aiActionsHTML = () => `<button class="btn" type="button" id="sTest">${L('测试连接', 'Test connection')}</button><span class="spacer"></span>`;
-
-/* 在对话框里改 AI 设置（阅读器、生成向导里用）；“全部设置”跳到设置页 */
-async function openSettings() {
-  const s = await api('settings');
-  const dlg = $('#dlg');
-  dlg.innerHTML = `<form method="dialog" class="settings">
-    <div class="dlg-head"><h2>${L('讲解怎么生成？', 'How should notes be written?')}</h2><button class="ibtn" value="cancel" aria-label="${L('关闭', 'Close')}">${icon('x')}</button></div>
-    <div class="dlg-body">${aiFormHTML(s)}</div>
-    <div class="dlg-foot">${aiActionsHTML()}<a class="btn ghost" href="#/settings/ai" id="sAll">${L('全部设置', 'All settings')}</a>
-      <button class="btn" value="cancel">${L('取消', 'Cancel')}</button><button class="btn primary" id="sSave">${L('保存', 'Save')}</button></div></form>`;
-  wireAiForm(dlg, s, { actions: dlg, onSaved: () => dlg.close() });
-  $('#sAll').onclick = () => dlg.close();
-  dlg.showModal();
-}
 
 /* ================================================================ 设置页 */
 const SET_SECTIONS = () => [['look', 'image', L('外观', 'Appearance')], ['read', 'book', L('阅读', 'Reading')], ['words', 'cards', L('单词本', 'Word book')],
-  ['ai', 'spark', L('语言与 AI', 'Language & AI')], ['data', 'folder', L('数据', 'Data')], ['keys', 'note', L('快捷键', 'Shortcuts')]];
+  ['ai', 'spark', L('语言与 AI', 'Language & AI')], ['data', 'folder', L('数据', 'Data')], ['keys', 'note', L('快捷键', 'Shortcuts')],
+  ['about', 'book', L('关于 Lecta', 'About Lecta')]];
+const REPO = 'https://github.com/chenjinxian1/Lecta', RELEASES = REPO + '/releases';
 async function showSettings() {
   document.body.classList.remove('reading');
   document.title = L('设置', 'Settings') + ' · ' + APP();
-  const seg = (key, opts, cur) => `<div class="seg" data-pref="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const seg = (key, opts, cur) => `<div class="seg" role="group" data-pref="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}" aria-pressed="${String(v) === String(cur)}">${l}</button>`).join('')}</div>`;
   const tog = (key, on) => `<button class="tog ${on ? 'on' : ''}" data-tog="${key}" role="switch" aria-checked="${!!on}"><i></i></button>`;
   const sel = (key, opts, cur) => `<select data-sel="${key}">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  const row = (t, d, ctl) => `<div class="set-row"><div><b>${t}</b>${d ? `<small>${d}</small>` : ''}</div><div class="set-ctl">${ctl}</div></div>`;
+  const row = (t, d, ctl) => `<div class="set-row"><div><b>${t}</b>${d ? `<small>${d}</small>` : ''}</div><div class="set-ctl">${ctl.replace(/^<(?=button class="tog|select|div class="seg)(\w+)/, (_, n) => `<${n} aria-label="${esc(t.replace(/<[^>]+>/g, ''))}"`)}</div></div>`;
   const sizes = [[0.92, L('小', 'Small')], [1, L('标准', 'Default')], [1.08, L('大', 'Large')], [1.16, L('特大', 'Larger')]];
   const kbd = k => k.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
   const keys = [
@@ -209,7 +89,9 @@ async function showSettings() {
           <section class="set-card" id="set-keys"><h2>${icon('note')}${L('快捷键', 'Keyboard shortcuts')}</h2>
             <div class="keys">${keys.map(([t, ks]) => `<div><h3>${t}</h3>${ks.map(([k, d]) => `<div class="krow"><span>${kbd(k)}</span><small>${d}</small></div>`).join('')}</div>`).join('')}</div>
           </section>
-          <p class="muted center small">Lecta · <a href="https://github.com/chenjinxian1/Lecta" target="_blank" rel="noopener">GitHub</a></p>
+          <section class="set-card" id="set-about"><h2>${icon('book')}${L('关于 Lecta', 'About Lecta')}</h2>
+            ${row(`${L('当前版本', 'Version')} <span id="setVer">…</span>`, L('更新方法：在 Lecta 文件夹里运行 <code>git pull</code>，再重启 Lecta', 'To update, run <code>git pull</code> in the Lecta folder, then restart Lecta'), `<a class="btn sm" id="setNews" href="${RELEASES}" target="_blank" rel="noopener">${L('更新说明', 'Release notes')}</a><a class="btn sm ghost" href="${REPO}" target="_blank" rel="noopener">GitHub</a>`)}
+          </section>
         </div>
       </div>
     </main>`;
@@ -237,7 +119,7 @@ async function showSettings() {
     const b = e.target.closest('[data-pref] [data-v]');
     if (b) {
       const box = b.closest('[data-pref]');
-      $$('[data-v]', box).forEach(x => x.classList.toggle('on', x === b));
+      $$('[data-v]', box).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
       SET[box.dataset.pref]?.(b.dataset.v);
       return;
     }
@@ -255,6 +137,8 @@ async function showSettings() {
   requestAnimationFrame(jump);
   api('settings').then(st => {
     if (!$('#setAiForm')) return;
+    $('#setVer').textContent = st.version || L('（重启 Lecta 后显示）', '(restart Lecta to see it)');
+    if (st.version) $('#setNews').href = `${RELEASES}/tag/v${st.version}`;
     paintAi(st);
     $('#setAiForm').innerHTML = aiFormHTML(st);
     wireAiForm($('#setAiForm'), st, { actions: $('#setAiActions'), onSaved: paintAi });
@@ -292,7 +176,7 @@ async function showSettings() {
   $('#trList').addEventListener('click', async e => {
     const rs = e.target.closest('[data-restore]'), pg = e.target.closest('[data-purge]');
     try {
-      if (rs) { const r = await api(`trash/${encodeURIComponent(rs.dataset.restore)}/restore`, { method: 'POST', json: {} }); toast(L(`已恢复《${r.title}》`, `Restored “${r.title}”`)); sideRefresh(); }
+      if (rs) { const r = await api(`trash/${encodeURIComponent(rs.dataset.restore)}/restore`, { method: 'POST', json: {} }); toast(L(`已恢复《${r.title}》`, `Restored “${r.title}”`)); emit('courses'); }
       else if (pg) {
         if (!await ask(L('彻底删除这一项？删除后不能恢复。', 'Delete this item for good? It cannot be restored.'), { ok: L('彻底删除', 'Delete'), danger: true })) return;
         await api(`trash/${encodeURIComponent(pg.dataset.purge)}`, { method: 'DELETE' });
@@ -342,4 +226,5 @@ async function showSettings() {
   refreshNav('settings');
 }
 
-export { MODES, modeOf, openSettings, SET_SECTIONS, showSettings };
+
+export { showSettings };

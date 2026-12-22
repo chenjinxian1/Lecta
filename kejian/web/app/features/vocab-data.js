@@ -1,12 +1,11 @@
 /* 单词本数据：加载、加词、出处 */
 import { api, toast } from '../core/api.js';
 import { L, LANG, forLang } from '../core/i18n.js';
+import { emit } from '../core/state.js';
 import { esc, icon, store } from '../core/util.js';
 import { ensureEnglish, fetchDict } from './dict.js';
-import { updateCount } from '../views/reader-vocab.js';
 
-/* ================================================================ 导航 / 路由 */
-let VSTAT = null;
+let VSTAT = null;      // 统计：total / due / new / …，导航上的数字和首页用
 
 /* ================================================================ 单词本：数据 */
 let VOCAB = null, vocabLoading = null, VLOG = {};
@@ -37,6 +36,19 @@ async function loadVocab(force) {
   })().finally(() => { vocabLoading = null; });
   return vocabLoading;
 }
+// 只要统计数字，不下载整个单词表；旧版服务器没有这个接口，就退回去读单词表
+let oldServer = false;
+async function loadStats() {
+  if (!oldServer) try { return (VSTAT = await api('vocab/stats')); } catch { oldServer = true; }
+  await loadVocab(true); return VSTAT;
+}
+// 单词的总数，以及每门课有几个、几个到期。课程清单里已经带着；旧版服务器没有，就读单词表自己数
+async function wordCounts(m) {
+  if (m.vocab?.courses) return m.vocab;
+  const words = await loadVocab().catch(() => []), courses = {};
+  for (const v of words) if (v.course) { const c = (courses[v.course] = courses[v.course] || { n: 0, due: 0, new: 0 }); c.n++; if (isNew(v)) c.new++; else if (isDue(v)) c.due++; }
+  return { ...VSTAT, today_new: todayLog().new, courses };
+}
 function localStats() {
   const st = { ...(VSTAT || {}), total: VOCAB.length, due: 0, new: 0, learning: 0, mastered: 0 };
   for (const v of VOCAB) {
@@ -54,7 +66,7 @@ function putLocal(v) {
 }
 async function addWord(entry) {
   const v = await api('vocab', { method: 'POST', json: entry });
-  await loadVocab(); putLocal(v); updateCount();
+  await loadVocab(); putLocal(v); emit('words');
   if (!v.m || !v.d || !v.uk) fillWord(v).catch(() => {});
   return v;
 }
@@ -75,7 +87,7 @@ const meaningOf = v => LANG === 'en' ? (v.d || forLang(v.m)) : (v.m || v.d || ''
 async function removeWord(w) {
   await api('vocab/' + encodeURIComponent(w), { method: 'DELETE' });
   if (VOCAB) { VOCAB = VOCAB.filter(v => vkey(v.w) !== vkey(w)); localStats(); }
-  updateCount();
+  emit('words');
 }
 async function patchWord(w, patch) {
   const v = await api('vocab/' + encodeURIComponent(w), { method: 'PUT', json: patch });
@@ -167,4 +179,4 @@ function srcChip(s) {
 const shortTitle = t => t.length > 18 ? t.slice(0, 17) + '…' : t;
 
 export function setVOCAB(v) { return (VOCAB = v); }
-export { VSTAT, VOCAB, vocabLoading, VLOG, vkey, findWord, inVocab, SRS_DAYS, DAY, migrateVocab, loadVocab, localStats, putLocal, addWord, enDef, fillWord, meaningOf, removeWord, patchWord, srsOf, isNew, isDue, statusOf, fmtDays, dueText, nextInterval, vbNewPerDay, vbGoal, dayKey, todayLog, vbStreak, studyQueue, levelDots, markWord, NAMES, loadNames, srcChip, shortTitle };
+export { VSTAT, VOCAB, vocabLoading, VLOG, vkey, findWord, inVocab, SRS_DAYS, DAY, migrateVocab, loadStats, wordCounts, loadVocab, localStats, putLocal, addWord, enDef, fillWord, meaningOf, removeWord, patchWord, srsOf, isNew, isDue, statusOf, fmtDays, dueText, nextInterval, vbNewPerDay, vbGoal, dayKey, todayLog, vbStreak, studyQueue, levelDots, markWord, NAMES, loadNames, srcChip, shortTitle };

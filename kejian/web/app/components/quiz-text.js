@@ -60,4 +60,20 @@ function quizStem(en, zh) {
   return { en: quizText(a.input.slice(0, a.index)), zh: quizText(b.input.slice(0, b.index)), code: quizText(a[1]) };
 }
 
-export { inline as quizInline, quizLine, quizStem, quizText };
+// 解析里逐项写的“- A：为什么错”拆出来，放到对应的选项下面；剩下的还是解析。拆空了的小标题一起去掉
+function optionReasons(s, n = 8) {
+  const by = {}, rest = []; let fence = false;
+  for (const line of String(s ?? '').replace(/\r\n?/g, '\n').split('\n')) {
+    if (/^\s*```/.test(line)) fence = !fence;
+    const m = !fence && /^\s*[-•]\s+([A-H])[：:]\s*(.+)$/.exec(line), i = m ? 'ABCDEFGH'.indexOf(m[1]) : -1;
+    if (m && i < n && !(i in by)) by[i] = m[2].trim(); else rest.push(line);
+  }
+  const keep = rest.filter((line, k) => {
+    if (!/^【[^】\n]{1,12}】\s*$/.test(line.trim())) return true;
+    const next = rest.slice(k + 1).find(x => x.trim());
+    return next != null && !/^【/.test(next.trim());
+  });
+  return { by, rest: keep.join('\n').trim() };
+}
+
+export { inline as quizInline, optionReasons, quizLine, quizStem, quizText };

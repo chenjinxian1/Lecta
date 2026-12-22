@@ -418,8 +418,14 @@ def vocab_stats(words=None) -> dict:
     words = load_vocab() if words is None else words
     now = time.time()
     st = {"total": len(words), "due": 0, "new": 0, "learning": 0, "mastered": 0}
+    by = st["courses"] = {}                       # 每门课：{课程ID: {"n", "due", "new"}}
     for v in words:
         s = srs.normalize(v.get("srs"))
+        if v.get("course"):
+            c = by.setdefault(v["course"], {"n": 0, "due": 0, "new": 0})
+            c["n"] += 1
+            c["new"] += s["state"] == "new"
+            c["due"] += s["state"] != "new" and s.get("due", 0) <= now
         if s["state"] == "new":
             st["new"] += 1
             continue

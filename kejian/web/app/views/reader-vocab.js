@@ -4,8 +4,8 @@ import { speak } from '../core/speech.js';
 import { $, esc, icon } from '../core/util.js';
 import { collectTerms, studioDialog } from '../features/ai-tasks.js';
 import { VOCAB, findWord, meaningOf } from '../features/vocab-data.js';
-import { R, go, refreshInDeck } from './reader.js';
-import { wordDialog } from './vocab.js';
+import { R } from '../core/state.js';
+import { wordDialog } from '../features/word-dialog.js';
 
 /* ---------- 阅读器侧栏：本课件生词 ---------- */
 function deckWords() {
@@ -37,12 +37,12 @@ function renderVocab() {
     <span class="m">${esc(meaningOf(v))}</span></div>`;
   el.innerHTML = head + (list.length ? list.map(row).join('') : `<div class="vocab-empty"><b>${L('还没有生词', 'No words yet')}</b>${L('在课件上划词，查到的单词点“收藏”就会出现在这里，并记住是第几页。也可以用上面的按钮一次收进一批。', 'Select a word on the slide and click “Save”, or use the buttons above to add a batch.')}</div>`) +
     (also.length ? `<div class="pane-sub">${L(`单词本里的其他词，也出现在这份课件 · ${also.length}`, `Also in these slides, from your word book · ${also.length}`)}</div>` + also.map(row).join('') : '');
-  $('#vTerms') && ($('#vTerms').onclick = () => collectTerms({ deck: R.id }).then(refreshInDeck));
+  $('#vTerms') && ($('#vTerms').onclick = () => collectTerms({ deck: R.id }).then(() => R?.refresh()));
   $('#vAI').onclick = () => studioDialog('words', [{ id: R.id, title: R.deck.title }], [R.id], R.deck.course || null);
   el.onclick = e => {
     const row = e.target.closest('[data-w]'); if (!row) return;
     const w = row.dataset.w;
-    if (e.target.closest('[data-pg]')) return go(+e.target.closest('[data-pg]').dataset.pg);
+    if (e.target.closest('[data-pg]')) return R.go(+e.target.closest('[data-pg]').dataset.pg);
     if (e.target.closest('[data-vs]')) return speak(w);
     if (e.target.closest('[data-ve]')) return wordDialog(findWord(w), renderVocab);
   };
