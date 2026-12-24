@@ -27,7 +27,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
   <img src="docs/images/en-reader.png" alt="Pembaca: slaid di kiri, nota AI di kanan, kamus di atas perkataan" width="100%">
 </p>
 
-**Baharu dalam 0.5.0:** tanya AI dan lihat jawapan muncul semasa ditulis, dengan gambar rajah dan pautan ke slaid yang dibacanya, kemudian masukkan jawapan itu ke dalam nota bersama jadual dan rajahnya. Lihat [log perubahan](CHANGELOG.md).
+**Baharu dalam 0.5.1:** halaman penggunaan dan kos. Lihat berapa token yang digunakan oleh setiap model AI, kosnya mengikut harga rasmi, dan kos jika menggunakan model lain. Lihat [log perubahan](CHANGELOG.md).
 
 ## Kandungan
 
@@ -63,6 +63,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | 🎓 **Semester** | Seret kursus ke dalam folder semester. Tandakan satu sebagai semester semasa; yang lain dilipat. |
 | 💬 **Tanya soalan susulan** | Masih keliru selepas membaca nota? Tanya AI tentang slaid atau halaman kertas itu, atau pilih satu ayat dan klik **Ask AI**, kemudian terus bertanya: soalan susulan ialah perbualan sebenar yang mengingati apa yang sudah anda tanya. Jawapan kekal di bawah nota, dan bahagian yang berguna boleh ditambah ke nota dengan satu klik. |
 | 🔑 **Guna AI yang anda sudah ada** | Tidak perlu kunci API. Gunakan ChatGPT, Claude atau Kimi dalam pelayar (Lecta menulis prompt, anda tampal semula jawapannya), atau biar pembantu AI seperti Claude Code atau Codex membuat kerja itu terus dari folder ini. |
+| 💰 **Penggunaan dan kos** | Lihat kos, permintaan, token dan penggunaan cache bagi setiap model AI, ikut hari, tujuan atau dek. Harga dibaca dari halaman rasmi dan dikemas kini setiap hari. Bandingkan kos token yang sama pada model lain, tetapkan bajet bulanan dan eksport ke CSV. |
 | 🔗 **Semuanya berpaut** | Nota AI, kuiz dan perkataan semuanya berada di bawah kursus yang sama. Setiap soalan memaut kembali ke slaidnya. Perkataan dalam buku perkataan digariskan pada slaid, dan setiap satu menyenaraikan semua slaid dan soalan dalam kursus yang menggunakannya. |
 | 👆 **Klik mana-mana perkataan** | Klik perkataan pada slaid, atau pilih frasa, untuk melihat maknanya, sebutan IPA British dan audio British. Istilah yang ditakrifkan dalam kursus itu sendiri dipaparkan dahulu. Lapisan teks halimunan dijajarkan perkataan demi perkataan, jadi pilihan anda tepat dengan teks asal. |
 | 🔎 **Kamus terapung** | Butang kecil di sudut setiap halaman (atau tekan `/`). Taip perkataan untuk IPA British, audio, makna dan dua contoh ayat, atau taip ayat untuk menterjemahkannya, Inggeris↔Cina kedua-dua arah. Simpan perkataan ke buku perkataan dengan ☆. Seret butang ke kiri atau kanan; matikan di Tetapan → Membaca. |
@@ -95,6 +96,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
 | <img src="docs/images/en-quiz-done.png" alt="Keputusan kuiz"> <br> **Keputusan.** Markah ikut bab dan soalan yang salah. | <img src="docs/images/en-words.png" alt="Buku perkataan"> <br> **Buku perkataan.** Dikumpulkan ikut kuliah, dengan rancangan hari ini, rentetan dan peta haba. |
 | <img src="docs/images/en-word.png" alt="Butiran perkataan"> <br> **Butiran perkataan.** Asal-usulnya, sejarah ulang kaji dan **Review this word**. | <img src="docs/images/en-review.png" alt="Ulang kaji"> <br> **Ulang kaji.** Kad imbas FSRS; setiap gred menunjukkan selang seterusnya. |
 | <img src="docs/images/en-settings.png" alt="Tetapan"> <br> **Tetapan.** Tema, warna aksen, saiz teks, bar sisi, buku perkataan dan AI. | <img src="docs/images/dark.png" alt="Mod gelap"> <br> **Mod gelap.** |
+| <img src="docs/images/en-usage.png" alt="Penggunaan dan kos"> <br> **Penggunaan dan kos.** Penggunaan dan kos setiap model AI, hari demi hari. | <img src="docs/images/en-usage-models.png" alt="Token yang sama pada model lain"> <br> **Model lain?** Token yang sama pada harga rasmi setiap model. |
 | <img src="docs/images/zh-reader.png" alt="Mod 中文"> <br> **Mod 中文.** Nota dan makna dalam bahasa Cina. | <img src="docs/images/language.png" alt="Pilih bahasa"> <br> **Kali pertama.** Pilih bahasa pembelajaran. |
 
 Semua tangkapan skrin menggunakan kursus demo asli, bukan bahan kuliah sebenar.
@@ -484,7 +486,7 @@ library/
 ```
 
 - **Semuanya kekal di komputer anda.** Secara lalai pelayan hanya mendengar pada `127.0.0.1`; `--host tailscale` turut membenarkan peranti Tailscale anda sendiri (lihat [Semua peranti anda, satu rangkaian peribadi](#semua-peranti-anda-satu-rangkaian-peribadi)). Pindahkan folder `library/` untuk memindahkan data anda, atau tetapkan `KEJIAN_LIBRARY` untuk menyimpannya di tempat lain.
-- **Apa yang keluar dari komputer anda:** teks slaid (dan imej slaid, jika dihidupkan) dihantar kepada penyedia AI yang *anda* pilih semasa menjana nota atau bertanya soalan susulan, dan perkataan yang anda cari dihantar ke kamus (Youdao; dalam mod English juga [Free Dictionary API](https://dictionaryapi.dev/)). Ayat yang ditaip dalam kamus terapung dihantar ke penterjemah Youdao, atau [MyMemory](https://mymemory.translated.net/) jika gagal.
+- **Apa yang keluar dari komputer anda:** teks slaid (dan imej slaid, jika dihidupkan) dihantar kepada penyedia AI yang *anda* pilih semasa menjana nota atau bertanya soalan susulan, dan perkataan yang anda cari dihantar ke kamus (Youdao; dalam mod English juga [Free Dictionary API](https://dictionaryapi.dev/)). Ayat yang ditaip dalam kamus terapung dihantar ke penterjemah Youdao, atau [MyMemory](https://mymemory.translated.net/) jika gagal. Untuk mengira kos AI, Lecta juga membaca halaman harga awam penyedia dan kadar pertukaran Bank Pusat Eropah sekali sehari; tiada kunci atau maklumat anda dihantar, dan ini boleh dimatikan pada halaman penggunaan dan kos.
 - **Hak cipta.** Slaid kuliah biasanya milik pensyarah atau penerbit anda. Import hanya bahan yang anda berhak gunakan, dan **jangan sekali-kali commit `library/` ke repositori awam**. Ia ada dalam `.gitignore` atas sebab ini. Dek contoh dan setiap tangkapan skrin di sini menggunakan kandungan demo asli.
 
 ## Struktur projek

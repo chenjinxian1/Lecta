@@ -6,8 +6,8 @@
    - 课件图片：看过的留最近 400 张；下载过的课件单独存在 dl-<id> 里，直到用户删除 */
 const VERSION = '__VERSION__', FILES = ['__FILES__'];
 const SHELL = 'shell-' + VERSION, DATA = 'data', SEEN = 'seen', MAX_SEEN = 400;
-const KEEP = /^\/api\/(manifest|settings|courses|terms|decks|quizzes|sprints|today|mistakes|reading|vocab|papers|folders|qa\/|dict\/mini)/;
-const SKIP = /\/(export|package|where)$|\/jobs\//;
+const KEEP = /^\/api\/(manifest|settings|courses|terms|decks|quizzes|sprints|today|mistakes|reading|vocab|papers|folders|usage|qa\/|dict\/mini)/;
+const SKIP = /\/(export|package|where|csv)$|\/jobs\//;
 const FONTS = 'fonts';
 
 self.addEventListener('install', e => e.waitUntil((async () => {

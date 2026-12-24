@@ -20,7 +20,7 @@ import threading
 import time
 import traceback
 
-from . import ai, config, library, qa, search
+from . import ai, config, library, qa, search, usage
 
 MAX_STEPS = 6            # 最多用几轮工具，之后必须直接回答
 MAX_TOKENS = 16000
@@ -72,9 +72,17 @@ class Run:
         self.text = ""                       # 最后一轮的文字，也就是回答
         self.steps: list[str] = []
         self.use = {"in": 0, "out": 0, "cached": 0, "written": 0}
+        self.usd: float | None = 0.0         # 花了多少美元；不知道价格时是 None
         self.model = ""
         self.cut = False
         self.images = bool(settings.get("send_images", True))
+
+    def spend(self, got: tuple[dict, float | None]):
+        """记过账的一次请求（usage.claude / openai 的返回值）加进来。"""
+        use, usd = got
+        for k in self.use:
+            self.use[k] += use[k]
+        self.usd = None if usd is None or self.usd is None else self.usd + usd
 
     def check(self):
         if self.job["cancel"]:
@@ -227,16 +235,6 @@ def _hang_up(stream):
 
 
 # ================================================================ Claude API
-# 每百万 token 的美元价：(输入, 输出, 读缓存)。写缓存是输入价的 1.25 倍。只用来在回答下面显示“约多少钱”
-PRICES = {"claude-opus-5-6": (4, 20, .2), "claude-opus-5-5": (4, 20, .2), "claude-sonnet-5-6": (2, 10, .1), "claude-sonnet-5-5": (2, 10, .1),
-          "claude-fable-5-2": (8, 40, .2)}
-
-
-def cost(model: str, use: dict) -> float | None:
-    p = PRICES.get(model)
-    return round((use["in"] * p[0] + use["written"] * p[0] * 1.25 + use["cached"] * p[2] + use["out"] * p[1]) / 1e6, 5) if p else None
-
-
 def _b64(data: bytes) -> tuple[str, str]:
     return "image/png" if data[:4] == b"\x89PNG" else "image/jpeg", base64.standard_b64encode(data).decode()
 
@@ -282,20 +280,21 @@ def _claude(run: Run, ask: dict, tools: Tools):
                 ctx = client.beta.messages.stream(betas=["server-side-fallback-2026-07-01"], fallbacks="default", messages=now, **kwargs)
             else:
                 ctx = client.messages.stream(messages=now, **kwargs)
+            t0 = time.time()
             with ctx as stream:
-                run.on_stop(lambda s=stream: _hang_up(s))
-                for ev in stream:
+                try:
+                    run.on_stop(lambda s=stream: _hang_up(s))
+                    for ev in stream:
+                        run.check()
+                        if ev.type == "text":
+                            run.write(ev.text)
                     run.check()
-                    if ev.type == "text":
-                        run.write(ev.text)
-                run.check()
-                msg = stream.get_final_message()
-            u = msg.usage
+                    msg = stream.get_final_message()
+                except Exception:
+                    run.spend(usage.claude_partial(s, stream, time.time() - t0))
+                    raise
             run.model = msg.model
-            run.use["in"] += u.input_tokens or 0
-            run.use["out"] += u.output_tokens or 0
-            run.use["cached"] += u.cache_read_input_tokens or 0
-            run.use["written"] += u.cache_creation_input_tokens or 0
+            run.spend(usage.claude(s, msg, time.time() - t0))
             if msg.stop_reason == "refusal":
                 raise AIError("模型拒绝了这个请求")
             calls = [b for b in msg.content if b.type == "tool_use"]
@@ -327,7 +326,7 @@ def _openai(run: Run, ask: dict, tools: Tools):
         raise AIError("缺少 openai 库：pip install openai") from e
     s = run.settings
     pic = lambda b: {"type": "image_url", "image_url": {"url": "data:{};base64,{}".format(*_b64(b))}}  # noqa: E731
-    use_tools = True
+    use_tools, count = True, {"stream_options": {"include_usage": True}}
 
     def first(with_images: bool) -> list[dict]:
         out = [{"role": "system", "content": ask["system"]}]
@@ -346,9 +345,13 @@ def _openai(run: Run, ask: dict, tools: Tools):
             run.status("think")
             kwargs = {"tools": [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}}
                                 for t in tools.specs()]} if use_tools and step < MAX_STEPS else {}
+            t0 = time.time()
             try:
-                stream = client.chat.completions.create(model=s.get("model") or "gpt-5", messages=messages, stream=True, **kwargs)
-            except (openai.BadRequestError, openai.UnprocessableEntityError):
+                stream = client.chat.completions.create(model=s.get("model") or "gpt-5", messages=messages, stream=True, **count, **kwargs)
+            except (openai.BadRequestError, openai.UnprocessableEntityError) as e:
+                if count and "stream_options" in str(e):                      # 接口不认识“把用量也发过来”：不要了，改成估计
+                    count = {}
+                    continue
                 # 有的模型不能看图、有的接口不支持工具：退一步再试，不让用户自己去改设置
                 if step == 0 and run.images and ask["images"]:
                     run.images, messages = False, first(False)
@@ -356,25 +359,34 @@ def _openai(run: Run, ask: dict, tools: Tools):
                 if step == 0 and use_tools:
                     use_tools = False
                     continue
+                if step == 0 and count:
+                    count = {}
+                    continue
                 raise
             run.on_stop(lambda s=stream: _hang_up(s))
             calls: dict[int, dict] = {}
             said = why = ""
-            for chunk in stream:
+            used = None
+            try:
+                for chunk in stream:
+                    run.model = chunk.model or run.model
+                    used = chunk.usage or used
+                    run.check()
+                    if not chunk.choices:
+                        continue
+                    c = chunk.choices[0]
+                    run.write(c.delta.content or "")
+                    said += getattr(c.delta, "reasoning_content", None) or ""  # DeepSeek 这类：用工具时要把思考原样带回去
+                    for t in c.delta.tool_calls or []:
+                        x = calls.setdefault(t.index, {"id": "", "name": "", "args": ""})
+                        x["id"] = t.id or x["id"]
+                        x["name"] += t.function.name or "" if t.function else ""
+                        x["args"] += t.function.arguments or "" if t.function else ""
+                    why = c.finish_reason or why
                 run.check()
-                run.model = chunk.model or run.model
-                if not chunk.choices:
-                    continue
-                c = chunk.choices[0]
-                run.write(c.delta.content or "")
-                said += getattr(c.delta, "reasoning_content", None) or ""      # DeepSeek 这类：用工具时要把思考原样带回去
-                for t in c.delta.tool_calls or []:
-                    x = calls.setdefault(t.index, {"id": "", "name": "", "args": ""})
-                    x["id"] = t.id or x["id"]
-                    x["name"] += t.function.name or "" if t.function else ""
-                    x["args"] += t.function.arguments or "" if t.function else ""
-                why = c.finish_reason or why
-            run.check()
+            finally:                                                          # 停止、断网也记：发出去的已经算钱了
+                sent = "" if used else "".join(m["content"] if isinstance(m["content"], str) else "".join(x.get("text", "") for x in m["content"] or []) for m in messages)
+                run.spend(usage.openai(s, run.model or s.get("model") or "gpt-5", used, time.time() - t0, sent, run.text + said + "".join(x["args"] for x in calls.values())))
             if not calls:
                 run.cut = why == "length"
                 return
@@ -430,7 +442,7 @@ def _cli(run: Run, ask: dict, tools: Tools):
                          env=ai._cli_env(), cwd=tempfile.gettempdir(), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     timer = threading.Timer(300, p.kill)
     timer.start()
-    result, last = None, ""
+    result, last, t0 = None, "", time.time()
     try:
         run.on_stop(p.kill)
         try:
@@ -460,6 +472,7 @@ def _cli(run: Run, ask: dict, tools: Tools):
                             run.step(f"看了第 {int(n.group(1))} 页的图" if tools.zh else f"Looked at p. {int(n.group(1))}")
             elif ev.get("type") == "result":
                 result = ev
+                usage.cli(run.settings, ev, time.time() - t0)
         run.check()
         p.wait(10)
     finally:
@@ -482,7 +495,8 @@ def answer(run: Run, ask: dict) -> str:
     if not fn:
         raise AIError("当前是网页版模式，请用“复制提示词 → 粘贴回复”的方式")
     try:
-        fn(run, ask, tools)
+        with usage.tag("ask", run.item_id):
+            fn(run, ask, tools)
     except Stopped:
         raise
     except Exception as e:
@@ -516,7 +530,7 @@ def start(kind: str, item_id: str, body: dict, ask: dict, save, by: str = "") ->
             if stopped or run.cut:
                 extra["cut"] = "stop" if stopped else "long"
             if run.use["out"]:
-                extra["use"] = {**run.use, "usd": cost(run.model, run.use)}
+                extra["use"] = {**run.use, "usd": None if run.usd is None else round(run.usd, 5)}
             if stopped and not text.strip():
                 job.update(status="error", message="已停止", stopped=True)
                 return run.log.emit("error", message="已停止", stopped=True)

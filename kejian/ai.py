@@ -20,7 +20,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import library
+from . import library, usage
 
 # Claude 的拒答兜底（server-side fallback）只在这些模型上启用
 _FALLBACK_MODELS = {"claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1", "claude-sonnet-5-6", "claude-sonnet-5-5"}
@@ -188,6 +188,7 @@ def _claude(settings, deck, d, n):
         messages=[{"role": "user", "content": content}],
         output_config=output_config,
     )
+    t0 = time.time()
     try:
         if model in _FALLBACK_MODELS and not settings.get("base_url"):
             resp = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
@@ -201,6 +202,7 @@ def _claude(settings, deck, d, n):
         raise AIError("连不上 Claude API，请检查网络 / 代理") from e
     except anthropic.APIStatusError as e:
         raise AIError(f"Claude API 错误 {e.status_code}：{e.message}") from e
+    usage.claude(settings, resp, time.time() - t0)               # 拒绝、截断的也要记：钱照样花了
     if resp.stop_reason == "refusal":
         raise AIError("模型拒绝了这一页的请求")
     if resp.stop_reason == "max_tokens":
@@ -210,6 +212,11 @@ def _claude(settings, deck, d, n):
 
 
 # ---------------------------------------------------------------- OpenAI 兼容
+def _used(settings, r, model, sent, t0):
+    text = (r.choices[0].message.content or "") if r.choices else ""
+    usage.openai(settings, r.model or model, r.usage, time.time() - t0, sent, text)
+
+
 def _openai(settings, deck, d, n):
     try:
         from openai import OpenAI, APIStatusError, APIConnectionError, AuthenticationError
@@ -231,11 +238,13 @@ def _openai(settings, deck, d, n):
     for mode, content in attempts:
         fmt = ({"type": "json_schema", "json_schema": {"name": "slide_note", "schema": SCHEMA, "strict": True}}
                if mode == "schema" else {"type": "json_object"})
+        t0 = time.time()
         try:
             r = client.chat.completions.create(
                 model=model, response_format=fmt,
                 messages=[{"role": "system", "content": sys_text}, {"role": "user", "content": content}],
             )
+            _used(settings, r, model, sys_text + user_text, t0)
             return _normalize(_parse_json(r.choices[0].message.content or ""), f"{model}")
         except AuthenticationError as e:
             raise AIError("API Key 无效，请在“设置”里检查") from e
@@ -281,10 +290,11 @@ def cli_error(msg: str) -> AIError:
     return AIError("Claude Code 出错：" + msg[:200])
 
 
-def _run_cli(args: list[str], prompt: str, timeout: int = 300) -> dict:
+def _run_cli(settings: dict, args: list[str], prompt: str, timeout: int = 300) -> dict:
     exe = find_claude_cli()
     if not exe:
         raise AIError(CLI_MISSING)
+    t0 = time.time()
     try:
         r = subprocess.run([exe, "-p", "--output-format", "json", "--no-session-persistence", *args],
                            input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -296,6 +306,7 @@ def _run_cli(args: list[str], prompt: str, timeout: int = 300) -> dict:
         out = json.loads(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "{}")
     except ValueError:
         out = {}
+    usage.cli(settings, out, time.time() - t0)
     if not out or out.get("is_error"):
         raise cli_error(str(out.get("result") or r.stderr or r.stdout or "").strip() or f"退出码 {r.returncode}")
     return out
@@ -314,7 +325,7 @@ def _claude_cli(settings, deck, d, n):
         prompt = f"先用 Read 工具查看本页幻灯片图片：{img}\n然后写讲解卡片。\n\n" + prompt
     else:
         args += ["--tools", ""]
-    out = _run_cli(args, prompt)
+    out = _run_cli(settings, args, prompt)
     data = out.get("structured_output")
     if not isinstance(data, dict):
         try:
@@ -351,14 +362,19 @@ def _outline(settings, deck, d, n):
 
 def test_connection(settings) -> str:
     """发一个极小的请求，确认 Key / 模型 / 网络都可用。"""
-    engine = engine_of(settings)
+    with usage.tag("test"):
+        return _test(settings)
+
+
+def _test(settings) -> str:
+    engine, t0 = engine_of(settings), time.time()
     if engine == "outline":
         return "离线提纲模式不需要连接 AI"
     if engine == "web":
         return "网页版模式不需要连接：在阅读页点“AI 讲解”，按步骤复制、粘贴即可"
     if engine == "claude-cli":
         args = ["--tools", ""] + (["--model", settings["cli_model"]] if settings.get("cli_model") else [])
-        out = _run_cli(args, "Reply with exactly: OK", timeout=120)
+        out = _run_cli(settings, args, "Reply with exactly: OK", timeout=120)
         models = list((out.get("modelUsage") or {}).keys())
         return "连接成功：Claude Code" + (f" · {models[-1]}" if models else "") + "（使用你的订阅额度）"
     if engine == "anthropic":
@@ -381,6 +397,7 @@ def test_connection(settings) -> str:
             raise AIError(f"Claude API 错误 {e.status_code}：{e.message}") from e
         except TypeError as e:          # 没有任何可用凭据
             raise AIError(NO_KEY) from e
+        usage.claude(settings, r, time.time() - t0)
         return f"连接成功：{r.model}"
     try:
         from openai import OpenAI, APIStatusError, APIConnectionError, AuthenticationError
@@ -398,6 +415,7 @@ def test_connection(settings) -> str:
         raise AIError(f"接口错误 {e.status_code}：{e.message}") from e
     except Exception as e:  # openai 在缺少 Key 时直接抛 OpenAIError
         raise AIError(NO_KEY if re.search(r"api[_ ]?key|auth", str(e), re.I) else str(e)) from e
+    _used(settings, r, settings.get("model") or "gpt-5", "Reply with: OK", t0)
     return f"连接成功：{r.model}"
 
 
@@ -416,7 +434,8 @@ def generate_page(deck_id: str, n: int, settings: dict) -> dict:
         raise AIError("当前是网页版模式：请在阅读页点“AI 讲解”，按步骤复制提示词到网页版 AI")
     fn = {"anthropic": _claude, "openai": _openai, "outline": _outline, "claude-cli": _claude_cli}[engine]
     try:
-        return fn(settings, deck, d, n)
+        with usage.tag("notes", deck_id):
+            return fn(settings, deck, d, n)
     except AIError:
         raise
     except Exception as e:
@@ -434,7 +453,7 @@ def complete_text(settings: dict, prompt: str, timeout: int = 900, images: list 
     """把一整段提示词发给当前引擎，返回模型的原始文本回复（由调用方解析 JSON）。
 
     images：一起发给模型看的图片（PNG / JPG 路径），比如论文的框架图。"""
-    engine = engine_of(settings)
+    engine, t0 = engine_of(settings), time.time()
     if engine in ("web", "outline"):
         raise AIError("当前模式不能自动调用 AI：请用“复制提示词 → 粘贴回复”，或在 AI 设置里换成 Claude Code / API Key")
     images = [Path(p) for p in (images or []) if Path(p).is_file()] if settings.get("send_images", True) else []
@@ -450,7 +469,7 @@ def complete_text(settings: dict, prompt: str, timeout: int = 900, images: list 
                       + "\n\n" + prompt)
         else:
             args += ["--tools", ""]
-        return str(_run_cli(args, prompt, timeout=timeout).get("result") or "")
+        return str(_run_cli(settings, args, prompt, timeout=timeout).get("result") or "")
     blocks = []
     for p in images:
         mt = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
@@ -475,7 +494,11 @@ def complete_text(settings: dict, prompt: str, timeout: int = 900, images: list 
             else:
                 stream_ctx = client.messages.stream(**kwargs)
             with stream_ctx as stream:
-                msg = stream.get_final_message()
+                try:
+                    msg = stream.get_final_message()
+                except Exception:                                # 写到一半断了：已经写出来的部分也算钱
+                    usage.claude_partial(settings, stream, time.time() - t0)
+                    raise
         except anthropic.AuthenticationError as e:
             raise AIError("API Key 无效，请在“设置”里检查") from e
         except anthropic.APIConnectionError as e:
@@ -484,6 +507,7 @@ def complete_text(settings: dict, prompt: str, timeout: int = 900, images: list 
             raise AIError(f"Claude API 错误 {e.status_code}：{e.message}") from e
         except TypeError as e:
             raise AIError(NO_KEY) from e
+        usage.claude(settings, msg, time.time() - t0)
         if msg.stop_reason == "refusal":
             raise AIError("模型拒绝了这个请求")
         return "".join(b.text for b in msg.content if b.type == "text")
@@ -505,4 +529,5 @@ def complete_text(settings: dict, prompt: str, timeout: int = 900, images: list 
         raise AIError(f"接口错误 {e.status_code}：{e.message}") from e
     except Exception as e:  # noqa: BLE001  openai 缺 Key 时抛 OpenAIError
         raise AIError(NO_KEY if re.search(r"api[_ ]?key|auth", str(e), re.I) else str(e)) from e
+    _used(settings, r, settings.get("model") or "gpt-5", prompt, t0)
     return r.choices[0].message.content or ""

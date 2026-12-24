@@ -17,7 +17,8 @@ from .config import LIBRARY
 KEEP = 14
 EVERY = 20 * 3600            # 距离上次备份超过这么久才自动备份
 DATA_DIRS = ("_progress", "_quizzes", "_planners", "_sprints")
-SKIP_TOP = {"_index.json"}   # 能重建的缓存
+SKIP_TOP = {"_index.json", "_prices.json"}   # 能重建的缓存
+TOP = {"_usage.jsonl"}        # 不是 .json 但要备份的
 SKIP_ITEM = {"words.json"}
 
 
@@ -31,7 +32,7 @@ def files() -> list[Path]:
     if not LIBRARY.is_dir():
         return out
     for p in LIBRARY.iterdir():
-        if p.is_file() and p.suffix == ".json" and p.name.startswith("_") and p.name not in SKIP_TOP:
+        if p.is_file() and (p.name in TOP or p.suffix == ".json" and p.name.startswith("_") and p.name not in SKIP_TOP):
             out.append(p)
         elif p.is_dir() and p.name in DATA_DIRS:
             out += [f for f in p.rglob("*") if f.is_file()]

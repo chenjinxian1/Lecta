@@ -336,6 +336,8 @@ function fitText() {
 /* ---------- 讲解面板 ---------- */
 function renderNotes() {
   const el = $('#notes'); if (!el || !R) return;
+  const typing = document.activeElement;                      // 正在提问框里打字：重画完把光标放回原处
+  if (typing?.id === 'qaIn') { const at = [typing.selectionStart, typing.selectionEnd]; queueMicrotask(() => { const t = $('#qaIn'); if (t && t !== document.activeElement) { t.focus({ preventScroll: true }); t.setSelectionRange(...at); } }); }
   const n = R.cur, d = R.notes[n], page = R.deck.pages[n - 1];
   const nq = R.qs?.[n]?.length || 0;
   const head = `<div class="kicker"><span class="num">${pad2(n)}</span><span class="of">/ ${R.N}</span>

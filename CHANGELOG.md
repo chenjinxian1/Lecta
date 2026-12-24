@@ -5,6 +5,52 @@ Versions follow [semantic versioning](https://semver.org/): while Lecta is below
 
 To update · 更新方法: `git pull`, then restart Lecta.
 
+## [0.5.1] - 2026-12-25
+
+A usage and cost page: how many tokens each AI model used, what it cost at the official prices, and what another model would have cost.
+
+### Added
+
+- **Usage and cost.** A new page (bottom of the sidebar, or the Me tab on a phone) with cost, requests, tokens and cache hits for today, 7 days, 30 days, a month or all time, compared with the period before. Click a number to chart it, and split it by model, purpose, deck or paper, or billed item (input, cache read, cache write, output). The table under the chart is also its legend: click a row to see only that, or a bar to see that day's requests.
+- **The month at a glance.** A running total with last month's line, an estimate for the month end and your budget.
+- **The sum behind every request.** Open a request to see its tokens, the unit prices and where they came from, or export them all as CSV.
+- **Every AI request is counted**: notes, questions, quizzes, word lists, overviews and papers. Numbers come from the provider's reply; an answer you stopped is estimated and marked. Only the numbers are kept, not your questions or the answers. Costs already shown under earlier answers are carried over.
+- **Prices from the official pages.** Lecta reads the public price pages of Claude, OpenAI, Gemini, DeepSeek, Kimi, GLM and Qwen once a day, or when you press **Update now**, and lists recent price changes. If a page cannot be read, the last good prices stay. Models that are not listed use a reference price, or one you enter.
+- **What another model would cost.** The same tokens priced on every model on those pages.
+- **Budget and currency.** Set a monthly budget and see where the month is heading. It is a reminder and never blocks the AI. Amounts can be shown in 14 currencies.
+
+### Changed
+
+- The cost under an answer now covers every provider with a known price, not only Claude.
+
+### Fixed
+
+- The Claude 5.6 family and other new models had no price, so no cost was shown for them.
+- Typing a question right after opening a deck could lose the cursor when the page finished loading, most often on a slow connection.
+
+### 中文
+
+新增“用量与费用”页：每个 AI 模型用了多少 token，按官网最新价格花了多少钱，换个模型又要多少。
+
+#### 新增
+
+- **用量与费用**：侧边栏底部（手机在“我的”里）多了一页，能看今天、7 天、30 天、某个月或全部的花费、请求数、token 和缓存命中，并和上一段时间比。点哪个数字，图就画哪个；可以按模型、用途、课件或论文、计费项（输入、读缓存、写缓存、输出）拆开。图下面的表也是图例：点一行就只看它，点一根柱子就看那天的请求。
+- **这个月一眼看清**：一条累计的线，带上个月的走势、到月底的估计和你的预算。
+- **每一笔怎么算出来的**：点开一条请求，能看到 token 数、单价和价格来源；全部请求也能导出成 CSV。
+- **每次 AI 请求都算进来**：写讲解、问答、出题、提取单词、导读总结和论文。数字取自接口的返回；中途停止的回答是估算，会标出来。只记数字，不记问题和回答。以前显示在回答下面的花费也会搬过来。
+- **价格直接读官网**：每天读一次 Claude、OpenAI、Gemini、DeepSeek、Kimi、GLM 和 Qwen 的公开价格页，也可以点“现在更新”，并列出最近的改价。读不到时沿用上一次的价格。官网没列出的模型用参考价，或者自己填。
+- **换个模型要多少钱**：把同样的 token 按这些网页上每个模型的单价算一遍。
+- **预算和币种**：可以设每月预算，看照现在的速度到月底会花多少。只提醒，不会拦住 AI。金额可以换成 14 种货币显示。
+
+#### 变化
+
+- 回答下面的花费不再只支持 Claude，只要知道单价的平台都会显示。
+
+#### 修复
+
+- Claude 5.6 系列等新模型以前没有价格，所以不显示花费。
+- 刚打开课件就在提问框里打字，页面载入完时光标可能会消失，网慢时更常见。
+
 ## [0.5.0] - 2026-12-24
 
 Asking the AI is rebuilt: answers appear as they are written, can include diagrams, and go into your notes whole, with their tables and diagrams. The AI can also look things up in the course.
@@ -247,6 +293,7 @@ The first numbered version: lecture slides with AI notes, quizzes, a word book a
 - **不需要 API Key**：可以和网页版聊天机器人复制粘贴，也可以用 Claude Code 或 API Key。`AGENTS.md` 教 AI 助手用命令行操作 Lecta。
 - **中文或英文学习**，浅色和深色主题，可以调字号、颜色和动效。
 
+[0.5.1]: https://github.com/chenjinxian1/Lecta/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/chenjinxian1/Lecta/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/chenjinxian1/Lecta/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/chenjinxian1/Lecta/compare/v0.2.0...v0.3.0

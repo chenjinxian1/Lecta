@@ -212,6 +212,27 @@ class UiAskTest(unittest.TestCase):
         pg.locator("#notes .tip", has_text="常考区别。").wait_for()
         self.assertNotIn("| 2", pg.locator("#notes .tip").inner_text())
 
+    def test_cursor_stays_in_the_box_while_the_page_finishes_loading(self):
+        """网慢时（例如从另一台电脑打开）：一边打字，设置才到，讲解重画，光标和字都要在。"""
+        seen, held = [], []
+
+        def slow(route):                                                                       # 启动时的第一次放行，拖住打开课件后的那次
+            seen.append(1)
+            held.append(route) if len(seen) > 1 else route.continue_()
+        self.page.route("**/api/settings", slow)
+        self.page.goto(self.base + f"#/deck/{self.deck}/2")
+        self.page.locator("#qaIn").wait_for()
+        self.page.wait_for_function("performance.getEntriesByType('resource').some(r => r.name.includes('/api/qa/') && r.responseEnd)")
+        self.page.locator("#qaIn").press_sequentially("供曲线")
+        self.page.keyboard.press("ArrowLeft")
+        self.page.keyboard.press("ArrowLeft")
+        self.page.evaluate("document.querySelector('#qaIn').dataset.old = 1")
+        self.assertEqual(len(held), 1)
+        held[0].continue_()
+        self.page.wait_for_function("!document.querySelector('#qaIn').dataset.old")
+        self.page.keyboard.type("给")
+        self.assertEqual(self.page.locator("#qaIn").input_value(), "供给曲线")
+
     def test_failed_question_comes_back(self):
         self.page.goto(self.base + f"#/deck/{self.deck}/2")
         self.page.locator("#qaIn").wait_for()

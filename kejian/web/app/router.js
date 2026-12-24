@@ -15,6 +15,7 @@ import { openReader } from './views/reader.js';
 import { openReview } from './views/review.js';
 import { showSettings } from './views/settings.js';
 import { openSprint } from './views/sprint.js';
+import { showUsage } from './views/usage.js';
 import { showVocab } from './views/vocab.js';
 
 const settings = () => (isPhone() ? showMe() : showSettings());
@@ -26,6 +27,7 @@ const ROUTES = [
   [/^#\/paper\/([^/?]+)(?:\/(\d+))?/, ([id, n]) => openPaper(id, +n)],
   [/^#\/papers/, (_, q) => showPapers(q.get('f') || '', q.get('q') || '')],
   [/^#\/quizzes/, (_, q) => showQuizzes(q.get('f'))],
+  [/^#\/usage/, (_, q) => showUsage(q)],
   [/^#\/(?:me|settings)/, settings],
   [/^#\/sprint(?:\/([^/?]+))?(?:\/(fam|signal|stem))?/, ([id, view], q) => openSprint(id, view, q)],
   [/^#\/vocab\/review/, (_, q) => openReview(q.get('course') || '', q.get('all') === '1', q.get('custom') === '1')],

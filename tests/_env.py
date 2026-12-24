@@ -19,6 +19,7 @@ if os.environ.get("_LECTA_TEST_ENV") != "1":
     os.environ["KEJIAN_LIBRARY"] = _tmp
     os.environ["KEJIAN_CONFIG"] = str(Path(_tmp) / "config.json")
     os.environ["_LECTA_TEST_ENV"] = "1"
+    os.environ["LECTA_PRICES"] = "off"             # 测试不去官网读价格
 
 TMP = Path(os.environ["KEJIAN_LIBRARY"])
 

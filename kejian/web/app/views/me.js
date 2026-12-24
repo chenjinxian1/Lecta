@@ -58,7 +58,8 @@ async function showMe() {
       <h2>${L('阅读', 'Reading')}</h2>
       <ul class="me-set"><li><span>${L('讲解字号', 'Text size')}</span>${seg('noteSize', store.get('noteSize', 1), [[.9, L('小', 'S')], [1, L('中', 'M')], [1.12, L('大', 'L')], [1.25, L('特大', 'XL')]])}</li>
         <li><span>${L('外观', 'Theme')}</span>${seg('theme', store.get('theme', 'auto'), [['auto', L('跟随系统', 'Auto')], ['light', L('浅色', 'Light')], ['dark', L('深色', 'Dark')]])}</li>
-        <li><span>${L('语言', 'Language')}</span><button class="btn sm" id="meLang">${LANG === 'zh' ? 'English' : '中文'}</button></li></ul>
+        <li><span>${L('语言', 'Language')}</span><button class="btn sm" id="meLang">${LANG === 'zh' ? 'English' : '中文'}</button></li>
+        <li><span>${L('AI 用量与费用', 'AI usage and cost')}</span><a class="btn sm" href="#/usage">${L('查看', 'View')}</a></li></ul>
       <p class="me-foot">${L('导入课件、AI 设置和备份在电脑上操作。', 'Import slides, AI settings and backups are on the computer.')}${ver ? `<br>Lecta ${esc(ver)}` : ''}</p>`;
     $$('[data-set] button', el).forEach(b => b.onclick = () => { const k = b.parentElement.dataset.set, v = b.dataset.v; store.set(k, k === 'noteSize' ? +v : v); applyPrefs(); paint(); });
     $('#meLang').onclick = () => switchLang();

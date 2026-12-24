@@ -70,6 +70,7 @@ async function showSettings() {
             <div class="set-sub"><b>${L('AI 讲解方式', 'How notes are written')}</b><small id="aiNow">${L('读取中…', 'Loading…')}</small></div>
             <div id="setAiForm" class="settings set-aiform"></div>
             <div class="set-ai-actions" id="setAiActions">${aiActionsHTML()}<button class="btn primary sm" id="sSave">${L('保存 AI 设置', 'Save AI settings')}</button></div>
+            ${row(L('用量与费用', 'Usage and cost'), L('每次请求用了多少 token、花了多少钱，和各家模型的价格', 'Tokens and cost of every request, and what each model charges'), `<a class="btn sm" href="#/usage">${L('查看', 'View')}</a>`)}
             ${row(L('给 AI 助手用', 'For AI assistants'), L('让 Claude Code、Codex 等助手读懂和管理你的课件库', 'Let Claude Code, Codex and other assistants read and manage your library'), `<button class="btn sm" id="setAgent">${icon('copy')}${L('查看说明', 'How it works')}</button>`)}
           </section>
           <section class="set-card" id="set-data"><h2>${icon('folder')}${L('数据', 'Data')}</h2>

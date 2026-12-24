@@ -55,6 +55,8 @@ library/
   _quizzes/<题库ID>.json         题库
   _progress/<题库ID>.json        做题记录 {"answers": {"题号": {a, tries, wrong, fix, at}}}；fix = 做错之后又做对了几次，满 2 次就离开错题本；大题多 text / hit / prev（见 §5）
   _reading.json                 读到哪了 {"<课件ID>": {page 现在的位置（页码 / intro / summary）, max 到过的最远一页, at}}，各设备共用
+  _usage.jsonl                  AI 用量，一行一次请求（字段见 docs/design-usage.md）；_usage.json 是币种、预算和自己填的单价。用户的账本，不要改
+  _prices.json                  从官网读到的价格和汇率（程序自己更新，删掉就用自带的 kejian/prices.json）
   _trash/<毫秒>-<deck|paper|quiz>-<ID>/   回收站：meta.json + item/（课件、论文）或 quiz.json + progress.json；30 天后自动清除
   _backups/lecta-YYYY-MM-DD.zip  每天自动备份（讲解、标注、题库、进度、单词本、课程；不含课件图片和 words.json），保留最近 14 份
   _index.json  _recent.json     列表缓存、最近打开（程序自己维护，删掉也没关系）

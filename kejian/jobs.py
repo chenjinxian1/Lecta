@@ -5,7 +5,7 @@ import traceback
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from . import ai, config, importer, library, paper_sections, papers, studio
+from . import ai, config, importer, library, paper_sections, papers, studio, usage
 
 JOBS: dict[str, dict] = {}
 _lock = threading.Lock()
@@ -257,8 +257,8 @@ def start_paper(path=None, original_name: str = "", url: str = "", folder: str |
     return job
 
 
-def start_task(kind: str, prompt: str, save, label: str = "", images: list | None = None, timeout: int = 900) -> dict:
-    """一次性的 AI 任务（出题、提取生词、论文解读）：发整段提示词，用 save(回复) 保存。"""
+def start_task(kind: str, prompt: str, save, label: str = "", images: list | None = None, timeout: int = 900, item: str = "") -> dict:
+    """一次性的 AI 任务（出题、提取生词、论文解读）：发整段提示词，用 save(回复) 保存。item 是课件 / 论文，记用量时用。"""
     settings = config.load_settings()
     if ai.engine_of(settings) in ("web", "outline"):
         raise ValueError("当前是网页版模式，请用“复制提示词 → 粘贴回复”的方式")
@@ -266,7 +266,9 @@ def start_task(kind: str, prompt: str, save, label: str = "", images: list | Non
 
     def run():
         try:
-            job["result"] = save(ai.complete_text(settings, prompt, timeout=timeout, images=images))
+            with usage.tag(kind, item):
+                text = ai.complete_text(settings, prompt, timeout=timeout, images=images)
+            job["result"] = save(text)
             job.update(status="done", done=1, message="完成")
         except (ai.AIError, ValueError) as e:
             job.update(status="error", message=str(e))
@@ -298,7 +300,8 @@ def start_sections(pid: str, secs: list[str], by: str = "") -> dict:
     def one(sid):
         if job["cancel"]:
             return
-        text = ai.complete_text(settings, paper_sections.prompt(pid, [sid]), timeout=600, images=paper_sections.images(pid, sid))
+        with usage.tag("section", pid):
+            text = ai.complete_text(settings, paper_sections.prompt(pid, [sid]), timeout=600, images=paper_sections.images(pid, sid))
         paper_sections.save(pid, text, by=by, only=sid)
         job["finished"].append(sid)
 
@@ -352,7 +355,8 @@ def start_quiz_batch(deck_ids: list[str], count: int = 10, focus: str = "", kind
             title = d.get("title") or d["id"]
             job.update(current_title=title, message=f"正在出题：{title}")
             try:
-                text = ai.complete_text(settings, studio.quiz_prompt([d["id"]], count, focus, kind=kind), timeout=900)
+                with usage.tag("quiz", d["id"]):
+                    text = ai.complete_text(settings, studio.quiz_prompt([d["id"]], count, focus, kind=kind), timeout=900)
                 r = studio.save_quiz_reply(text, [d["id"]], title=title + suffix)
                 job["result"].append({"deck": d["id"], "title": title, **r})
             except Exception as e:  # noqa: BLE001  一份失败不影响后面的

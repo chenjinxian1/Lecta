@@ -56,6 +56,7 @@ function pageBar(active) {
     <div class="side-sec"><span>${L('我的课程', 'My courses')}</span><button class="ibtn" id="sideNew" title="${L('新建课程', 'New course')}">${icon('plus')}</button></div>
     <div class="side-courses" id="sideCourses">${sideCoursesHTML()}</div>
     <div class="side-foot">
+      <a href="#/usage" class="side-set ${active === 'usage' ? 'on' : ''}" title="${L('用量与费用', 'Usage and cost')}">${icon('chart')}<span>${L('用量与费用', 'Usage and cost')}</span></a>
       <a href="#/settings" class="side-set ${active === 'settings' ? 'on' : ''}" title="${L('设置', 'Settings')}">${icon('gear')}<span>${L('设置', 'Settings')}</span></a>
       <button class="side-set" id="sidePhone" title="${L('用手机看 Lecta', 'Use Lecta on your phone')}">${icon('phone')}<span>${L('连接手机', 'Connect a phone')}</span></button>
       <div class="side-tools">${langBtnHTML()}<button class="chip-btn" id="themeBtn" title="${L('切换深浅色', 'Light / dark')}">${icon('moon')}</button></div>

@@ -12,8 +12,8 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from . import (__version__, ai, backup, config, dictionary, guide, jobs, library, manifest, manual, package, paper_sections, papers, phone, planner, printer, qa,
-               quiz, reading, search, sprint, studio, trash, tutor, userdata)
+from . import (__version__, ai, backup, config, dictionary, guide, jobs, library, manifest, manual, package, paper_sections, papers, phone, planner, prices, printer, qa,
+               quiz, reading, search, sprint, studio, trash, tutor, usage, userdata)
 
 MAX_UPLOAD = 400 * 1024 * 1024
 
@@ -315,7 +315,7 @@ def deck_guide_action(req, deck_id, action):
             raise ApiError(400, "示例课件是只读的")
         by = _by()
         return jobs.public(jobs.start_task("guide", guide.build_prompt(deck_id, _lang()),
-                                           lambda text: guide.save_reply(deck_id, text, by=by), label="AI 正在写导读和总结…"))
+                                           lambda text: guide.save_reply(deck_id, text, by=by), label="AI 正在写导读和总结…", item=deck_id))
     raise ApiError(404, "not found")
 
 
@@ -663,7 +663,7 @@ def paper_ai(req, pid, kind, action):
             if action == "run":
                 return jobs.public(jobs.start_task("brief", papers.brief_prompt(pid),
                                                    lambda text: papers.save_brief(text, pid, by=by),
-                                                   images=papers.brief_images(pid), timeout=1500))
+                                                   images=papers.brief_images(pid), timeout=1500, item=pid))
         else:
             page = int(b["page"]) if str(b.get("page", "")).isdigit() else None
             prompt = papers.ask_prompt(pid, str(b.get("text", "")), page)
@@ -671,7 +671,7 @@ def paper_ai(req, pid, kind, action):
                 return {"prompt": prompt}
             if action == "run":
                 return jobs.public(jobs.start_task("ask", prompt, lambda text: {"answer": text.strip(), "by": by},
-                                                   timeout=300))
+                                                   timeout=300, item=pid))
     except KeyError as e:
         raise ApiError(400, str(e).strip("'")) from e
     raise ApiError(404, "not found")
@@ -727,7 +727,7 @@ def studio_action(req, kind, action):
         if action == "save":
             return save(str(b.get("text", "")))
         if action == "run":
-            return jobs.public(jobs.start_task(kind, prompt(), save))
+            return jobs.public(jobs.start_task(kind, prompt(), save, item=decks[0]))
     except KeyError as e:
         raise ApiError(400, str(e).strip("'")) from e
     raise ApiError(404, "not found")
@@ -822,7 +822,7 @@ def course_planner_action(req, cid, action):
     if action == "run":
         prompt = planner.build_prompt(cid, _lang())
         return jobs.public(jobs.start_task("planner", prompt, lambda reply: planner.parse_reply(cid, reply),
-                                           label="AI 正在读课程计划…", timeout=600))
+                                           label="AI 正在读课程计划…", timeout=600, item=cid))
     if action == "apply":
         return planner.apply(cid, req.json().get("items") or [])
     if action == "reset":
@@ -1134,6 +1134,49 @@ def settings_test(req):
         return {"ok": True, "message": ai.test_connection(config.load_settings())}
     except ai.AIError as e:
         return {"ok": False, "message": str(e)}
+
+
+# ================================================================ 用量与费用
+@route("GET", "usage")
+def usage_summary(req):
+    """range = today / 7d / 30d / month / last / all，pay = api / sub。价格放久了顺便在后台更新。"""
+    if usage.prefs()["auto"]:
+        prices.auto(usage.models_seen())
+    return usage.summary(req.q("range"), req.q("pay"))
+
+
+@route("GET", "usage/log")
+def usage_log(req):
+    """一条条的请求。?range=&pay=&skip=，再加 model / what / item 只看其中一种（item=~ 是不属于哪份内容的）。"""
+    only = {k: "" if req.q(k) == "~" else req.q(k) for k in ("model", "what", "item") if req.q(k)}
+    return usage.log(req.q("range"), req.q("pay"), only, max(0, int(req.q("skip") or 0)), at=req.q("at"))
+
+
+@route("GET", "usage/prices")
+def usage_prices(req):
+    return prices.public(usage.prefs()["mine"])
+
+
+@route("POST", "usage/prices")
+def usage_prices_refresh(req):
+    """现在就去各家官网读一遍。在后台跑，页面看 busy。"""
+    if prices.AUTO:
+        prices.refresh_later(usage.models_seen())
+    return {"busy": prices.busy()}
+
+
+@route("PUT", "usage/prefs")
+def usage_prefs(req):
+    """{"cur", "budget": {"amount", "cur"} | null, "auto", "mine": {模型: 单价 | null}}，只改给了的。"""
+    return usage.set_prefs(req.json())
+
+
+@route("GET", "usage/csv")
+def usage_csv(req):
+    fd, tmp = tempfile.mkstemp(suffix=".csv", prefix="kejian-")
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+        f.write(usage.to_csv())
+    return Download(tmp, time.strftime("lecta-usage-%Y-%m-%d.csv"), "text/csv; charset=utf-8")
 
 
 @route("GET", "dict/mini")
