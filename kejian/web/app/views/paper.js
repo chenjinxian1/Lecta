@@ -12,7 +12,7 @@ import { onBriefClick, renderBrief, renderFigs } from '../features/paper-brief.j
 import { figById, goFig } from '../features/paper-figs.js';
 import { onPMarksChange, onPMarksClick, onPMarksInput, onPageClick, pFlushNote, pRenderMarks, renderPMarks, setPinMode, updatePCount } from '../features/paper-marks.js';
 import { flowEl, flowFind, flowHTML, flowMarks } from '../features/paper-flow.js';
-import { onStudyChange, onStudyClick, paintRail, renderAsk, renderStudy, secLabel, setupAsk, studySync, watchSections } from '../features/paper-study.js';
+import { onStudyChange, onStudyClick, paintRail, renderAsk, renderStudy, resumeAsk, secLabel, setupAsk, studySync, watchSections } from '../features/paper-study.js';
 import { sheet, sizeItem, themeItem } from '../features/phone-ui.js';
 import { setupSplit } from '../features/qa.js';
 import { loadVocab } from '../features/vocab-data.js';
@@ -164,6 +164,7 @@ async function openPaper(id, page) {
   updatePCount();
   if (P.mode === 'page') requestAnimationFrame(() => pGo(P.cur, true));
   if (sec.job) watchSections(sec.job);
+  resumeAsk(qa.running);
 }
 
 /* ================================================================ 左边：原文 */

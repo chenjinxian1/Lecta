@@ -61,7 +61,7 @@ library/
   <课件ID>/
     deck.json                   每页 title / text / notes（演讲者备注），以及 "course"；按课程计划排过序的还有
                                 "order"（课程里的顺序）、"unit"（第几周）、"orig_title"（改名前的标题）
-    notes.json                  每页讲解 {"页码": {t 标题, s 一句话结论, p 要点（2–5 条）, x 难点讲解（默认为空，只有难懂的知识点才写一段）, e 例子（只在知识点难时给）, k 术语, tip 考点}}
+    notes.json                  每页讲解 {"页码": {t 标题, s 一句话结论, p 要点（2–5 条）, x 难点讲解（默认为空，只有难懂的知识点才写一段）, e 例子（只在知识点难时给）, k 术语, tip 考点, add 从追问并进来的补充（见 §6.1，不用你写）}}
     marks.json                  用户标注 {"页码": {star, note, hl:[{text, color, note, rects}]}}
     qa.json                     追问（见 §6.1；论文目录里也有）
     guide.json                  导读页和总结页（见 §4.1）：{v: 2, intro: {title, about, modules:[{en, zh, pages:[a,b], what,
@@ -382,11 +382,14 @@ library/
 ```json
 {"threads": [{"id": "t3f9a1c2b7d", "page": 19, "quote": "选中的原文（可空）", "at": 1764000000,
               "turns": [{"q": "问题", "a": "回答（Markdown）", "by": "Claude Code", "at": 1764000000,
-                         "merged": {"to": "points", "at": 1764000100}}]}]}
+                         "merged": {"to": "add", "at": 1764000100}}]}]}
 ```
 
+- 一轮回答还可以有这些字段（网页直接回答时自动写，可以没有）：`next` 推荐接着问的问题，`steps` 查了哪些资料，`cut` 没写完的原因，`secs` 用时，`use` token 数和大约花费。
+- 回答里可以用：Markdown 表格、代码块、`$公式$`；`[[p12]]` 是可以点的页码，`[[课件ID p12]]` 指向同一门课的另一份课件；第一行写 ` ```mermaid 标题 `（流程图、时序图、状态图）、` ```plot 标题 `（曲线、条形图）、` ```layers 标题 `、` ```timeline 标题 ` 的代码块会自动排版成示意图；你只写内容，不写坐标和颜色。都不合适时才用 ` ```svg 标题 `。写法见 `kejian/qa.py` 的 `DIAGRAM_RULE`。
 - 论文的对话还有 `sec`（小节编号）和 `note` `{at: 放在哪一部分下面, title, text}`：回答浓缩成的补充，网页把它显示在对应那段讲解的下面。
-- `merged` 表示这轮回答已经被用户并进了讲解（`points` 要点 / `tip` 考点）或论文解读（`problem` / `solution` / `framework` / `method:<序号>`）。
+- `merged` 表示这轮回答已经被用户并进了讲解（`add` 原样放进补充 / `tip` 考点 / `points` 要点，旧版本）或论文解读（`problem` / `solution` / `framework` / `method:<序号>`）。
+- 并进讲解的回答存在这一页讲解的 `add` 里：`[{"id", "h": 标题, "md": 选中的那几块（原样的 Markdown，表格、公式、示意图都在）, "pos": "p" 要点后面 / "x" 难点讲解和例子后面 / "end" 最后, "at", "src": {"t": 对话 ID, "i": 第几轮, "at"}}]`。`save notes` 和重新生成都会保留它，不用你处理。
 - `export <ID>` 会带上追问：课件在每页的“我的追问”下，论文在“我的追问”一节，每段对话都标出对话 ID。
 - `prompt quiz` 会自动带上学生在这些课件上问过的问题，让题目多检查这些没弄懂的地方。
 

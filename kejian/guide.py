@@ -126,6 +126,7 @@ def build_prompt(deck_id: str, language: str | None = None) -> str:
                 out.append("术语：" + "；".join(f"{k[0]} = {k[1]}" for k in note["k"] if k))
             if note.get("tip"):
                 out.append(f"考点：{note['tip']}")
+            out += [f"补充（{a['h']}）：{_clip(a['md'])}" for a in library.clean_adds(note.get("add")) if "```" not in a["md"]]
         else:
             out.append(_clip(p.get("text")) or "（本页没有可提取的文字）")
         out.append("")

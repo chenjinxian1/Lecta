@@ -202,11 +202,11 @@ def _asked(pid: str, sids: set) -> list[str]:
     return [x["q"][:200] for t in qa.load("paper", pid) if t.get("sec") in sids for x in t["turns"]][-8:]
 
 
-def images(pid: str, sid: str, limit: int = 3) -> list:
+def images(pid: str, sid: str, limit: int = 3, math: bool = True) -> list:
     """一键生成时一起发给模型的图：这一节的图表，和有公式的那几块原文（文字层里的公式是乱的，看图才抄得对）。"""
     s, d = find(pid, sid), papers.paper_dir(pid)
     want = {("T" if f["kind"] == "table" else "") + f["id"]: d / f["img"] for f in papers.figures(pid)}
-    return [want[f] for f in s["figs"] if f in want and want[f].is_file()][:limit] + math_images(pid, s)
+    return [want[f] for f in s["figs"] if f in want and want[f].is_file()][:limit] + (math_images(pid, s) if math else [])
 
 
 def math_images(pid: str, s: dict, limit: int = 4) -> list:
@@ -421,7 +421,8 @@ def split_reply(text: str, sid_parts: list[str]) -> tuple[str, dict | None]:
     if not answer and body:
         answer = body
     if not body:
-        first = next((x.strip() for x in re.split(r"\n\s*\n|\n(?=\s*[-*•])", answer) if x.strip()), "")
+        words = re.sub(r"(?ms)^```.*?(?:^```\s*$|\Z)", "", answer)          # 示意图和代码不进讲解
+        first = next((x.strip() for x in re.split(r"\n\s*\n|\n(?=\s*[-*•])", words) if x.strip()), "")
         sents = re.findall(r".+?(?:[。！？!?]|\.(?=\s|$)|$)", first, re.S)
         body = "".join(sents[:3]).strip()
     if not body:

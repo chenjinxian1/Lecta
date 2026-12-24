@@ -12,6 +12,7 @@ import urllib.parse
 from . import config, essay, library, papers, quiz, sprint, userdata
 
 KINDS = ("course", "deck", "concept", "word", "page", "question", "paper")
+_FENCE = re.compile(r"```.*?(?:```|\Z)|\[\[|\]\]", re.S)      # 补充里的代码和示意图不搜
 _docs: dict[str, tuple] = {}           # 来源 → (文件签名, [(kind, 编号, 标题, 各段文字)])
 
 
@@ -57,7 +58,8 @@ def _deck_docs(d) -> list[tuple]:
             n = notes.get(str(p["n"])) or {}
             m = marks.get(str(p["n"])) or {}
             mine = " ".join([m.get("note") or "", *(h.get("note") or "" for h in m.get("hl", []))])
-            note = " ".join([n.get("s") or "", *(str(x) for x in n.get("p") or []), n.get("x") or "", n.get("tip") or ""])
+            note = " ".join([n.get("s") or "", *(str(x) for x in n.get("p") or []), n.get("x") or "", n.get("tip") or "",
+                             *(f"{a['h']} {_FENCE.sub(' ', a['md'])}" for a in library.clean_adds(n.get("add")))])
             keys = " ".join(" ".join(str(x) for x in k) for k in n.get("k") or [] if isinstance(k, list))
             out.append(_doc(p["n"], n.get("t") or p.get("title"), mine, note, keys, p.get("title"), p.get("text"), p.get("notes")))
         return out

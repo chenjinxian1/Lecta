@@ -14,6 +14,7 @@ import { openWebWizard } from '../features/ai-tasks.js';
 import { hasGuide, onDocClick, renderDoc } from '../features/deck-guide.js';
 import { hidePop, lookup } from '../features/lookup.js';
 import { phoneDialog } from '../features/phone-connect.js';
+import { addsHTML, addsOf, noteEmpty } from '../features/note-adds.js';
 import { commonItems, isPhone, pagesSheet, setupSlim, setupZoom, sheet } from '../features/phone-ui.js';
 import { flushNote, onMarksChange, onMarksClick, onMarksInput, qaLoad, qaSection, renderHl, renderMarks, setupSplit, setupTabs, showTab, toggleStar } from '../features/qa.js';
 import { loadVocab, shortTitle } from '../features/vocab-data.js';
@@ -347,7 +348,7 @@ function renderNotes() {
       <textarea id="edText" spellcheck="false">${esc(noteToText(d || { t: page.title, s: '', p: [], k: [], tip: '' }))}</textarea>
       <div class="help">${L(`格式：<code># 标题</code> <code>&gt; 一句话核心</code> <code>- 要点</code> <code>  - 子要点</code>，
         <code>## 术语</code> 下每行 <code>- 英文 | 中文 | 补充</code>，<code>## 提示</code> 下写考点。`, `Format: <code># Title</code> <code>&gt; one-line gist</code> <code>- point</code> <code>  - sub-point</code>;
-        under <code>## Terms</code> one per line <code>- term | meaning | note</code>; under <code>## Tip</code> the exam tip.`)}</div>
+        under <code>## Terms</code> one per line <code>- term | meaning | note</code>; under <code>## Tip</code> the exam tip.`)}${addsOf(d).length ? `<br>${L('从追问并进来的补充不在这里，保存后还在；要改就点它旁边的铅笔。', 'Additions from your questions are not shown here and stay as they are. Edit them with the pencil beside each one.')}` : ''}</div>
       <div class="row">${d ? `<button class="btn ghost danger" data-act="delnote">${L('删除讲解', 'Delete notes')}</button><span class="spacer"></span>` : ''}
         <button class="btn" data-act="cancel">${L('取消', 'Cancel')}</button><button class="btn primary" data-act="save">${L('保存', 'Save')}</button></div></div>`;
     $('#edText').focus();
@@ -380,16 +381,21 @@ function renderNotes() {
   const when = d.at ? new Date(d.at * 1000).toLocaleDateString() : '';
   // 讲解是用另一种语言写的：提示可以重新生成
   const other = !R.deck.example && (LANG === 'en' ? hasCJK(d.t + d.s) : !hasCJK(d.t + d.s + (d.p || []).join('')));
+  const adds = pos => addsHTML(d, pos, { readonly: R.deck.example });
   el.innerHTML = head + `
     ${other ? `<div class="lang-note">${L('这页讲解是英文写的。', 'These notes are in Chinese.')}<button class="btn sm ghost" data-act="regen">${icon('redo')}${L('用中文重新生成', 'Regenerate in English')}</button></div>` : ''}
     <h1 class="zh">${esc(d.t)}</h1>
     ${page.title && page.title !== d.t ? `<p class="en-title">${esc(page.title)}</p>` : '<div style="height:12px"></div>'}
     ${d.s ? `<p class="gist">${esc(d.s)}</p>` : ''}
     ${points ? `<h2>${L('要点', 'Key points')}</h2><ol class="points">${points}</ol>` : ''}
+    ${noteEmpty(d) && addsOf(d).length ? `<button class="btn sm" data-act="regen">${icon('spark')}${L('AI 生成本页讲解（补充会留着）', 'Generate notes for this page (additions stay)')}</button>` : ''}
+    ${adds('p')}
     ${d.x ? `<h2>${L('难点讲解', 'The tricky part')}</h2><div class="nexplain">${d.x.split(/\n\s*\n|\n/).filter(x => x.trim()).map(x => `<p>${esc(x.trim())}</p>`).join('')}</div>` : ''}
     ${d.e ? `<div class="example"><b>${L('举个例子', 'Example')}</b><p>${esc(d.e)}</p></div>` : ''}
+    ${adds('x')}
     ${d.tip ? `<div class="tip">${icon('bulb')}<div><b>${L('考点提示', 'Exam tip')} · </b>${esc(d.tip)}</div></div>` : ''}
     ${terms ? `<h2>${L('关键术语', 'Key terms')}</h2><table class="terms">${terms}</table>` : ''}
+    ${adds('end')}
     ${d.by ? `<div class="byline">${esc(d.by)}${when ? ' · ' + when : ''}</div>` : ''}` + pageQsHTML() + qaSection();
 }
 
@@ -438,7 +444,7 @@ async function onNotesClick(e) {
     case 'cancel': R.editing = false; return renderNotes();
     case 'save': return saveNote(n, textToNote($('#edText').value, R.notes[n]));
     case 'delnote':
-      if (await ask(L('删除这一页的讲解？', 'Delete the notes for this page?'))) saveNote(n, null);
+      if (await ask(addsOf(R.notes[n]).length ? L('删除这一页的讲解？并进来的补充也会一起删掉。', 'Delete the notes for this page? Additions from your questions are deleted too.') : L('删除这一页的讲解？', 'Delete the notes for this page?'))) saveNote(n, null);
       return;
   }
 }
@@ -446,7 +452,7 @@ async function onNotesClick(e) {
 async function saveNote(n, note) {
   try {
     await api(`decks/${encodeURIComponent(R.id)}/notes/${n}`, { method: note ? 'PUT' : 'DELETE', json: note || undefined });
-    if (note) R.notes[n] = note; else delete R.notes[n];
+    if (note) R.notes[n] = addsOf(R.notes[n]).length ? { ...note, add: R.notes[n].add } : note; else delete R.notes[n];
     R.editing = false; renderNotes(); updateStrip(); toast(note ? L('已保存', 'Saved') : L('已删除', 'Deleted'));
   } catch (e) { toast(e.message); }
 }

@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 import _env  # noqa: F401,E402  —— 必须在导入 kejian 之前（共用临时课件库）
-from kejian import __main__ as cli, library, manifest, papers, qa, server, studio  # noqa: E402
+from kejian import __main__ as cli, library, manifest, papers, qa, search, server, studio  # noqa: E402
 
 DECK, PAPER = "qa-test-deck", "qa-test-paper"
 
@@ -147,6 +147,46 @@ class QAMergeTest(unittest.TestCase):
         r = qa.merge("deck", DECK, t["id"], 0, "供给曲线向上", "points")
         self.assertEqual(r["note"]["t"], "Supply")
         self.assertEqual(r["note"]["p"], ["供给曲线向上"])
+
+    MIXED = "先看区别，见 [[p. 2]]：\r\n\n| 甲 | 乙 |\n|---|---|\n| $a|b$ | 2 |\n\n```mermaid flowchart 怎么走\nflowchart LR\nA --> B\n```\n\n最后**记住**独角兽。"
+
+    def test_merge_whole_answer(self):
+        """原样并入：表格、图、公式都在；可以改、换掉、删、放回去；重新生成和手动编辑都不会弄丢。"""
+        library.save_note(DECK, 2, {"t": "三", "s": "核心", "p": ["一条"], "k": [], "tip": ""})
+        t = qa.add("deck", DECK, 2, "有什么区别？", self.MIXED, language="zh")
+        r = qa.merge("deck", DECK, t["id"], 0, self.MIXED, "add", title="区别", pos="end")
+        a = r["note"]["add"][0]
+        self.assertEqual((a["id"], a["h"], a["pos"], a["md"], a["src"]["t"], a["src"]["i"]), (r["add"], "区别", "end", self.MIXED.replace("\r", ""), t["id"], 0))
+        self.assertEqual(r["note"]["p"], ["一条"])
+        r2 = qa.merge("deck", DECK, t["id"], 0, "只留一句", "add", pos="乱写", replace=a["id"])          # 重新挑选：换掉原来那条
+        self.assertEqual([(x["id"], x["h"], x["md"], x["pos"]) for x in r2["note"]["add"]], [(a["id"], "有什么区别？", "只留一句", "p")])
+        note = library.edit_add(DECK, 2, a["id"], {"md": self.MIXED, "h": "新标题"})
+        self.assertEqual((note["add"][0]["h"], note["add"][0]["src"]["i"]), ("新标题", 0))
+        library.save_note(DECK, 2, {"t": "重新生成的", "s": "", "p": [], "k": [], "tip": ""})
+        note = library.load_notes(library.LIBRARY / DECK)["2"]
+        self.assertEqual((note["t"], len(note["add"])), ("重新生成的", 1))
+        # 导出、给 AI 的材料、搜索里都有；示意图写成一句说明
+        part = manifest.export_deck(DECK).split("## 第 2 页")[1]
+        self.assertIn("#### 补充：新标题", part)
+        self.assertIn("| 甲 | 乙 |", part)
+        self.assertIn("（示意图：", part)
+        self.assertIn("记住", qa.note_text(note))
+        self.assertTrue(any(g["kind"] == "page" for g in search.search("独角兽")["groups"]))
+        # 删掉再放回去；只为补充建的空讲解跟着一起消失
+        self.assertEqual(library.edit_add(DECK, 2, a["id"], None), None)
+        self.assertNotIn("2", library.load_notes(library.LIBRARY / DECK))
+        self.assertEqual(library.edit_add(DECK, 2, a["id"], {**note["add"][0], "index": 0})["add"], note["add"])
+        library.save_note(DECK, 2, None)
+        for bad in ({"h": "没有这一条"}, None):
+            with self.assertRaises(KeyError):
+                library.edit_add(DECK, 2, "a-none", bad)
+        with self.assertRaises(ValueError):
+            qa.merge("deck", DECK, t["id"], 0, "长" * (library.ADD_MAX + 1), "add")
+
+    def test_bad_additions_are_dropped(self):
+        ok = {"id": "a1", "h": "x", "md": "y", "pos": "p", "at": 1}
+        self.assertEqual(library.clean_adds([ok, ok, None, {"id": "a 2", "md": "y"}, {"id": "a3", "md": " "}, "s"]), [ok])
+        self.assertEqual(library.clean_adds({"a": 1}), [])
 
     def test_merge_into_paper_brief(self):
         t = qa.add("paper", PAPER, 2, "模块 A？", "answer", language="zh")

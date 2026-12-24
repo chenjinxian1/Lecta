@@ -4,8 +4,10 @@ import { api } from '../core/api.js';
 import { L, LANG, forLang } from '../core/i18n.js';
 import { calm } from '../core/motion.js';
 import { esc, icon, pad3 } from '../core/util.js';
+import { answerHTML } from '../components/answer.js';
 import { onSlide } from '../components/slide-find.js';
 import { zoomImages } from './fig-zoom.js';
+import { addsOf } from './note-adds.js';
 
 let decks = new Map();                 // 课件 ID → Promise<课件 + 每页文字的位置>。只在这一次做题里留着，免得讲解改了还看旧的
 const forgetDecks = () => { decks = new Map(); };
@@ -28,6 +30,7 @@ function noteHTML(n, exam = [], raw = '') {
     ${exam.length ? `<div class="sv-exam"><h3>${L('考试可以这样写', 'You could write this in the exam')}</h3>${exam.map(e => `<div>${e.en ? `<p>${esc(e.en)}</p>` : ''}${e.zh && LANG === 'zh' ? `<small>${esc(e.zh)}</small>` : ''}</div>`).join('')}</div>` : ''}
     ${pts ? `<ul>${pts}</ul>` : ''}
     ${n?.tip ? `<p class="sv-tip">${icon('bulb')}<span>${esc(forLang(n.tip) || n.tip)}</span></p>` : ''}
+    ${addsOf(n).map(a => `<section class="sv-add">${a.h ? `<h3>${esc(a.h)}</h3>` : ''}<div class="md">${answerHTML(a.md, 'sv' + a.id)}</div></section>`).join('')}
     ${raw ? `<details class="sv-raw"><summary>${L('PPT 备注原文', 'Speaker notes')}${icon('right')}</summary>${raw.split(/\n+/).filter(x => x.trim()).map(x => `<p>${esc(x)}</p>`).join('')}</details>` : ''}`;
 }
 

@@ -23,7 +23,7 @@ It was built for students who study in English as a second language, so it has t
   <img src="docs/images/en-reader.png" alt="Reader: slide on the left, AI notes on the right, dictionary popup over a word" width="100%">
 </p>
 
-**New in 0.4.0:** a home page that says what to do today, essay questions, exam sprints, one search for everything, and the source slide beside every question. See the [changelog](CHANGELOG.md).
+**New in 0.5.0:** ask the AI and watch the answer appear, with diagrams and links to the slides it read, then add it to your notes with its tables and diagrams. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -225,13 +225,16 @@ Under every slide's notes there is an **Ask the AI** box. In a paper, the box st
 - **Ask about the page.** Type a question, or pick a suggested one ("Give me a concrete example", "How might this come up in an exam?"). The AI sees the slide text, the speaker notes and the notes already written, so it answers about *this* slide.
 - **Ask about a sentence.** Select text on the slide or paper and choose **Ask AI**. The sentence is quoted in the box; send it without a question to have it explained.
 - **Keep asking.** The box continues the latest conversation on the page, shown as a chat: the AI gets your earlier questions and answers, so "why?" or "give an example of that" just work. **New chat** starts fresh (the AI still knows what you asked on this page before). Older conversations fold away.
-- **Add it to the notes.** Under any answer, **Add to notes** opens a preview: trim the text, choose *key points* or *exam tip*, and see the result before saving. The notes stay yours; nothing is changed until you click **Add**. In a paper this happens by itself: each answer is shortened to a note under the paragraph it belongs to, with the full conversation one click away.
+- **Add it to the notes.** Under any answer, **Add to notes** puts the answer into the notes as it is, with its tables, formulas, diagrams and code. The window shows the result: click a part to leave it out, edit the text with the pencil (tables cell by cell), add a line of your own and choose where it goes. You can edit or remove an addition at any time, and it stays when the notes are generated again. In a paper this happens by itself: each answer is shortened to a note under the paragraph it belongs to, with the full conversation one click away.
+- **Watch it being written.** The answer appears as it is written, and you can stop it at any point. Suggested next questions, **Answer again** and copy sit under it.
+- **Diagrams.** Ask for a drawing, or let the AI decide: flowcharts, structures, curves and timelines appear in the answer. Enlarge one or save it as a PNG.
+- **It looks things up.** With an API key the AI can search the slides of the same course and read other pages before answering. Page numbers in the answer are links.
 - **Any AI mode.** With Claude Code or an API key the answer appears by itself. With a web chatbot, **Ask** copies the question with the page's context, and you paste the answer back.
 - In a paper, method sections show how many questions you asked about them, and the guide's contents bar has a **Q&A** link.
 
 | | |
 |---|---|
-| <img src="docs/images/en-ask.png" alt="A two-turn follow-up conversation under the slide notes"> <br> **Ask.** Conversations under the notes; a follow-up remembers the thread. | <img src="docs/images/en-merge.png" alt="Adding an answer to the slide notes, with a preview"> <br> **Add to notes.** Trim the answer and preview it before it joins the notes. |
+| <img src="docs/images/en-ask.png" alt="An answer with a diagram under the slide notes, and suggested next questions"> <br> **Ask.** Answers can include diagrams; a follow-up remembers the conversation. | <img src="docs/images/en-merge.png" alt="Adding an answer to the slide notes, with a preview"> <br> **Add to notes.** Pick the parts to keep; tables and diagrams stay as they are. |
 
 Your questions also help later: `export` includes them, and new quizzes add a few questions on the points you asked about.
 

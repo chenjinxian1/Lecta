@@ -42,7 +42,7 @@ def wait(job: dict | str, timeout: float = 30) -> dict:
 
 
 def public(job: dict) -> dict:
-    return {k: v for k, v in job.items() if k != "cancel"}
+    return {k: v for k, v in job.items() if k not in ("cancel", "log", "abort")}
 
 
 def get(job_id: str) -> dict | None:
@@ -50,8 +50,14 @@ def get(job_id: str) -> dict | None:
 
 
 def cancel(job_id: str):
-    if job_id in JOBS:
-        JOBS[job_id]["cancel"] = True
+    job = JOBS.get(job_id)
+    if job:
+        job["cancel"] = True
+        if job.get("abort"):                 # 正在等 AI：直接断开，不等它写出下一个字
+            try:
+                job["abort"]()
+            except Exception:  # noqa: BLE001 —— 已经断开了也没关系，下一次检查会停下来
+                pass
 
 
 def active_for(deck_id: str) -> list[dict]:

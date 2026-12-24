@@ -5,6 +5,46 @@ Versions follow [semantic versioning](https://semver.org/): while Lecta is below
 
 To update · 更新方法: `git pull`, then restart Lecta.
 
+## [0.5.0] - 2026-12-24
+
+Asking the AI is rebuilt: answers appear as they are written, can include diagrams, and go into your notes whole, with their tables and diagrams. The AI can also look things up in the course.
+
+### Added
+
+- **Live answers.** The answer appears while it is being written, with the step the AI is on. Stop it at any time and keep what is there. Closing or refreshing the page does not lose it.
+- **Diagrams.** The AI can put flowcharts, sequence and state diagrams, curves, bar charts, layers and timelines in the answer. It only describes the content; Lecta lays it out, so every diagram has the same clean look in light and dark. Enlarge one or save it as a PNG. A drawing cannot run code or load anything.
+- **It looks things up.** With an API key the AI can search the slides of the same course and read other pages, or other pages of the paper, before answering. It names the pages it read, and page references in the answer are links.
+- **What next.** Suggested questions under the latest answer, **Answer again**, **Go on** when an answer was cut short, and copy.
+- **Answers join the notes whole.** Add to notes keeps tables, formulas, diagrams and code instead of flattening them into lines of text. Click a part to leave it out, edit text or table cells, add a line of your own, and choose where it goes. Additions can be edited, removed and undone, and they stay when notes are generated again.
+- **Time and cost.** Time, tokens and approximate cost are shown under each answer (Claude API).
+
+### Changed
+
+- Answers can hold tables, code blocks, headings and quotes, and use the full width of the panel.
+- A question that fails goes back into the box, with the reason.
+- Follow-up questions reuse the material already sent (prompt caching), so they start sooner and cost less.
+- Claude Opus 5.6 and Sonnet 5.6 are on the list of models that switch to a fallback model when a request is declined.
+
+### 中文
+
+重做了“追问 AI”：回答边写边出现，能画示意图，还能连表格带图原样并进讲解。AI 也会自己去课件里查资料。
+
+#### 新增
+
+- **边写边看**：回答一边写一边显示，也能看到 AI 正在做哪一步。随时可以停，写好的部分会留下；关掉或刷新页面也不会丢。
+- **示意图**：AI 可以在回答里画流程图、时序图、状态图、曲线、条形图、层次图和时间线。AI 只描述内容，排版和配色由 Lecta 统一来做，所以每张图都整齐，深浅色主题都好看。能放大，也能存成 PNG；图里不能运行代码，也不能加载外部内容。
+- **自己查资料**：用 API Key 时，AI 可以先搜同一门课的课件、翻看其他页（论文则是其他页），再回答。会写明看了哪几页，回答里的页码可以点。
+- **接下来问什么**：最新的回答下面有推荐的问题；还能重新回答、把没写完的接着写完、复制回答。
+- **并入讲解，原样保留**：表格、公式、示意图和代码都能并进去，不再拆成一行行文字。不要的块点一下去掉，文字和表格格子可以改，也能加一段自己的话，再选放在哪里。并进去的内容能改、能移走、能撤销，重新生成讲解时也会留着。
+- **用时和花费**：每个回答下面显示用时和大约花费，鼠标停上去能看 token 数（Claude API）。
+
+#### 变化
+
+- 回答支持表格、代码块、小标题和引用，占满整个面板的宽度。
+- 提问失败时，问题会回到输入框，并说明原因。
+- 接着追问时会复用已经发过的材料（提示缓存），更快也更便宜。
+- 请求被拒时自动换备用模型的名单里，加上了 Claude Opus 5.6 和 Sonnet 5.6。
+
 ## [0.4.0] - 2026-12-22
 
 The home page now shows what to do today, one search covers everything, and mistakes from every quiz are in one place.
@@ -199,6 +239,7 @@ The first numbered version: lecture slides with AI notes, quizzes, a word book a
 - **不需要 API Key**：可以和网页版聊天机器人复制粘贴，也可以用 Claude Code 或 API Key。`AGENTS.md` 教 AI 助手用命令行操作 Lecta。
 - **中文或英文学习**，浅色和深色主题，可以调字号、颜色和动效。
 
+[0.5.0]: https://github.com/chenjinxian1/Lecta/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/chenjinxian1/Lecta/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/chenjinxian1/Lecta/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/chenjinxian1/Lecta/compare/v0.1.0...v0.2.0

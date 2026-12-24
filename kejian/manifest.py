@@ -118,6 +118,8 @@ def export_deck(deck_id: str) -> str:
                 lines += ["", "术语：" + "；".join(f"{k[0]} = {k[1]}" for k in note["k"])]
             if note.get("tip"):
                 lines += ["", f"考点：{note['tip']}"]
+            for a in library.clean_adds(note.get("add")):
+                lines += ["", f"#### 补充：{a['h']}", "", qa.plain(a["md"])]
             lines.append("")
         m = marks.get(str(n))
         if m:

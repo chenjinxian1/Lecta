@@ -7,8 +7,10 @@ import { $, $$, copyText, esc, icon, store } from '../core/util.js';
 import { explainKit } from '../components/explain-html.js';
 import { chatLinks, lastChat as savedChat, wireChats } from '../components/webchat.js';
 import { md, mdLine } from '../components/text.js';
+import { answerHTML, answerPlain, hasDiagram } from '../components/answer.js';
 import { P } from '../core/state.js';
 import { hidePop } from './lookup.js';
+import { cutHTML, follow, liveHTML, metaHTML, settle, stepsHTML, stop } from './answer-live.js';
 import { waitingHTML } from './qa.js';
 import { figById, figHTML, onFigClick } from './paper-figs.js';
 
@@ -21,7 +23,7 @@ const secLabel = s => [s.num, secTitle(s)].filter(Boolean).join(' ');
 const threadsOf = id => P.threads.filter(t => t.sec === id);
 const todo = () => P.secs.filter(s => !P.explain[s.id] && !s.appendix);
 const writing = id => P.secJob?.status === 'running' && P.secJob.secs.includes(id) && !P.secJob.finished.includes(id) && !P.secJob.errors.some(e => e.sec === id);
-const ansMd = md;
+const busyLive = () => liveHTML(P.ask.busy.live || { stream: true, id: 'wait', text: '', steps: [], at: P.ask.busy.at });
 
 /* ================================================================ 左边的小节目录 */
 function paintRail() {
@@ -45,14 +47,17 @@ function noteHTML(t) {
   const n = t.note, open = !!P.open[t.id], busy = P.ask.busy?.thread === t.id;
   return `<aside class="st-note ${open ? 'open' : ''}" data-tid="${esc(t.id)}">
     <button class="st-note-h" data-st="toggle" aria-expanded="${open}"><i>${L('补充', 'Added')}</i><b>${mdLine(n?.title || t.turns[0].q)}</b><span class="st-chev">${icon('right')}</span></button>
-    ${n ? `<div class="md">${ansMd(n.text)}</div>` : ''}
+    ${n ? `<div class="md">${md(n.text)}</div>` : ''}
     ${open ? chatHTML(t, busy) : ''}</aside>`;
 }
 function chatHTML(t, busy) {
-  const spots = partsOf(P.explain[t.sec]);
+  const spots = partsOf(P.explain[t.sec]), last = t.turns[t.turns.length - 1];
+  const next = busy || P.ask.pending ? [] : [last.cut && L('接着写完', 'Go on'), ...(last.next || []), !hasDiagram(last.a) && L('画张示意图', 'Draw a diagram of this')].filter(Boolean);
   return `<div class="st-chat">${t.quote ? `<blockquote class="qquote">${esc(t.quote)}</blockquote>` : ''}
-    ${t.turns.map(x => `<div class="st-q">${x.quote ? `<blockquote class="qquote">${esc(x.quote)}</blockquote>` : ''}${esc(x.q)}</div><div class="st-a md">${ansMd(x.a)}</div>`).join('')}
-    ${busy ? `<div class="st-q">${esc(P.ask.busy.q || L('解释这段话', 'Explain this passage'))}</div><div class="st-a"><div class="skel" style="width:92%"></div><div class="skel" style="width:64%"></div></div>` : ''}
+    ${t.turns.map((x, i) => `<div class="st-q">${x.quote ? `<blockquote class="qquote">${esc(x.quote)}</blockquote>` : ''}${esc(x.q)}</div><div class="st-a md">${stepsHTML(x.steps)}${answerHTML(x.a, t.id + i)}${cutHTML(x)}<div class="qmerge">${metaHTML(x)}<span class="spacer"></span><button class="ibtn" data-st="copya" data-turn="${i}" title="${L('复制这个回答', 'Copy this answer')}" aria-label="${L('复制这个回答', 'Copy this answer')}">${icon('copy')}</button>
+      ${x === last && !busy && !isWeb() && P.settings?.ask ? `<button class="ibtn" data-st="redo" title="${L('重新回答，换掉这一份', 'Answer again and replace this one')}" aria-label="${L('重新回答', 'Answer again')}">${icon('redo')}</button>` : ''}</div></div>`).join('')}
+    ${busy ? `${P.ask.busy.redo ? `<p class="muted small">${L('重新回答：', 'Answering again:')}</p>` : `<div class="st-q">${esc(P.ask.busy.q || L('解释这段话', 'Explain this passage'))}</div>`}<div class="st-a md">${busyLive()}</div>` : ''}
+    ${next.length ? `<div class="qchips next">${next.map(q => `<button class="chip-btn" data-st="next">${esc(q)}</button>`).join('')}</div>` : ''}
     <div class="st-chat-f">
       <button class="btn sm" data-st="reply">${icon('redo')}${L('接着问', 'Follow up')}</button>
       ${t.note?.on !== false && t.note ? `<button class="btn sm ghost" data-st="off" title="${L('从讲解里拿掉这段补充，对话还留着', 'Take this out of the explanation; the chat is kept')}">${L('不放进讲解', 'Take out')}</button>`
@@ -91,7 +96,7 @@ function setDepth(k) {
 }
 function waitHTML() {
   const b = P.ask.busy;
-  return `<aside class="st-note wait" id="stWait"><div class="st-note-h"><i>${icon('spark')}</i><b>${esc(b.q || L('解释这段话', 'Explain this passage'))}</b></div><div class="skel" style="width:90%"></div><div class="skel" style="width:58%"></div></aside>`;
+  return `<aside class="st-note wait" id="stWait"><div class="st-note-h"><i>${icon('spark')}</i><b>${esc(b.q || L('解释这段话', 'Explain this passage'))}</b></div><div class="st-a md">${busyLive()}</div></aside>`;
 }
 function renderStudy() {
   const el = $('#study'); if (!el || !P) return;
@@ -130,6 +135,7 @@ function renderStudy() {
   $$('.sx-deep', el).forEach(d => { d.open = opened ? opened.includes(d.dataset.k) : layered && depth() === 'deep' && !d.classList.contains('k-check'); });
   fitEq.disconnect(); $$('.sx-f', el).forEach(f => fitEq.observe(f));
   blocks.forEach(id => $(`.st-b[data-b="${id}"]`, el)?.classList.add('open'));
+  settle(el);
 }
 const restHTML = ts => ts.length ? `<h2>${L('没放进讲解的问答', 'Questions not in the explanation')}</h2>${ts.map(t => noteHTML({ ...t, note: null, title: '' }).replace(`<i>${L('补充', 'Added')}</i>`, `<i class="q">${L('问', 'Q')}</i>`)).join('')}` : '';
 
@@ -164,7 +170,10 @@ async function onStudyClick(ev) {
     case 'reply': Object.assign(P.ask, { thread: t.id, on: '', quote: '' }); renderAsk(); return $('#askIn')?.focus();
     case 'off': return patchNote(t.id, { on: false });
     case 'on': return patchNote(t.id, { on: true });
-    case 'copy': await copyText((t.quote ? `> ${t.quote}\n\n` : '') + t.turns.map(x => `Q: ${x.q}\n\n${x.a}`).join('\n\n---\n\n')); return toast(L('已复制', 'Copied'));
+    case 'copy': await copyText((t.quote ? `> ${t.quote}\n\n` : '') + t.turns.map(x => `Q: ${x.q}\n\n${answerPlain(x.a)}`).join('\n\n---\n\n')); return toast(L('已复制', 'Copied'));
+    case 'copya': await copyText(answerPlain(t.turns[+b.dataset.turn].a)); return toast(L('已复制', 'Copied'));
+    case 'redo': return redo(t);
+    case 'next': Object.assign(P.ask, { thread: t.id, on: '', quote: '', draft: b.textContent }); return send();
     case 'del':
       if (!await ask(L('删除这段对话？讲解里的补充也会一起拿掉。', 'Delete this chat? Its note in the explanation goes too.'))) return;
       try { await api(qaBase() + encodeURIComponent(t.id), { method: 'DELETE' }); P.threads = P.threads.filter(x => x !== t); if (P.ask.thread === t.id) P.ask.thread = ''; renderStudy(); renderAsk(); paintRail(); } catch (e) { toast(e.message); }
@@ -195,7 +204,7 @@ function renderAsk() {
     : `${t ? chip(L('接着问', 'Following up'), t.note?.title || t.turns[0].q, 'live') : a.quote ? chip(L('关于原文', 'About'), `“${a.quote.slice(0, 120)}”`, '') : part ? chip(L('关于', 'About'), part[1], 'live') : ''}
       ${chips.length ? `<div class="ask-sug">${chips.map(q => `<button data-ask="sug" data-q="${esc(q)}">${mdLine(q)}</button>`).join('')}</div>` : ''}
       ${waitingHTML(pendingAsks('paper', P.id).filter(x => x.json.sec === P.sec))}
-      ${a.busy ? `<p class="ask-busy">${icon('spark')}${L('AI 正在回答，写好后会直接放进讲解里', 'Answering; it goes straight into the explanation')}</p>` : ''}
+      ${a.busy ? `<p class="ask-busy">${icon('spark')}${L('AI 正在回答，写好后会直接放进讲解里', 'Answering; it goes straight into the explanation')}<span class="spacer"></span>${a.busy.live?.stream ? `<button class="btn sm" data-ask="stop"><i class="sq"></i>${L('停止', 'Stop')}</button>` : ''}</p>` : ''}
       <div class="qa-box"><textarea id="askIn" rows="1" placeholder="${esc(a.quote ? L('问这段话，或直接发送让 AI 解释', 'Ask about it, or just send to have it explained') : L(`问“${secLabel(s)}”这一节`, `Ask about “${secLabel(s)}”`))}">${esc(a.draft)}</textarea>
         <button class="btn primary sm" data-ask="send" ${a.busy ? 'disabled' : ''} title="${L('发送 (Enter)；换行用 Shift+Enter', 'Send (Enter); Shift+Enter for a new line')}">${L('问', 'Ask')}</button></div>`;
   if (focus === 'askIn' || focus === 'askPaste') { const x = $('#' + focus); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }
@@ -213,6 +222,7 @@ function setupAsk() {
     const a = P.ask;
     switch (b.dataset.ask) {
       case 'send': return send();
+      case 'stop': return a.busy?.live && stop(a.busy.live);
       case 'sug': a.draft = b.dataset.q; return send();
       case 'clear': Object.assign(a, { quote: '', on: '', thread: '' }); renderAsk(); return $('#askIn')?.focus();
       case 'recopy': await copyText(a.pending.prompt); return toast(L('已复制', 'Copied'));
@@ -248,20 +258,49 @@ async function send() {
     return;
   }
   const saved = { draft: a.draft, quote: a.quote, on: a.on, thread: a.thread };
-  a.busy = { q, sec: P.sec, on: a.on, thread: a.thread };
+  body.on = a.on;                                                          // 换台设备接着看时，还放在原来那一块下面
+  a.busy = { q, sec: P.sec, on: a.on, thread: a.thread, at: Date.now() };
   if (a.thread) P.open[a.thread] = true;
   Object.assign(a, { draft: '', quote: '', on: '', thread: '' });
   renderAsk(); renderStudy();
   ($('#stWait') || (a.busy.thread && $(`#study [data-tid="${CSS.escape(a.busy.thread)}"] .st-chat-f`)))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  const fail = msg => { if (P?.id !== id) return; P.ask.busy = null; Object.assign(P.ask, saved); renderAsk(); renderStudy(); toast(msg); };
+  await run(body, saved);
+}
+function watch(job, resumed, back) {
+  const id = P.id, over = () => { P.ask.busy = null; if (back) Object.assign(P.ask, back); renderAsk(); renderStudy(); };
+  P.ask.busy.live = follow(job, {
+    done: t => { if (P?.id !== id) return; P.ask.busy = null; answered(t); },
+    fail: async (msg, stopped) => {
+      if (P?.id !== id) return;
+      over();
+      if (!resumed) return toast(stopped ? L('已停止', 'Stopped') : msg, stopped ? undefined : { ms: 6000 });
+      try { const r = await api(`qa/paper/${encodeURIComponent(id)}`); if (P?.id === id) { P.threads = r.threads || []; renderStudy(); paintRail(); } } catch {}
+    },
+  });
+  renderAsk(); renderStudy();
+}
+// 打开论文时有一个回答正在写（刷新了页面，或者是别的设备问的）：接着看
+function resumeAsk(list) {
+  const j = list?.[list.length - 1]; if (!j?.body?.sec || P.ask.busy) return;
+  const b = j.body;
+  P.ask.busy = { q: b.q || '', sec: b.sec, on: b.on || '', thread: b.thread || '', redo: b.redo, at: Date.now() };
+  if (b.thread) P.open[b.thread] = true;
+  watch(j, true);
+}
+async function redo(t) {
+  if (P.ask.busy) return toast(L('上一个问题还在回答中…', 'Still answering the last question…'));
+  P.ask.busy = { q: '', sec: t.sec, on: '', thread: t.id, redo: true, at: Date.now() };
+  renderAsk(); renderStudy();
+  $(`#study [data-tid="${CSS.escape(t.id)}"] .alive`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  await run({ thread: t.id, sec: t.sec, page: t.page, redo: true }, null);
+}
+async function run(body, saved) {
+  const id = P.id;
+  const fail = msg => { if (P?.id !== id) return; P.ask.busy = null; if (saved) Object.assign(P.ask, saved); renderAsk(); renderStudy(); toast(msg); };
   try {
     const job = await api(qaBase() + 'run', { method: 'POST', json: body });
     if (job.queued) { if (P?.id === id) { P.ask.busy = null; renderAsk(); renderStudy(); } return toast(L('记下了，连上电脑后自动提问', 'Saved. It will be asked once the computer is reachable'), { ms: 4000 }); }
-    pollJob(job.id, j => {
-      if (j.status === 'running' || P?.id !== id) return;
-      if (j.status !== 'done') return fail(srvMsg(j.message));
-      P.ask.busy = null; answered(j.result);
-    }, 1200);
+    if (P?.id === id) watch(job, false, saved);
   } catch (e) { fail(e.message); }
 }
 function answered(t) {
@@ -340,4 +379,4 @@ async function secDialog(ids) {
   paint(); dlg.showModal();
 }
 
-export { onStudyChange, onStudyClick, paintRail, pAskAbout, renderAsk, renderStudy, secDialog, secLabel, setupAsk, studySync, watchSections };
+export { onStudyChange, onStudyClick, paintRail, pAskAbout, renderAsk, renderStudy, resumeAsk, secDialog, secLabel, setupAsk, studySync, watchSections };

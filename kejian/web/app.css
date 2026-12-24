@@ -755,8 +755,8 @@ dl.parts dd { margin: 4px 0 0 13px; }
 .qturn { display: flex; flex-direction: column; }
 .qturn + .qturn { border-top: 0; padding-top: 0; margin-top: 14px; }
 .qmsg { max-width: 92%; padding: 8px 12px; border-radius: var(--r4); font-size: var(--f3); line-height: 1.55; }
-.qmsg.me { align-self: flex-end; margin-bottom: 8px; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; white-space: pre-wrap; }
-.qmsg.ai { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 4px; width: 92%; box-sizing: border-box; }
+.qmsg.me { align-self: flex-end; margin-bottom: 8px; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; white-space: pre-wrap; }
+.qmsg.ai { max-width: none; width: 100%; padding: 2px 0 0; }      /* 回答不套气泡：表格、代码和图要用满整行 */
 .qmsg.ai .qmerge { margin-top: 6px; display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
 .qquote.me { align-self: flex-end; max-width: 85%; margin-bottom: 6px; }
 .qbusy { margin: 0 0 10px; }
@@ -777,18 +777,89 @@ dl.parts dd { margin: 4px 0 0 13px; }
 .qchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
 .qchips .chip-btn { font-size: var(--f2); }
 
-.mg-prev { border: 1px solid var(--line); border-radius: var(--r2); background: var(--card); padding: 10px 14px; max-height: 32vh; overflow: auto; font-size: var(--f3); }
-.mg-prev .points { margin: 0; }
-.mg-prev li.new { background: var(--marker-soft); border-radius: var(--r1); }
 
-.mg-prev li.more { list-style: none; color: var(--muted); font-size: var(--f2); }
 
-.mg-prev .tip { margin-top: 0; }
-.mg-prev mark { background: var(--marker-soft); color: inherit; }
-.qmerge-dlg textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--r2); background: var(--card); color: var(--ink); padding: 8px 10px; font: var(--f3)/1.55 var(--sans); resize: vertical; }
 .qchips .chip-btn { white-space: normal; height: auto; min-height: 30px; padding: 4px 12px; text-align: left; }
-.mg-prev li.more { counter-increment: none; padding-left: 0; }
-.mg-prev li.more::before { content: none; }
+/* ---------- AI 的回答：正在写的、示意图、表格、代码 ---------- */
+.qmerge small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f1); } .qmerge .ibtn { width: 28px; height: 28px; } .qmerge .ibtn .icon { width: 15px; height: 15px; }
+.ap > :last-child { margin-bottom: 0; } .ap + .ap { margin-top: 10px; }
+.md .asteps, .asteps { display: flex; align-items: baseline; gap: 6px; margin: 0; padding-bottom: 8px; font-size: var(--f2); line-height: 1.5; color: var(--muted); } .asteps .icon { width: 13px; height: 13px; translate: 0 2px; }
+.md .asteps { color: var(--muted); } .md .astatus { color: var(--accent); }
+/* 回答一直往下长，状态和“停止”贴在面板底边，随时看得到 */
+.qth:has(.alive) { overflow: clip; } .alive .astatus { position: sticky; bottom: 0; z-index: 1; background: linear-gradient(transparent, var(--bg, var(--card)) 10px); padding: 12px 0 4px; } .st-note .alive { --bg: var(--marker-soft); } .astatus .btn { margin-left: auto; height: 26px; }
+.astatus { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; font-size: var(--f2); color: var(--accent); font-variant-numeric: tabular-nums; } [data-lv="text"]:empty + .astatus { margin-top: 2px; }
+.astatus i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: a-pulse 1.2s ease-in-out infinite; } @keyframes a-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .astatus i { animation: none; } }
+.acut { margin: 8px 0 0; font-size: var(--f2); color: var(--muted); }
+.sq { width: 9px; height: 9px; border-radius: 2px; background: currentColor; }
+.ask-busy .btn { color: var(--ink); }
+.qchips.next { margin: 12px 0 2px; } .qturn.qbusy { scroll-margin-top: 14px; }
+.md h4 { margin: 14px 0 6px; font: 700 var(--f4)/1.5 var(--sans); color: var(--ink); } .ap:first-child > h4 { margin-top: 0; }
+.md blockquote:not(.qquote) { margin: 0; padding: 2px 0 2px 12px; border-left: 2px solid var(--line); }
+.atable { overflow-x: auto; scrollbar-width: thin; } .atable table { width: 100%; border-collapse: collapse; font-size: var(--f2); line-height: 1.55; }
+.atable :is(th, td) { padding: 6px 12px 6px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); color: var(--ink-2); min-width: 4.5em; } .atable th { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink-2); }
+.acode { border: 1px solid var(--line); border-radius: var(--r2); background: var(--paper); overflow: hidden; } .acode > div { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 0 12px; font-size: var(--f1); color: var(--muted); } .acode .ibtn { width: 28px; height: 28px; } .acode .ibtn .icon { width: 14px; height: 14px; }
+.acode pre { margin: 0; padding: 2px 12px 10px; overflow-x: auto; scrollbar-width: thin; } .acode pre code { padding: 0; background: none; white-space: pre; tab-size: 4; }
+.pgref { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border-radius: var(--rf); background: var(--accent-soft); color: var(--accent); font-size: .86em; line-height: 1.6; white-space: nowrap; cursor: pointer; text-decoration: none; } .pgref:hover { background: var(--accent); color: var(--accent-ink); } .pgref .icon { width: 11px; height: 11px; }
+/* 示意图：模型只写类名，颜色都在这里，深浅色主题都看得清（类名见 qa.py 的 DIAGRAM_RULE） */
+.dg { --c1: #0e5d6f; --c2: #b4532a; --c3: #26713f; --c4: #7a4fa3; margin: 0; border: 1px solid var(--line); border-radius: var(--r2); background: var(--card); overflow: hidden; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dg:not(.paper) { --c1: #6cc1d2; --c2: #e9a07c; --c3: #7cc79a; --c4: #c3a3e6; } }
+:root[data-theme="dark"] .dg:not(.paper) { --c1: #6cc1d2; --c2: #e9a07c; --c3: #7cc79a; --c4: #c3a3e6; }
+.dg.paper { --card: #fff; --ink: #161b1b; --ink-2: #3f4a49; --muted: #5c6866; --line: #d9dfdc; --accent: #0e5d6f; --accent-soft: #dbeaec; --marker: #d9a93a; --marker-soft: #fbf0cf; --ok: #26713f; --ok-soft: #dff0e4; --danger: #a63a2c; --bad-soft: #f8e4df; --paper: #f0f3f1; }
+.dg-v { padding: 8px; cursor: zoom-in; } .dg.wait .dg-v { cursor: default; }
+.dg svg[viewBox] { display: block; width: 100%; max-width: var(--w); height: auto; margin: 0 auto; font: 14px/1.4 var(--sans); }
+.dg figcaption { display: flex; align-items: center; gap: 2px; padding: 0 6px 4px 12px; min-height: 32px; font-size: var(--f2); color: var(--muted); } .dg figcaption span { flex: 1; min-width: 0; } .dg figcaption i { font-style: normal; color: var(--accent); padding-right: 6px; } .dg figcaption .ibtn { width: 28px; height: 28px; } .dg figcaption .ibtn .icon { width: 15px; height: 15px; }
+.dg.wait > span { display: flex; align-items: center; gap: 8px; padding: 14px; font-size: var(--f2); color: var(--muted); }
+.dg :is(.box, .hl, .warn, .good, .bad) { stroke-width: 1.4; } .dg .box { fill: var(--card); stroke: var(--ink-2); } .dg .hl { fill: var(--accent-soft); stroke: var(--accent); } .dg .warn { fill: var(--marker-soft); stroke: var(--marker); } .dg .good { fill: var(--ok-soft); stroke: var(--ok); } .dg .bad { fill: var(--bad-soft); stroke: var(--danger); }
+.dg .zone { fill: color-mix(in srgb, var(--ink) 5%, transparent); stroke: none; }
+.dg :is(.line, .dash, .axis) { fill: none; stroke: var(--ink-2); stroke-width: 1.6; } .dg .dash { stroke-dasharray: 5 4; } .dg .axis { stroke: var(--muted); stroke-width: 1.1; }
+.dg :is(.c1, .c2, .c3, .c4):not(text, tspan) { fill: none; stroke-width: 2.2; stroke-linejoin: round; } .dg .c1 { stroke: var(--c1); } .dg .c2 { stroke: var(--c2); } .dg .c3 { stroke: var(--c3); } .dg .c4 { stroke: var(--c4); }
+.dg :is(.c1, .c2, .c3, .c4).dash { stroke-width: 1.8; } .dg .f1 { fill: var(--c1); } .dg .f2 { fill: var(--c2); } .dg .f3 { fill: var(--c3); } .dg .f4 { fill: var(--c4); }
+.dg .t { fill: var(--ink); } .dg .t2 { fill: var(--muted); font-size: 12px; } .dg .b { font-weight: 700; } .dg .mid { text-anchor: middle; }
+.dg :is(text, tspan).c1 { fill: var(--c1); stroke: none; } .dg :is(text, tspan).c2 { fill: var(--c2); stroke: none; } .dg :is(text, tspan).c3 { fill: var(--c3); stroke: none; } .dg :is(text, tspan).c4 { fill: var(--c4); stroke: none; }
+.dg svg:not(.sk):not(:has(.box, .hl, .warn, .good, .bad, .zone)) :is(text, tspan) { paint-order: stroke; stroke: var(--card); stroke-width: 4; stroke-linejoin: round; }
+/* 自动排版的示意图（components/sketch.js）：一类东西一种颜色，深浅各一套色阶。kf 底、ks 边、kt 题目、ku 小字、kc 线 */
+.k-teal { --kf: #e6f4f3; --ks: #9ccfcd; --kt: #0a4b55; --ku: #3d7078; --kc: #0e7180; } .k-coral { --kf: #fcefe9; --ks: #efbfa8; --kt: #7a3116; --ku: #9a5a40; --kc: #c9592f; } .k-purple { --kf: #f1eefc; --ks: #c5bbf0; --kt: #41318c; --ku: #6a5cae; --kc: #6f5cc9; } .k-green { --kf: #eaf5ec; --ks: #a9d5b3; --kt: #1f5630; --ku: #4c7a5a; --kc: #2f8a4c; } .k-blue { --kf: #e9f1fc; --ks: #aecbf0; --kt: #1c4682; --ku: #4a6f9f; --kc: #2f6fc4; } .k-amber { --kf: #fdf4de; --ks: #ecce87; --kt: #6d4a05; --ku: #8b6a26; --kc: #b57b0c; } .k-pink { --kf: #fceef4; --ks: #efbdd1; --kt: #7e274e; --ku: #9d5475; --kc: #c24a7f; } .k-red { --kf: #fdecea; --ks: #efb3ab; --kt: #8a2318; --ku: #a4544a; --kc: #c8402f; } .k-gray { --kf: #f1f3f2; --ks: #cfd6d3; --kt: #36413f; --ku: #66716e; --kc: #6f7a77; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .k-teal { --kf: #17363c; --ks: #2f6a74; --kt: #cdeef0; --ku: #8fc3c9; --kc: #63c0cf; } :root:not([data-theme="light"]) .k-coral { --kf: #43281d; --ks: #8a5139; --kt: #fbd9c8; --ku: #d9a68e; --kc: #ee9a73; } :root:not([data-theme="light"]) .k-purple { --kf: #2c2748; --ks: #5d5197; --kt: #ddd6fb; --ku: #aea4dc; --kc: #a898ee; } :root:not([data-theme="light"]) .k-green { --kf: #1b3826; --ks: #3a7350; --kt: #cdeed6; --ku: #93c4a2; --kc: #72c98d; } :root:not([data-theme="light"]) .k-blue { --kf: #1b2f4b; --ks: #3b628f; --kt: #cfe1fb; --ku: #96b4da; --kc: #7eaef0; } :root:not([data-theme="light"]) .k-amber { --kf: #3d3015; --ks: #80652a; --kt: #f8e3b0; --ku: #cfb478; --kc: #e3b34e; } :root:not([data-theme="light"]) .k-pink { --kf: #44222f; --ks: #8a4865; --kt: #f9d2e1; --ku: #d69cb4; --kc: #ec8fb4; } :root:not([data-theme="light"]) .k-red { --kf: #452220; --ks: #8f463d; --kt: #fbd0ca; --ku: #d99b93; --kc: #ef8576; } :root:not([data-theme="light"]) .k-gray { --kf: #293031; --ks: #4a5557; --kt: #dbe2df; --ku: #a3afab; --kc: #9aa6a3; } }
+:root[data-theme="dark"] .k-teal { --kf: #17363c; --ks: #2f6a74; --kt: #cdeef0; --ku: #8fc3c9; --kc: #63c0cf; } :root[data-theme="dark"] .k-coral { --kf: #43281d; --ks: #8a5139; --kt: #fbd9c8; --ku: #d9a68e; --kc: #ee9a73; } :root[data-theme="dark"] .k-purple { --kf: #2c2748; --ks: #5d5197; --kt: #ddd6fb; --ku: #aea4dc; --kc: #a898ee; } :root[data-theme="dark"] .k-green { --kf: #1b3826; --ks: #3a7350; --kt: #cdeed6; --ku: #93c4a2; --kc: #72c98d; } :root[data-theme="dark"] .k-blue { --kf: #1b2f4b; --ks: #3b628f; --kt: #cfe1fb; --ku: #96b4da; --kc: #7eaef0; } :root[data-theme="dark"] .k-amber { --kf: #3d3015; --ks: #80652a; --kt: #f8e3b0; --ku: #cfb478; --kc: #e3b34e; } :root[data-theme="dark"] .k-pink { --kf: #44222f; --ks: #8a4865; --kt: #f9d2e1; --ku: #d69cb4; --kc: #ec8fb4; } :root[data-theme="dark"] .k-red { --kf: #452220; --ks: #8f463d; --kt: #fbd0ca; --ku: #d99b93; --kc: #ef8576; } :root[data-theme="dark"] .k-gray { --kf: #293031; --ks: #4a5557; --kt: #dbe2df; --ku: #a3afab; --kc: #9aa6a3; }
+.k-main { --kf: var(--accent); --ks: var(--accent); --kt: var(--accent-ink); --ku: color-mix(in srgb, var(--accent-ink) 82%, var(--accent)); --kc: var(--accent); }
+.sk .nb { fill: var(--kf); stroke: var(--ks); stroke-width: 1.1; } .sk .nl { fill: none; stroke: var(--ks); stroke-width: 1.1; }
+.sk .nt { fill: var(--kt); font-weight: 600; } .sk .ns { fill: var(--ku); font-size: 12px; } .sk .nn { fill: var(--kt); font-size: 12px; } .sk .no { fill: var(--kt); font-size: 12px; font-weight: 600; } .sk .bt { fill: var(--ink); }
+.sk .fr { fill: color-mix(in srgb, var(--kf) 45%, transparent); stroke: var(--ks); stroke-width: 1; stroke-dasharray: 4 4; } .sk .ft { fill: var(--kc); font-size: 12px; font-weight: 600; }
+.sk :is(.ln, .hd) { fill: none; stroke: color-mix(in srgb, var(--ink) 58%, var(--card)); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; } .sk .ds { stroke-dasharray: 5 5; } .sk .bd { stroke-width: 2.4; }
+.sk .lb { fill: var(--card); stroke: none; } .sk .et { fill: var(--muted); font-size: 12px; } .sk .mt { fill: var(--ink-2); font-size: 12px; }
+.sk .ax { fill: none; stroke: color-mix(in srgb, var(--ink) 34%, var(--card)); stroke-width: 1.3; stroke-linecap: round; } .sk.seq .ax { stroke-width: 1; } .sk .ha { stroke: color-mix(in srgb, var(--ink) 34%, var(--card)); } .sk .gr { fill: none; stroke: color-mix(in srgb, var(--ink) 8%, var(--card)); stroke-width: 1; }
+.sk .lp { fill: color-mix(in srgb, var(--ink) 3%, transparent); stroke: color-mix(in srgb, var(--ink) 16%, var(--card)); stroke-width: 1; }
+.sk .cv { fill: none; stroke: var(--kc); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; } .sk .cv.ds { stroke-dasharray: 7 6; stroke-width: 2.2; } .sk .ar { fill: var(--kf); stroke: none; opacity: .9; }
+.sk .dl { fill: none; stroke: color-mix(in srgb, var(--ink) 38%, var(--card)); stroke-width: 1.1; stroke-dasharray: 3 4; } .sk .mv, .sk .hm { fill: none; stroke: var(--ink-2); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.sk .pt { fill: var(--kc, var(--ink)); stroke: var(--card); stroke-width: 2.2; } .sk .dot1 { fill: var(--ink-2); } .sk .dot0 { fill: none; stroke: var(--ink-2); stroke-width: 1.4; }
+.sk :is(.pl, .cl, .ml, .at, .tk, .tt) { font-size: 12px; font-weight: 600; } .sk .pl, .sk .ml { fill: var(--ink); } .sk .cl { fill: var(--kc); } .sk .at { fill: var(--ink-2); } .sk .tk { fill: var(--muted); font-weight: 400; } .sk .tt { fill: var(--kc); font-size: 14px; }
+.sk.plot :is(.pl, .cl, .ml, .at) { paint-order: stroke; stroke: var(--card); stroke-width: 4; stroke-linejoin: round; }
+.sk .rl { fill: none; stroke: color-mix(in srgb, var(--ink) 16%, var(--card)); stroke-width: 2; } .sk .br { fill: var(--kc); } .sk .k-gray .br { fill: var(--ks); } .sk .tr { fill: color-mix(in srgb, var(--ink) 5%, transparent); }
+.dg-arrow path { fill: var(--ink-2); stroke: none; } @supports (fill: context-stroke) { .dg-arrow path { fill: context-stroke; } }
+/* ---------- 讲解里的补充，和挑选要并入哪几块的窗口（features/note-adds.js） ---------- */
+.nadd { scroll-margin: 48px 0 24px; padding: 2px 0 6px; border-radius: var(--r2); } .nadd + .nadd { margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--line); border-radius: 0; }
+.nadd > header { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; } .nadd h3 { flex: 1; min-width: 0; margin: 0; font: 700 var(--f5)/1.5 var(--serif-zh); color: var(--ink); overflow-wrap: anywhere; }
+.nadd .acts { display: flex; flex: none; margin: -2px -4px 0 0; } .nadd .acts .ibtn { width: 30px; height: 30px; color: var(--muted); } .nadd .acts .ibtn .icon { width: 15px; height: 15px; } .nadd .acts .ibtn:is(:hover, :focus-visible) { color: var(--accent); }
+.nadd > .md, .mg-c { font-size: var(--f4); line-height: 1.75; color: var(--ink-2); } .nadd .md p, .mg-c p { margin: 0 0 8px; } .nadd .md :is(ul, ol), .mg-c :is(ul, ol) { margin: 0; padding-left: 1.4em; } .nadd .md li + li, .mg-c li + li { margin-top: 5px; }
+.nadd .md b, .mg-c b { color: var(--ink); } .nadd .ap + .ap { margin-top: 12px; } .nadd .atable table { font-size: var(--f3); }
+.flash { animation: a-flash 1.6s ease-out; } @keyframes a-flash { 0%, 40% { background: var(--marker-soft); box-shadow: 0 0 0 8px var(--marker-soft); } }
+.qmerge .btn.qdone { color: var(--ok); }
+.sv-add { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: var(--f3); } .sv-add h3 { margin: 0 0 6px; font: 700 var(--f4)/1.5 var(--serif-zh); }
+dialog:has(.mg) { width: min(820px, calc(100vw - 32px)); max-width: none; }
+.mg .dlg-body { gap: 10px; max-height: calc(100dvh - 250px); }
+.mg-title { width: 100%; box-sizing: border-box; padding: 6px 0 8px 42px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); font: 700 var(--f5)/1.5 var(--serif-zh); outline: 0; } .mg-title:focus { border-bottom-color: var(--accent); } .mg-title::placeholder { color: var(--muted); font-weight: 400; }
+.mg-list { display: grid; gap: 2px; } .mg-b { display: grid; grid-template-columns: 30px minmax(0, 1fr) 32px; gap: 0 6px; align-items: start; padding: 8px 6px; border-radius: var(--r2); cursor: pointer; }
+.mg-b:not(.edit):hover { background: color-mix(in srgb, var(--accent) 5%, transparent); } .mg-b.edit { cursor: default; background: var(--card); box-shadow: inset 0 0 0 1px var(--accent); }
+.mg-b:not(.on) .mg-c { opacity: .36; filter: grayscale(1); } .mg-c > .ap a, .mg-c .dg-v { cursor: inherit; } .mg-c .dg figcaption .ibtn, .mg-c .acode .ibtn { display: none; }
+.mg-ck { width: 22px; height: 22px; margin: 3px 0 0 4px; padding: 0; display: grid; place-items: center; border: 1.5px solid var(--muted); border-radius: var(--r1); background: none; color: transparent; cursor: inherit; } .mg-ck .icon { width: 14px; height: 14px; stroke-width: 2.6; } .mg-b.on .mg-ck { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); } .mg-b.no .mg-ck { visibility: hidden; } .mg-b.no { cursor: default; }
+.mg-ed.ibtn { width: 30px; height: 30px; color: var(--muted); } .mg-ed .icon { width: 15px; height: 15px; } .mg-b.edit .mg-ed { color: var(--accent); }
+.mg-c textarea { display: block; width: 100%; box-sizing: border-box; min-height: 2.8em; padding: 2px 4px; border: 0; outline: 0; resize: none; overflow: hidden; background: none; color: var(--ink); font: var(--f4)/1.75 var(--sans); } .mg-c small { display: block; padding: 2px 4px 0; color: var(--muted); font-size: var(--f1); }
+.mg-grid { overflow-x: auto; } .mg-grid table { width: 100%; border-collapse: collapse; font-size: var(--f3); line-height: 1.55; } .mg-grid :is(th, td)[contenteditable] { min-width: 4.5em; padding: 6px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; color: var(--ink); } .mg-grid [contenteditable]:focus { outline: 2px solid var(--accent); outline-offset: -2px; } .mg-grid .mg-x { width: 30px; padding: 0; border: 0; } .mg-x .ibtn { width: 28px; height: 28px; color: var(--muted); }
+.mg-more { justify-self: start; margin-left: 34px; color: var(--muted); }
+.mg-pos { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--f2); color: var(--muted); } .mg-pos span { flex: none; } .mg-pos select { min-width: 0; max-width: 260px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r2); background: var(--card); color: var(--ink); }
+html.phone .mg .dlg-foot { flex-wrap: wrap; } html.phone .mg-pos { width: 100%; } html.phone .mg-pos select { flex: 1; max-width: none; } html.phone .mg .dlg-body { max-height: calc(100dvh - 290px); } html.phone .nadd .acts .ibtn, html.phone .mg-ed.ibtn { width: 40px; height: 40px; } html.phone .mg-b { grid-template-columns: 30px minmax(0, 1fr) 40px; }
+html.phone .qa .ibtn, html.phone .st-a .ibtn { width: 40px; height: 40px; } html.phone .atable table { font-size: var(--f3); }
 
 /* ---------- 讲解卡片：详细讲解、例子 ---------- */
 .nexplain p { margin: 0 0 12px; color: var(--ink-2); line-height: 1.8; font-size: var(--f4); }

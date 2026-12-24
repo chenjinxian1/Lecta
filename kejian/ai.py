@@ -8,7 +8,8 @@
 
 每页讲解统一为：
   {"t": 标题, "s": 一句话核心, "x": 详细讲解（空行分段）, "p": [要点…], "e": 例子 / 类比,
-   "k": [[术语, 释义, 补充]…], "tip": 考点提示}
+   "k": [[术语, 释义, 补充]…], "tip": 考点提示,
+   "add": 从追问并进来的补充（见 library.clean_adds；重新生成讲解时保留）}
 """
 import base64
 import json
@@ -22,7 +23,7 @@ from pathlib import Path
 from . import library
 
 # Claude 的拒答兜底（server-side fallback）只在这些模型上启用
-_FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1", "claude-sonnet-5-5"}
+_FALLBACK_MODELS = {"claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1", "claude-sonnet-5-6", "claude-sonnet-5-5"}
 
 SCHEMA = {
     "type": "object",
@@ -271,6 +272,15 @@ def _cli_env() -> dict:
             if not (k.startswith("CLAUDE") or k in ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"))}
 
 
+def cli_error(msg: str) -> AIError:
+    """Claude Code 报的错 → 用户看得懂的一句话。"""
+    if re.search(r"auth|log ?in|oauth|credential|/login", msg, re.I):
+        return AIError(CLI_LOGIN)
+    if re.search(r"usage limit|rate limit|limit reached", msg, re.I):
+        return AIError("订阅额度暂时用完了，稍后再试：" + msg[:120])
+    return AIError("Claude Code 出错：" + msg[:200])
+
+
 def _run_cli(args: list[str], prompt: str, timeout: int = 300) -> dict:
     exe = find_claude_cli()
     if not exe:
@@ -287,12 +297,7 @@ def _run_cli(args: list[str], prompt: str, timeout: int = 300) -> dict:
     except ValueError:
         out = {}
     if not out or out.get("is_error"):
-        msg = str(out.get("result") or r.stderr or r.stdout or "").strip()
-        if re.search(r"auth|log ?in|oauth|credential|/login", msg, re.I):
-            raise AIError(CLI_LOGIN)
-        if re.search(r"usage limit|rate limit|limit reached", msg, re.I):
-            raise AIError("订阅额度暂时用完了，稍后再试：" + msg[:120])
-        raise AIError("Claude Code 出错：" + (msg[:200] or f"退出码 {r.returncode}"))
+        raise cli_error(str(out.get("result") or r.stderr or r.stdout or "").strip() or f"退出码 {r.returncode}")
     return out
 
 

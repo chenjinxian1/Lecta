@@ -1,12 +1,14 @@
 /* 追问：针对一页课件继续问 AI（论文的在 paper-study.js） */
-import { api, ask, pollJob, srvMsg, toast } from '../core/api.js';
+import { api, ask, toast } from '../core/api.js';
 import { L } from '../core/i18n.js';
 import { dropPending, pendingAsks, retryAsk } from '../core/offline.js';
-import { replay } from '../core/motion.js';
+import { calm, replay } from '../core/motion.js';
 import { $, $$, copyText, esc, icon, pad2, store } from '../core/util.js';
 import { hidePop, placePop, pop } from './lookup.js';
-import { md } from '../components/text.js';
+import { answerHTML, answerPlain, hasDiagram } from '../components/answer.js';
+import { cutHTML, follow, liveHTML, metaHTML, settle, stepsHTML, stop } from './answer-live.js';
 import { copyExport } from './library-dialogs.js';
+import { addDialog, addFrom, addsOf, putNote, showAdd } from './note-adds.js';
 import { R, emit } from '../core/state.js';
 
 /* ---------- 追问 ---------- */
@@ -17,7 +19,7 @@ async function qaLoad(kind, id) {
   QA = { kind, id, threads: [], fold: {}, draft: '', quote: '', quotePage: 0, reply: null, fresh: false, shown: null, pending: null, busy: null };
   try {
     const r = await api(`qa/${kind}/${encodeURIComponent(id)}`);
-    if (QA.kind === kind && QA.id === id) { QA.threads = r.threads || []; qaRefresh(); }
+    if (QA.kind === kind && QA.id === id) { QA.threads = r.threads || []; if (r.running?.length) qaFollow(r.running[r.running.length - 1], true); qaRefresh(); }
   } catch {}
 }
 function qaUpsert(t) {
@@ -27,7 +29,6 @@ function qaUpsert(t) {
 const qaPageOf = body => body.thread ? (QA.threads.find(t => t.id === body.thread)?.page || 0) : +body.page;
 const qaLastAt = t => t.turns[t.turns.length - 1]?.at || t.at || 0;
 const qaCurPage = () => R.cur;
-const qaMd = md;
 function qaVisible() {
   return QA.threads.filter(t => t.page === R.cur);
 }
@@ -41,14 +42,17 @@ function qaActive() {
 }
 function qaThreadHTML(t, open, active) {
   const first = t.turns[0]?.q || '';
-  const last = t.turns[t.turns.length - 1];
-  const into = L('并入讲解', 'Add to notes');
-  const turns = t.turns.map((x, i) => `<div class="qturn">
+  const last = t.turns[t.turns.length - 1], busy = QA.busy && QA.busy.body.thread === t.id;
+  const s = qaHost()?.settings, live = s && !['web', 'outline'].includes(s.provider || 'web');
+  const turns = t.turns.map((x, i) => { const add = addFrom(R.notes[t.page], t.id, i, x.at), old = x.merged && x.merged.to !== 'add'; return `<div class="qturn">
     ${x.quote ? `<blockquote class="qquote me">${esc(x.quote)}</blockquote>` : ''}
     <div class="qmsg me">${esc(x.q)}</div>
-    <div class="qmsg ai"><div class="qans md">${qaMd(x.a)}</div>
-      <div class="qmerge">${x.merged ? `<span class="qdone">${icon('check')}${L('已并入讲解', 'In the notes')}</span>` : ''}
-        <button class="btn sm ghost" data-qa="merge" data-turn="${i}" title="${L('把这段回答整理进上面的内容，先预览再保存', 'Edit this answer into the notes above; you see a preview first')}">${icon('plus')}${x.merged ? L('再并入一次', 'Add again') : into}</button></div></div></div>`).join('');
+    <div class="qmsg ai">${stepsHTML(x.steps)}<div class="qans md">${answerHTML(x.a, t.id + i)}</div>${cutHTML(x)}
+      <div class="qmerge">${metaHTML(x)}<span class="spacer"></span>${old ? `<span class="qdone">${icon('check')}${L('已并入', 'Added')}</span>` : ''}
+        <button class="ibtn" data-qa="copya" data-turn="${i}" title="${L('复制这个回答', 'Copy this answer')}" aria-label="${L('复制这个回答', 'Copy this answer')}">${icon('copy')}</button>
+        ${x === last && active && live && s.ask && !busy ? `<button class="ibtn" data-qa="redo" title="${L('重新回答，换掉这一份', 'Answer again and replace this one')}" aria-label="${L('重新回答', 'Answer again')}">${icon('redo')}</button>` : ''}
+        ${add ? `<button class="btn sm ghost qdone" data-qa="seeadd" data-aid="${esc(add.id)}" title="${L('看看并到了哪里', 'Show it in the notes')}">${icon('check')}${L('已在讲解里', 'In the notes')}</button>` : ''}
+        <button class="btn sm ghost" data-qa="merge" data-turn="${i}" title="${L('把这个回答（包括表格和图）放进上面的讲解，可以只挑几块', 'Put this answer, tables and diagrams included, into the notes above. You can pick parts of it.')}">${add ? L('重新挑选', 'Choose again') : icon('plus') + L('并入讲解', 'Add to notes')}</button></div></div></div>`; }).join('');
   return `<div class="qth ${open ? '' : 'fold'} ${active ? 'active' : ''}" data-tid="${esc(t.id)}">
     <button class="qth-head" data-qa="toggle">${active ? `<span class="qlive">${L('当前对话', 'Current chat')}</span>` : ''}
       <span class="qtitle">${esc(t.quote ? `“${t.quote.slice(0, 50)}${t.quote.length > 50 ? '…' : ''}” · ${first}` : first)}</span>
@@ -56,13 +60,17 @@ function qaThreadHTML(t, open, active) {
     <div class="qth-body">
       ${t.quote ? `<blockquote class="qquote">${esc(t.quote)}</blockquote>` : ''}
       ${turns}
+      ${active && !busy && !QA.pending ? qaNextHTML(last) : ''}
       <div class="qfoot">
         ${active ? '' : `<button class="btn sm ghost" data-qa="reply">${icon('redo')}${L('回到这段对话', 'Continue this chat')}</button>`}
         <button class="btn sm ghost" data-qa="copy" title="${L('复制这段问答', 'Copy this Q&A')}">${icon('copy')}</button>
         <button class="btn sm ghost" data-qa="del" title="${L('删除这段对话', 'Delete this thread')}">${icon('trash')}</button>
-        <span class="spacer"></span>
-        <small class="muted">${esc(last?.by || '')}${last?.at ? ' · ' + new Date(last.at * 1000).toLocaleDateString() : ''}</small>
       </div></div></div>`;
+}
+// 回答下面的几个按钮：没写完的接着写，AI 推荐接着问的，还没有图的可以要一张
+function qaNextHTML(x) {
+  const list = [x.cut && L('接着写完', 'Go on'), ...(x.next || []), !hasDiagram(x.a) && L('画张示意图', 'Draw a diagram of this')].filter(Boolean);
+  return list.length ? `<div class="qchips next">${list.map(q => `<button class="chip-btn" data-qa="chip">${esc(q)}</button>`).join('')}</div>` : '';
 }
 function qaSection() {
   if (!QA.kind || !qaHost() || qaHost().id !== QA.id) return '';
@@ -70,6 +78,7 @@ function qaSection() {
   if (QA.quote && QA.quotePage !== R.cur) { QA.quote = ''; QA.quotePage = 0; }
   const active = qaActive();
   QA.shown = active ? active.id : null;
+  requestAnimationFrame(() => settle($('#qa')));
   // 当前对话放在最下面、紧挨着输入框，一直展开；别的对话折叠在上面
   const list = qaVisible().filter(t => t !== active);
   const here = body => qaPageOf(body) === R.cur;
@@ -78,8 +87,8 @@ function qaSection() {
     : active ? L('接着问（AI 记得这段对话）…', 'Ask a follow-up (the AI remembers this chat)…')
     : L('就这一页提问，例如“这个公式怎么用？”', 'Ask about this slide, e.g. “When would I use this?”');
   const total = qaVisible().length;
-  const busyHTML = QA.busy && here(QA.busy.body) ? `<div class="qturn qbusy">${QA.busy.body.q ? `<div class="qmsg me">${esc(QA.busy.body.q)}</div>` : ''}
-      <div class="qmsg ai"><div class="skel" style="width:92%"></div><div class="skel" style="width:70%"></div><p class="muted small">${icon('spark')} ${L('AI 正在回答…', 'The AI is answering…')}</p></div></div>` : '';
+  const busyHTML = QA.busy && here(QA.busy.body) ? `<div class="qturn qbusy">${QA.busy.body.quote ? `<blockquote class="qquote me">${esc(QA.busy.body.quote)}</blockquote>` : ''}${QA.busy.body.q ? `<div class="qmsg me">${esc(QA.busy.body.q)}</div>` : QA.busy.body.redo ? `<p class="muted small">${L('重新回答：', 'Answering again:')}</p>` : ''}
+      <div class="qmsg ai"><div class="qans md">${liveHTML(QA.busy.live || { stream: true, id: 'wait', text: '', steps: [], at: QA.busy.at })}</div></div></div>` : '';
   const busyInActive = QA.busy && active && QA.busy.body.thread === active.id;
   return `<section class="qa" id="qa">
     <h2>${icon('spark')}${L('追问', 'Ask the AI')} ${total ? `<small class="muted">${total}</small>` : ''}</h2>
@@ -102,7 +111,8 @@ function qaSection() {
           ? `<span class="qchip"><span>${L('新对话', 'New chat')}</span><button class="x" data-qa="unfresh" title="${L('回到刚才的对话', 'Back to the last chat')}">${icon('x')}</button></span>` : '')}</div>
       ${QA.quote ? `<div class="qchip"><span>${L('关于', 'About')}：“${esc(QA.quote.slice(0, 80))}${QA.quote.length > 80 ? '…' : ''}”</span><button class="x" data-qa="unquote" title="${L('去掉引用', 'Remove')}">${icon('x')}</button></div>` : ''}
       <div class="qa-box"><textarea id="qaIn" rows="2" placeholder="${esc(ph)}">${esc(QA.draft)}</textarea>
-        <button class="btn primary sm" data-qa="send" title="${L('发送 (Enter)；换行用 Shift+Enter', 'Send (Enter); Shift+Enter for a new line')}">${icon('spark')}${L('问', 'Ask')}</button></div>
+        ${QA.busy?.live?.stream ? `<button class="btn sm" data-qa="stop" title="${L('停止，已经写出来的会留着', 'Stop. What is already written is kept')}"><i class="sq"></i>${L('停止', 'Stop')}</button>`
+          : `<button class="btn primary sm" data-qa="send" title="${L('发送 (Enter)；换行用 Shift+Enter', 'Send (Enter); Shift+Enter for a new line')}">${icon('spark')}${L('问', 'Ask')}</button>`}</div>
       <div class="qa-hint muted small">${web ? L('复制粘贴模式：点「问」会复制提问，粘贴到网页版 AI，再把回答贴回来。', 'Copy-paste mode: Ask copies the question for ChatGPT / Claude; paste the answer back here.')
         : L('选中课件里的一段文字，也可以点「问 AI」。', 'You can also select text on the page and choose “Ask AI”.')}</div>
     </div></section>`;
@@ -114,59 +124,35 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-qdrop]'); if (!b) return;
   dropPending(+b.dataset.qdrop); b.closest('.qwait').remove();
 });
-const QA_SUGGEST = () => [L('用更简单的话再讲一遍这一页', 'Explain this slide again in simpler words'), L('举一个具体的例子', 'Give me a concrete example'),
+const QA_SUGGEST = () => [L('用更简单的话再讲一遍这一页', 'Explain this slide again in simpler words'), L('画张示意图讲清楚这一页', 'Draw a diagram that explains this slide'), L('举一个具体的例子', 'Give me a concrete example'),
   L('这一页考试可能怎么考？', 'How might this come up in an exam?'), L('这一页和前后几页有什么联系？', 'How does this connect to the slides around it?')];
-// 回答 → 讲解要点：“- / •” 开头的是子要点，其余每行一条要点（和服务器 qa._note_lines 一样）
-function qaNoteLines(text) {
-  const out = [];
-  for (const raw of String(text).replace(/\*\*/g, '').split(/\r?\n/)) {
-    const m = raw.match(/^\s*[-*•]\s+(.*)$/), line = (m ? m[1] : raw).trim();
-    if (line) out.push((m && out.length ? '　• ' : '') + line);
-  }
-  return out;
+/* 并入讲解：选好的几块原样放进这页讲解的“补充”（见 note-adds.js），或者只把文字接到考点提示后面 */
+async function qaMerge(t, i) {
+  const tr = t?.turns[i], page = t?.page, id = QA.id; if (!tr) return;
+  const s = await qaSettings();
+  if (s.version && !(s.ask >= 3)) return toast(L('Lecta 刚更新过，重启一次才能并入讲解', 'Lecta was updated. Restart it once to add answers to the notes.'), { ms: 6000 });
+  const was = addFrom(R.notes[page], t.id, i, tr.at);
+  let aid = '';
+  addDialog({
+    head: L('并入讲解', 'Add to the notes'), verb: was ? L('更新', 'Update') : L('并入', 'Add'), q: tr.q, md: was?.md || tr.a, tip: !was, pos: was?.pos,
+    ...(was ? { title: was.h, rest: tr.a } : {}),
+    save: async v => {
+      const r = await api(`qa/${QA.kind}/${encodeURIComponent(id)}/merge`, { method: 'POST', json: { thread: t.id, turn: i, text: v.md, ...(v.pos === 'tip' ? { target: 'tip' } : { target: 'add', title: v.title, pos: v.pos, replace: was?.id || '' }) } });
+      if (QA.id !== id || !R) return;
+      qaUpsert(r.thread); aid = r.add; putNote(page, r.note);
+    },
+    after: () => {
+      if (R?.cur !== page) return;
+      if (aid) showAdd(aid); else $('#notes .tip')?.scrollIntoView({ block: 'center' });
+      toast(L('已并入讲解', 'Added to the notes'), { label: L('回到问答', 'Back to the chat'), fn: () => qaShowTurn(t.id, i) });
+    },
+  });
 }
-function qaMergeDialog(t, i) {
-  const tr = t?.turns[i]; if (!tr) return;
-  const list = [['points', L('要点（加在最后）', 'Key points (added at the end)')], ['tip', L('考点提示', 'Exam tip')]], def = 'points';
-  const dlg = $('#dlg');
-  const pre = qaNoteLines(tr.a).map(x => x.startsWith('　• ') ? '- ' + x.slice(3) : x).join('\n');
-  dlg.innerHTML = `<form method="dialog" class="wiz qmerge-dlg">
-    <div class="dlg-head"><div><h2>${L('并入讲解', 'Add to the notes')}</h2>
-      <p class="sub">${L('先改成你想留下的样子（可以删减），下面是并入后的样子。', 'Trim it to what you want to keep. The preview shows the result.')}</p></div>
-      <button class="ibtn" value="cancel" aria-label="${L('关闭', 'Close')}">${icon('x')}</button></div>
-    <div class="dlg-body">
-      <label class="field"><span>${L('并到', 'Add to')}</span><select id="mgTo">${list.map(([k, n]) => `<option value="${esc(k)}" ${k === def ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-      <label class="field"><span>${L('内容', 'Text')}</span><textarea id="mgText" rows="7" spellcheck="false">${esc(pre)}</textarea>
-        <small>${L('每行一条要点；“- ” 开头的是上一条的子要点。', 'One point per line; lines starting with “- ” are sub-points of the line above.')}</small></label>
-      <div class="field"><span>${L('预览', 'Preview')}</span><div class="mg-prev" id="mgPrev"></div></div>
-    </div>
-    <div class="dlg-foot"><span class="spacer"></span><button class="btn" value="cancel">${L('取消', 'Cancel')}</button>
-      <button class="btn primary" type="button" id="mgSave">${icon('check')}${L('并入', 'Add')}</button></div></form>`;
-  const preview = () => {
-    const to = $('#mgTo').value, text = $('#mgText').value;
-    let html = '';
-    const d = R.notes[t.page] || { p: [], tip: '' };
-    if (to === 'tip') html = `<div class="tip">${icon('bulb')}<div><b>${L('考点提示', 'Exam tip')} · </b>${esc(d.tip || '')} <mark>${esc(qaNoteLines(text).map(x => x.replace(/^　• /, '')).join(' '))}</mark></div></div>`;
-    else {
-      const old = d.p || [], li = (x, cls) => `<li class="${/^[　\s]*•/.test(x) ? 'sub ' : ''}${cls}">${esc(x.replace(/^[　\s]*•\s*/, ''))}</li>`;
-      const skip = old.slice(0, -4).filter(x => !/^[　\s]*•/.test(x)).length;
-      html = `<ol class="points" style="counter-reset: p ${skip}">${old.length > 4 ? `<li class="more">… ${L(`前面还有 ${old.length - 4} 条`, `${old.length - 4} more above`)}</li>` : ''}${old.slice(-4).map(x => li(x, '')).join('')}${qaNoteLines(text).map(x => li(x, 'new')).join('')}</ol>`;
-    }
-    $('#mgPrev').innerHTML = html;
-    $('#mgSave').disabled = !text.trim();
-  };
-  $('#mgTo').onchange = preview; $('#mgText').oninput = preview; preview();
-  $('#mgSave').onclick = async () => {
-    try {
-      const r = await api(`qa/${QA.kind}/${encodeURIComponent(QA.id)}/merge`, { method: 'POST', json: { thread: t.id, turn: i, text: $('#mgText').value, target: $('#mgTo').value } });
-      dlg.close();
-      qaUpsert(r.thread);
-      R.notes[t.page] = r.note; if (R.cur === t.page) emit('notes'); else { qaRefresh(); emit('strip'); }
-      toast(L('已并入讲解', 'Added to the notes'));
-    } catch (e) { toast(e.message); }
-  };
-  dlg.showModal();
-  $('#mgText').focus();
+function qaShowTurn(tid, i) {
+  const th = $(`#qa [data-tid="${CSS.escape(tid)}"]`), el = th && $$('.qturn', th)[i];
+  if (!el) return toast(L('这段问答已经删掉了', 'That chat was deleted'));
+  if (th.classList.contains('fold')) { QA.fold[tid] = false; th.classList.remove('fold'); }
+  el.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' }); replay(el, 'flash');
 }
 function qaRefresh() {
   const el = $('#qa'); if (!el) return;
@@ -213,16 +199,34 @@ async function qaSend() {
     } catch (e) { toast(e.message); }
     return;
   }
-  clear(); QA.busy = { body }; qaRefresh();
-  const fail = msg => { if (QA.id !== key) return; QA.busy = null; Object.assign(QA, saved); qaRefresh(); toast(msg); };
+  clear(); QA.busy = { body, at: Date.now() }; qaRefresh(); qaShowBusy();
+  await qaRun(body, saved);
+}
+// 新问题滚到面板上方，回答在眼前往下长；不追着最后一行跑，免得读到一半被推走
+function qaShowBusy() { $('#qa .qbusy')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function qaFollow(job, resumed, back) {
+  const key = QA.id;
+  QA.busy = { body: job.body || QA.busy?.body, at: QA.busy?.at || Date.now() };
+  QA.busy.live = follow(job, {
+    done: t => { if (QA.id !== key) return; QA.busy = null; qaUpsert(t); Object.assign(QA, { reply: t.id, fresh: false }); qaRefresh(); },
+    fail: (msg, stopped) => { if (QA.id !== key) return; QA.busy = null; if (back) Object.assign(QA, back); if (resumed) qaReload(key); qaRefresh(); if (!resumed) toast(stopped ? L('已停止', 'Stopped') : msg, stopped ? undefined : { ms: 6000 }); },
+  });
+}
+// 页面打开时接着看的那个回答没接上（多半是已经写完了）：重新取一次
+async function qaReload(key) { try { const r = await api(`qa/${QA.kind}/${encodeURIComponent(key)}`); if (QA.id === key) { QA.threads = r.threads || []; qaRefresh(); } } catch {} }
+async function qaRedo(t) {
+  if (QA.busy) return toast(L('上一个问题还在回答中…', 'Still answering the last question…'));
+  const body = { thread: t.id, redo: true };
+  QA.busy = { body, at: Date.now() }; qaRefresh(); qaShowBusy();
+  await qaRun(body, null);
+}
+async function qaRun(body, saved) {
+  const base = `qa/${QA.kind}/${encodeURIComponent(QA.id)}/`, key = QA.id;
+  const fail = msg => { if (QA.id !== key) return; QA.busy = null; if (saved) Object.assign(QA, saved); qaRefresh(); toast(msg); };
   try {
     const job = await api(base + 'run', { method: 'POST', json: body });
     if (job.queued) { if (QA.id === key) { QA.busy = null; qaRefresh(); } return toast(L('记下了，连上电脑后自动提问', 'Saved. It will be asked once the computer is reachable'), { ms: 4000 }); }
-    pollJob(job.id, j => {
-      if (j.status === 'running' || QA.id !== key) return;
-      if (j.status !== 'done') return fail(srvMsg(j.message));
-      QA.busy = null; qaUpsert(j.result); Object.assign(QA, { reply: j.result.id, fresh: false }); qaRefresh();
-    }, 1500);
+    if (QA.id === key) { qaFollow({ ...job, body: job.body && body }, false, saved); qaRefresh(); }
   } catch (e) { fail(e.message); }
 }
 async function qaSavePaste() {
@@ -235,12 +239,18 @@ async function qaSavePaste() {
   } catch (e) { toast(e.message); }
 }
 document.addEventListener('click', async e => {
+  const from = e.target.closest('#notes [data-add=src]');
+  if (from) { const a = addsOf(R.notes[R.cur]).find(x => x.id === from.closest('[data-aid]').dataset.aid); return a && qaShowTurn(a.src.t, a.src.i); }
   const b = e.target.closest('.qa [data-qa]'); if (!b) return;
   const th = b.closest('[data-tid]'), t = th && QA.threads.find(x => x.id === th.dataset.tid);
   switch (b.dataset.qa) {
     case 'send': return qaSend();
     case 'chip': QA.draft = b.textContent; return qaSend();
-    case 'merge': return qaMergeDialog(t, +b.dataset.turn);
+    case 'stop': return QA.busy?.live && stop(QA.busy.live);
+    case 'redo': return qaRedo(t);
+    case 'copya': await copyText(answerPlain(t.turns[+b.dataset.turn].a)); return toast(L('已复制', 'Copied'));
+    case 'merge': return qaMerge(t, +b.dataset.turn);
+    case 'seeadd': return showAdd(b.dataset.aid);
     case 'toggle': QA.fold[t.id] = !th.classList.contains('fold'); th.classList.toggle('fold'); return;
     case 'reply':
       Object.assign(QA, { reply: t.id, fresh: false }); qaRefresh();
@@ -249,7 +259,7 @@ document.addEventListener('click', async e => {
     case 'unfresh': QA.fresh = false; qaRefresh(); return $('#qaIn')?.focus();
     case 'unquote': QA.quote = ''; QA.quotePage = 0; qaRefresh(); return $('#qaIn')?.focus();
     case 'copy':
-      await copyText((t.quote ? `> ${t.quote}\n\n` : '') + t.turns.map(x => `Q: ${x.q}\n\n${x.a}`).join('\n\n---\n\n'));
+      await copyText((t.quote ? `> ${t.quote}\n\n` : '') + t.turns.map(x => `Q: ${x.q}\n\n${answerPlain(x.a)}`).join('\n\n---\n\n'));
       return toast(L('已复制', 'Copied'));
     case 'del':
       if (!await ask(L('删除这段对话？', 'Delete this thread?'))) return;
@@ -433,4 +443,4 @@ function setupSplit(key = 'split', def = .64) {
   });
 }
 
-export { waitingHTML, QA, qaHost, qaLoad, qaUpsert, qaPageOf, qaLastAt, qaCurPage, qaMd, qaVisible, qaActive, qaThreadHTML, qaSection, QA_SUGGEST, qaNoteLines, qaMergeDialog, qaRefresh, qaSettings, qaAskAbout, qaSend, qaSavePaste, showTab, setupTabs, HL, HL_NAME, pageMarks, marksEmpty, saveMarks, toggleStar, flushNote, renderHl, selHighlight, tlText, addHighlight, hlDots, showHlPop, renderMarks, onMarksClick, onMarksInput, onMarksChange, setupSplit };
+export { waitingHTML, QA, qaHost, qaLoad, qaUpsert, qaPageOf, qaLastAt, qaCurPage, qaVisible, qaActive, qaThreadHTML, qaSection, QA_SUGGEST, qaMerge, qaRefresh, qaSettings, qaAskAbout, qaSend, qaSavePaste, showTab, setupTabs, HL, HL_NAME, pageMarks, marksEmpty, saveMarks, toggleStar, flushNote, renderHl, selHighlight, tlText, addHighlight, hlDots, showHlPop, renderMarks, onMarksClick, onMarksInput, onMarksChange, setupSplit };

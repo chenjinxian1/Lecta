@@ -376,6 +376,8 @@ def _clean_note(n) -> dict | None:
             out[k] = [[str(x)[:300] for x in t[:3]] for t in v if isinstance(t, list) and t][:30]
         elif isinstance(v, str) and v.strip():
             out[k] = v[:4000]
+    if adds := library.clean_adds(n.get("add")):
+        out["add"] = [{k: v for k, v in a.items() if k != "src"} for a in adds]
     return out if (out.get("t") or out.get("s") or out.get("p")) else None
 
 

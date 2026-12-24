@@ -2,7 +2,7 @@
 
 server.py 只管 HTTP（安全检查、静态文件、错误处理），这里只管“哪个地址做什么”。
 加接口：写一个函数，用 @route("方法", "路径") 注册即可。路径里 {name} 是一段参数，
-{name:int} 会转成整数。处理函数返回 dict / list（200 JSON）、(数据, 状态码)、Text 或 Download。
+{name:int} 会转成整数。处理函数返回 dict / list（200 JSON）、(数据, 状态码)、Text、Download 或 Stream（边算边发）。
 """
 import json
 import os
@@ -13,7 +13,7 @@ import urllib.parse
 from pathlib import Path
 
 from . import (__version__, ai, backup, config, dictionary, guide, jobs, library, manifest, manual, package, paper_sections, papers, phone, planner, printer, qa,
-               quiz, reading, search, sprint, studio, trash, userdata)
+               quiz, reading, search, sprint, studio, trash, tutor, userdata)
 
 MAX_UPLOAD = 400 * 1024 * 1024
 
@@ -33,6 +33,12 @@ class Download:
     """把一个文件作为附件发出去；keep=False 时发完删除，inline=True 时在浏览器里直接打开。"""
     def __init__(self, path: str, name: str, ctype: str = "application/octet-stream", keep: bool = False, inline: bool = False):
         self.path, self.name, self.ctype, self.keep, self.inline = path, name, ctype, keep, inline
+
+
+class Stream:
+    """一段一段发出去的文字（SSE）。parts 是生成器，浏览器断开时它自然停下，后台的任务不受影响。"""
+    def __init__(self, parts, ctype: str = "text/event-stream; charset=utf-8"):
+        self.parts, self.ctype = parts, ctype
 
 
 OK = {"ok": True}
@@ -250,6 +256,12 @@ def deck_note(req, deck_id, n):
     return OK
 
 
+@route(("PUT", "DELETE"), "decks/{deck_id}/notes/{n:int}/add/{aid}")
+def deck_note_add(req, deck_id, n, aid):
+    """改 / 删讲解里的一条补充（从追问并进来的）。"""
+    return {"note": library.edit_add(deck_id, n, aid, req.json() if req.method == "PUT" else None)}
+
+
 @route("POST", "decks/{deck_id}/prompt")
 def deck_prompt(req, deck_id):
     """网页版模式：生成提示词。"""
@@ -397,7 +409,8 @@ def backups_create(req):
 def qa_list(req, kind, item_id):
     if kind not in qa.KINDS:
         raise ApiError(404, "not found")
-    return {"threads": qa.load_for_paper(item_id) if kind == "paper" else qa.load(kind, item_id)}
+    threads = qa.load_for_paper(item_id) if kind == "paper" else qa.load(kind, item_id)
+    return {"threads": threads, "running": tutor.running(item_id)}      # running：刷新页面、换台设备打开时接着看正在写的回答
 
 
 @route("PUT", "qa/paper/{item_id}/{thread}/note")
@@ -414,30 +427,38 @@ def qa_delete(req, kind, item_id, thread):
 
 @route("POST", "qa/{kind}/{item_id}/{action}")
 def qa_action(req, kind, item_id, action):
-    """prompt / save / run：提示词、保存粘贴的回答、让 AI 直接回答；merge：把一轮回答并入讲解 / 导读。"""
+    """prompt / save / run：提示词、保存粘贴的回答、让 AI 直接回答；merge：把一轮回答并入讲解 / 导读。
+    带 redo 时重新回答这段对话的最后一问，新回答换掉旧的。"""
     if kind not in qa.KINDS or action not in ("prompt", "save", "run", "merge"):
         raise ApiError(404, "not found")
     b = req.json()
     if action == "merge":
         return qa.merge(kind, item_id, str(b.get("thread") or ""), b.get("turn"),
-                        str(b.get("text") or ""), str(b.get("target") or ""))
+                        str(b.get("text") or ""), str(b.get("target") or ""), str(b.get("title") or ""),
+                        str(b.get("pos") or ""), str(b.get("replace") or ""))
     page, q, quote = b.get("page"), str(b.get("q") or ""), str(b.get("quote") or "")
     thread, sec = str(b["thread"]) if b.get("thread") else None, str(b.get("sec") or "")
+    redo = bool(b.get("redo")) and bool(thread)
     if sec and kind == "paper":
         page = page or paper_sections.find(item_id, sec)["page"]
     s = config.load_settings()
     lang = s.get("language", "zh")
     if action == "save":
         return qa.add(kind, item_id, page, q, str(b.get("text", "")), by=str(b.get("by") or "网页版 AI"),
-                      quote=quote, thread=thread, language=lang, sec=sec)
-    prompt = qa.build_prompt(kind, item_id, page, q, quote, thread, language=lang, sec=sec)
+                      quote=quote, thread=thread, language=lang, sec=sec, redo=redo)
     if action == "prompt":
-        return {"prompt": prompt}
+        return {"prompt": qa.build_prompt(kind, item_id, page, q, quote, thread, language=lang, sec=sec, redo=redo)}
     if kind == "deck" and library.is_readonly(library.deck_dir(item_id)):
         raise ApiError(403, "示例课件是只读的")
     by = _by(s)
-    save = lambda text: qa.add(kind, item_id, page, q, text, by=by, quote=quote, thread=thread, language=lang, sec=sec)
-    return jobs.public(jobs.start_task("ask", prompt, save, label="AI 正在回答…", timeout=300))
+    ask = qa.compose(kind, item_id, page, q, quote, thread, language=lang, sec=sec, redo=redo, images=bool(s.get("send_images", True)))
+
+    def save(text, extra):
+        if redo and extra.get("cut") == "stop":           # 重新回答到一半停了：留着原来那份完整的
+            return qa.get_thread(kind, item_id, thread)
+        return qa.add(kind, item_id, page, q, text, by=by, quote=quote, thread=thread, language=lang, sec=sec, redo=redo, extra=extra)
+    body = {k: b[k] for k in ("page", "q", "quote", "thread", "sec", "on", "redo") if b.get(k)}
+    return jobs.public(tutor.start(kind, item_id, body, ask, save))
 
 
 # ================================================================ 总结导出成 PDF
@@ -1020,11 +1041,25 @@ def job_get(req, job_id):
     return jobs.public(job)
 
 
+@route("GET", "jobs/{job_id}/events")
+def job_events(req, job_id):
+    """AI 回答的过程，边写边发（SSE）。?after=N 或 Last-Event-ID：从第 N 个事件后面接着发。"""
+    job = jobs.get(job_id)
+    if not job or not job.get("log"):
+        raise ApiError(404, "任务不存在")
+    try:
+        after = max(0, int(req.header("Last-Event-ID") or req.q("after") or 0))
+    except ValueError:
+        after = 0
+    return Stream(tutor.stream(job, after))
+
+
 def settings_public(s=None, local: bool = True, on_phone: bool = False) -> dict:
     out = config.public_settings(s)
     out["claude_cli"] = bool(ai.find_claude_cli())
     out["phone"] = on_phone                   # 从手机端口来的：AI 设置只能在电脑上改
     out["local"] = local                       # 是否本机访问（远程访问口令只能在本机改）
+    out["ask"] = 3                             # 问答的版本：没有 → 不显示“重新回答”；小于 3 → 后台还不会原样并入表格和图
     out["quiz_types"] = list(studio.QUIZ_TYPES)   # 会出哪几种题：界面先更新、后台还没重启时，旧后台没有这一项，网页就不显示“大题”
     out["version"] = __version__               # 正在运行的版本：更新文件后没重启，这里还是旧的
     return out

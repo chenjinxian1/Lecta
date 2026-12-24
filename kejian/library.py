@@ -7,6 +7,7 @@ library/<deck-id>/
     pages/001.jpg 高清页面图    thumbs/001.jpg 缩略图
 """
 import json
+import re
 import shutil
 import threading
 import time
@@ -256,14 +257,94 @@ def load_notes(d: Path) -> dict:
     return _read(d / "notes.json", {})
 
 
+# ---------------------------------------------------------------- 讲解里的补充（从追问并进来的回答）
+ADD_POS = ("p", "x", "end")         # 放在哪：要点后面 / 难点讲解和例子后面 / 这页讲解的最后
+ADD_MAX = 30000
+
+
+def clean_adds(v) -> list[dict]:
+    """补充 [{"id", "h": 标题, "md": 原样的 Markdown（表格、公式、示意图都在里面）, "pos", "at", "src": {"t": 对话, "i": 第几轮, "at"}}]，不合格的丢掉。"""
+    out, seen = [], set()
+    for x in v if isinstance(v, list) else []:
+        md = str(x.get("md") or "").strip()[:ADD_MAX] if isinstance(x, dict) else ""
+        aid = str(x.get("id") or "")[:40] if md else ""
+        if not re.fullmatch(r"[\w-]+", aid) or aid in seen:
+            continue
+        seen.add(aid)
+        a = {"id": aid, "h": " ".join(str(x.get("h") or "").split())[:120], "md": md,
+             "pos": x.get("pos") if x.get("pos") in ADD_POS else "p", "at": x["at"] if isinstance(x.get("at"), (int, float)) else 0}
+        s = x.get("src")
+        if isinstance(s, dict) and isinstance(s.get("i"), int):
+            a["src"] = {"t": str(s.get("t") or "")[:60], "i": s["i"], "at": s["at"] if isinstance(s.get("at"), (int, float)) else 0}
+        out.append(a)
+    return out[:60]
+
+
+def put_add(note: dict, add: dict, index: int | None = None) -> dict:
+    """放进一条补充：id 已经有了就原地换掉，没有就加在最后（或放回 index 的位置）。返回整理过的这一条。"""
+    if len(str(add.get("md") or "")) > ADD_MAX:
+        raise ValueError("内容太长了，去掉几块再存")
+    one = clean_adds([add])
+    if not one:
+        raise ValueError("要并入的内容是空的")
+    adds = clean_adds(note.get("add"))
+    at = next((i for i, a in enumerate(adds) if a["id"] == one[0]["id"]), None)
+    if at is not None:
+        adds[at] = one[0]
+    else:
+        if len(adds) >= 60:
+            raise ValueError("这一页的补充太多了，先删掉几条")
+        adds.insert(len(adds) if index is None else max(0, min(int(index), len(adds))), one[0])
+    note["add"] = adds
+    return one[0]
+
+
+def blank_note(d: Path, n) -> dict:
+    """这一页还没有讲解时，给补充用的空讲解：只有标题。"""
+    page = _read(d / "deck.json", {})["pages"][int(n) - 1]
+    return {"t": page.get("title") or f"第 {n} 页", "s": "", "p": [], "k": [], "tip": "", "by": "追问", "at": time.time()}
+
+
+def edit_add(deck_id: str, n: int, aid: str, data: dict | None) -> dict | None:
+    """改（data 只写要改的几项；删掉的可以整条放回去）或删（None）一条补充，返回这页的新讲解。"""
+    d = deck_dir(deck_id)
+    if is_readonly(d):
+        raise PermissionError("示例课件是只读的")
+    with _lock:
+        notes = _read(d / "notes.json", {})
+        note = notes.get(str(n)) or (blank_note(d, n) if data and data.get("md") else None)
+        if not note:
+            raise KeyError(str(n))
+        notes[str(n)] = note
+        old = next((a for a in clean_adds(note.get("add")) if a["id"] == aid), None)
+        if data is None:
+            note["add"] = [a for a in clean_adds(note.get("add")) if a["id"] != aid]
+            if not note["add"]:
+                note.pop("add")
+                if not any(note.get(k) for k in ("s", "x", "p", "e", "k", "tip")):
+                    notes.pop(str(n))               # 只为放补充才有的空讲解：跟着一起去掉
+                    note = None
+        else:
+            if old is None and "md" not in data:
+                raise KeyError(aid)
+            i = data.get("index")
+            put_add(note, {**(old or {"at": time.time()}), **{k: data[k] for k in ("h", "md", "pos", "at", "src") if k in data}, "id": aid},
+                    i if isinstance(i, int) else None)
+        _write(d / "notes.json", notes)
+    return note
+
+
 def save_note(deck_id: str, n: int, note: dict | None):
+    """存一页讲解。note 里没写 add 时，原来的补充留着：重新生成、手动编辑都不会弄丢它们。"""
     d = deck_dir(deck_id)
     if is_readonly(d):
         raise PermissionError("示例课件是只读的")
     with _lock:
         notes = _read(d / "notes.json", {})
         if note:
-            notes[str(n)] = note
+            old = clean_adds((notes.get(str(n)) or {}).get("add")) if "add" not in note else clean_adds(note["add"])
+            note = {k: v for k, v in note.items() if k != "add"}
+            notes[str(n)] = {**note, "add": old} if old else note
         else:
             notes.pop(str(n), None)
         _write(d / "notes.json", notes)

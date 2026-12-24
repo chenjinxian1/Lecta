@@ -27,7 +27,7 @@ Lecta dibina untuk pelajar yang belajar dalam bahasa Inggeris sebagai bahasa ked
   <img src="docs/images/en-reader.png" alt="Pembaca: slaid di kiri, nota AI di kanan, kamus di atas perkataan" width="100%">
 </p>
 
-**Baharu dalam 0.4.0:** laman utama yang menunjukkan apa yang perlu dibuat hari ini, soalan esei, pecutan peperiksaan, satu carian untuk semuanya, dan slaid sumber di sebelah setiap soalan. Lihat [log perubahan](CHANGELOG.md).
+**Baharu dalam 0.5.0:** tanya AI dan lihat jawapan muncul semasa ditulis, dengan gambar rajah dan pautan ke slaid yang dibacanya, kemudian masukkan jawapan itu ke dalam nota bersama jadual dan rajahnya. Lihat [log perubahan](CHANGELOG.md).
 
 ## Kandungan
 
@@ -227,12 +227,15 @@ Di bawah nota setiap slaid ada kotak **Ask the AI**. Dalam kertas penyelidikan, 
 - **Tanya tentang halaman itu.** Taip soalan, atau pilih soalan cadangan. AI melihat teks slaid, nota penceramah dan nota yang sudah ditulis, jadi jawapannya tentang slaid *ini*.
 - **Tanya tentang satu ayat.** Pilih teks pada slaid atau kertas dan klik **Ask AI**. Ayat itu dipetik dalam kotak; hantar tanpa soalan untuk mendapatkan penerangannya.
 - **Terus bertanya.** Kotak soalan menyambung perbualan terkini pada halaman itu, dipaparkan sebagai sembang: AI menerima soalan dan jawapan sebelumnya, jadi "kenapa?" atau "beri contoh" terus berfungsi. **New chat** memulakan perbualan baharu (AI masih tahu apa yang pernah anda tanya pada halaman ini).
-- **Tambah ke nota.** Di bawah setiap jawapan, **Add to notes** membuka pratonton: pendekkan teks, pilih *key points* atau *exam tip*, dan lihat hasilnya sebelum disimpan. Nota asal tidak diubah, hanya ditambah. Dalam kertas, jawapan diringkaskan secara automatik menjadi nota di bawah perenggan yang berkaitan.
+- **Tambah ke nota.** Di bawah setiap jawapan, **Add to notes** memasukkan jawapan ke dalam nota seadanya, termasuk jadual, formula, rajah dan kod. Tetingkap menunjukkan hasilnya: klik bahagian yang tidak diperlukan, sunting teks dengan ikon pensel, tambah ayat sendiri dan pilih kedudukannya. Tambahan boleh disunting atau dibuang pada bila-bila masa, dan kekal apabila nota dijana semula. Dalam kertas, jawapan diringkaskan secara automatik menjadi nota di bawah perenggan yang berkaitan.
+- **Lihat jawapan semasa ditulis.** Jawapan muncul semasa ditulis dan boleh dihentikan bila-bila masa. Di bawahnya ada cadangan soalan seterusnya, butang jawab semula dan salin.
+- **Gambar rajah.** Minta AI melukis, atau biar AI yang tentukan: carta alir, struktur, lengkung dan garis masa muncul dalam jawapan. Boleh dibesarkan atau disimpan sebagai PNG.
+- **AI mencari sendiri.** Dengan kunci API, AI boleh mencari dalam slaid kursus yang sama dan membaca halaman lain sebelum menjawab. Nombor halaman dalam jawapan boleh diklik.
 - **Semua mod AI.** Dengan Claude Code atau kunci API, jawapan muncul sendiri. Dengan chatbot web, **Ask** menyalin soalan bersama konteks halaman, dan anda tampal jawapannya semula.
 
 | | |
 |---|---|
-| <img src="docs/images/en-ask.png" alt="Perbualan susulan dua pusingan di bawah nota slaid"> <br> **Tanya.** Perbualan di bawah nota; soalan susulan mengingati perbualan itu. | <img src="docs/images/en-merge.png" alt="Menambah jawapan ke nota slaid, dengan pratonton"> <br> **Tambah ke nota.** Pendekkan jawapan dan lihat pratonton dahulu. |
+| <img src="docs/images/en-ask.png" alt="Jawapan dengan gambar rajah di bawah nota slaid, dan cadangan soalan seterusnya"> <br> **Tanya.** Jawapan boleh mengandungi gambar rajah; soalan susulan mengingati perbualan itu. | <img src="docs/images/en-merge.png" alt="Menambah jawapan ke nota slaid, dengan pratonton"> <br> **Tambah ke nota.** Pilih bahagian yang mahu disimpan; jadual dan rajah kekal seperti asal. |
 
 Soalan anda juga berguna kemudian: `export` menyertakannya, dan kuiz baharu menambah beberapa soalan tentang perkara yang anda tanya.
 

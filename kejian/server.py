@@ -151,6 +151,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     except OSError:
                         pass
             return
+        if isinstance(r, api.Stream):
+            # 长度事先不知道：发完就关连接，浏览器靠这个知道结束了
+            self.send_response(200)
+            self.send_header("Content-Type", r.ctype)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            if self.command != "HEAD":
+                for part in r.parts:
+                    self.wfile.write(part.encode("utf-8"))
+            return
         if isinstance(r, tuple):
             return self._json(r[0], r[1])
         return self._json(r)
