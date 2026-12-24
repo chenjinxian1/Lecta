@@ -25,6 +25,10 @@ Asking the AI is rebuilt: answers appear as they are written, can include diagra
 - Follow-up questions reuse the material already sent (prompt caching), so they start sooner and cost less.
 - Claude Opus 5.6 and Sonnet 5.6 are on the list of models that switch to a fallback model when a request is declined.
 
+### Fixed
+
+- On Linux, an answer saved right after another one could be shown with its older state.
+
 ### 中文
 
 重做了“追问 AI”：回答边写边出现，能画示意图，还能连表格带图原样并进讲解。AI 也会自己去课件里查资料。
@@ -44,6 +48,10 @@ Asking the AI is rebuilt: answers appear as they are written, can include diagra
 - 提问失败时，问题会回到输入框，并说明原因。
 - 接着追问时会复用已经发过的材料（提示缓存），更快也更便宜。
 - 请求被拒时自动换备用模型的名单里，加上了 Claude Opus 5.6 和 Sonnet 5.6。
+
+#### 修复
+
+- 在 Linux 上，紧接着保存的两次作答，页面有时还显示前一次的结果。
 
 ## [0.4.0] - 2026-12-22
 

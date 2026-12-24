@@ -13,6 +13,7 @@
 import base64
 import json
 import re
+import socket
 import subprocess
 import tempfile
 import threading
@@ -215,6 +216,16 @@ def _use(run: Run, tools: Tools, name: str, args) -> tuple[str, list[bytes], boo
         return f"Error: {e}", [], True
 
 
+def _hang_up(stream):
+    """立刻断开正在收的回答。Linux 和 Mac 上，别的线程关掉连接并不会叫醒正在等数据的那个线程，要先 shutdown。"""
+    try:
+        sock = stream.response.extensions["network_stream"].get_extra_info("socket")
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)          # 直接用底层的：加密连接自己的 shutdown 会动正在读的对象
+    except Exception:  # noqa: BLE001 —— 已经断开，或者换了别的网络库：照常关
+        pass
+    stream.close()
+
+
 # ================================================================ Claude API
 # 每百万 token 的美元价：(输入, 输出, 读缓存)。写缓存是输入价的 1.25 倍。只用来在回答下面显示“约多少钱”
 PRICES = {"claude-opus-5-6": (4, 20, .2), "claude-opus-5-5": (4, 20, .2), "claude-sonnet-5-6": (2, 10, .1), "claude-sonnet-5-5": (2, 10, .1),
@@ -272,7 +283,7 @@ def _claude(run: Run, ask: dict, tools: Tools):
             else:
                 ctx = client.messages.stream(messages=now, **kwargs)
             with ctx as stream:
-                run.on_stop(stream.close)
+                run.on_stop(lambda s=stream: _hang_up(s))
                 for ev in stream:
                     run.check()
                     if ev.type == "text":
@@ -346,7 +357,7 @@ def _openai(run: Run, ask: dict, tools: Tools):
                     use_tools = False
                     continue
                 raise
-            run.on_stop(stream.close)
+            run.on_stop(lambda s=stream: _hang_up(s))
             calls: dict[int, dict] = {}
             said = why = ""
             for chunk in stream:

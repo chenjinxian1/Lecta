@@ -39,13 +39,13 @@ def record(deck_id: str, page, reached=None, at: float | None = None) -> dict:
     比已有记录旧的只更新“最远一页”，不改当前位置。"""
     total = library.summary(library.deck_dir(deck_id))["pages"]
     page = _page(page, total)
-    now = time.time()
-    at = min(float(at), now) if isinstance(at, (int, float)) and at > 0 else now
+    now = round(time.time(), 3)
+    at = min(round(float(at), 3), now) if isinstance(at, (int, float)) and at > 0 else now
     far = max(_reach(page, total), _reach(_page(reached, total), total) if reached is not None else 0)
     with library._lock:
         data = dict(load())
         old = data.get(deck_id) or {}
-        rec = {"page": page, "at": round(at, 3)} if at >= old.get("at", 0) else {"page": old["page"], "at": old["at"]}
+        rec = {"page": page, "at": at} if at >= old.get("at", 0) else {"page": old["page"], "at": old["at"]}
         rec["max"] = max(old.get("max", 0), far)
         data[deck_id] = rec
         library._write(_path(), data)

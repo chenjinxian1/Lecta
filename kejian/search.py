@@ -25,7 +25,7 @@ def _sig(*paths) -> tuple:
     for p in paths:
         try:
             st = p.stat()
-            out.append((st.st_mtime_ns, st.st_size))
+            out.append((st.st_mtime_ns, st.st_size, st.st_ino))
         except OSError:
             out.append(None)
     return tuple(out)

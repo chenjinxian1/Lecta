@@ -35,7 +35,8 @@ def read_cached(p: Path, default=None):
         st = p.stat()
     except OSError:
         return default
-    sig, hit = (st.st_mtime_ns, st.st_size), _cache.get(str(p))
+    # 只看修改时间不够：Linux 上几毫秒内写两次，时间可以一模一样。_write 每次换一个新文件，所以再看文件编号
+    sig, hit = (st.st_mtime_ns, st.st_size, st.st_ino), _cache.get(str(p))
     if hit and hit[0] == sig:
         return hit[1]
     data = _read(p, None)
@@ -70,6 +71,7 @@ def _write(p: Path, data):
     for i in range(20):
         try:
             tmp.replace(p)
+            _cache.pop(str(p), None)
             return
         except PermissionError:
             if i == 19:

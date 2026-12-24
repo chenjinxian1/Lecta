@@ -2,6 +2,7 @@
 import gzip
 import http.client
 import json
+import os
 import threading
 import time
 import unittest
@@ -277,6 +278,15 @@ class RouterTest(unittest.TestCase):
         self.assertEqual(api.parse_pages("1-3,5", 4), [1, 2, 3])
         seen = {(tuple(sorted(m)), rx.pattern) for m, rx, _, _ in api._ROUTES}
         self.assertEqual(len(seen), len(api._ROUTES), "有重复注册的路由")
+
+    def test_cache_sees_a_second_write_at_the_same_moment(self):
+        """Linux 上几毫秒内写两次，修改时间会一样；大小也一样时，读缓存仍要给出新的内容。"""
+        p = TMP / "_same_moment.json"
+        for v in (1, 2, 3):
+            library._write(p, {"v": v})
+            os.utime(p, ns=(10 ** 18, 10 ** 18))
+            self.assertEqual(library.read_cached(p), {"v": v})
+        p.unlink()
 
     def test_jobs_wait(self):
         job = jobs._new("test")
